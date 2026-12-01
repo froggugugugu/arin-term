@@ -29,13 +29,13 @@ describe("editorKeyOwner(エディタにフォーカスがあるときのキー�
     for (const binding of rows) {
       expect(editorKeyOwner(DEFAULT_SHORTCUT_TABLE, chordOf(binding.accelerator)), binding.command).toBe("app");
     }
-    // ⌘W・⌘T・⌘Q・⌘,・⇧⌘G・⌘1・⌘A・⌘C
+    // ⌘W・⌘T・⌘Q・⌘,・⇧⌘D・⌘1・⌘A・⌘C
     for (const [key, mods] of [
       ["w", { metaKey: true }],
       ["t", { metaKey: true }],
       ["q", { metaKey: true }],
       [",", { metaKey: true }],
-      ["G", { metaKey: true, shiftKey: true }],
+      ["D", { metaKey: true, shiftKey: true }],
       ["1", { metaKey: true }],
       ["a", { metaKey: true }],
       ["c", { metaKey: true }],

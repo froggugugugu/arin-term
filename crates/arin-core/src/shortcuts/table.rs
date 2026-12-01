@@ -351,7 +351,7 @@ impl ShortcutTable {
             (C::TreeTrash, "Cmd+Backspace", Screen),
             (C::TreeNewFile, "Cmd+N", Screen),
             (C::TreeNewFolder, "Cmd+Shift+N", Screen),
-            (C::ViewToggleDisplayMode, "Cmd+Shift+G", MenuItem),
+            (C::ViewToggleDisplayMode, "Cmd+Shift+D", MenuItem),
             (C::ViewPreviousPage, "Cmd+Alt+ArrowLeft", MenuItem),
             (C::ViewNextPage, "Cmd+Alt+ArrowRight", MenuItem),
             (C::ViewToggleMaximize, "Cmd+Shift+Enter", MenuItem),

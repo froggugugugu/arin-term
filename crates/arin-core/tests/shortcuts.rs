@@ -40,7 +40,7 @@ const EXPECTED_DEFAULTS: [(&str, &str, ShortcutReceiver); 33] = [
     ("tree.trash", "Cmd+Backspace", Screen),
     ("tree.new-file", "Cmd+N", Screen),
     ("tree.new-folder", "Cmd+Shift+N", Screen),
-    ("view.toggle-display-mode", "Cmd+Shift+G", MenuItem),
+    ("view.toggle-display-mode", "Cmd+Shift+D", MenuItem),
     ("view.previous-page", "Cmd+Alt+ArrowLeft", MenuItem),
     ("view.next-page", "Cmd+Alt+ArrowRight", MenuItem),
     ("view.toggle-maximize", "Cmd+Shift+Enter", MenuItem),
@@ -63,7 +63,7 @@ const VIEW_ROWS: [(ShortcutCommandId, &str, &str); 4] = [
     (
         ShortcutCommandId::ViewToggleDisplayMode,
         "view.toggle-display-mode",
-        "Cmd+Shift+G",
+        "Cmd+Shift+D",
     ),
     (
         ShortcutCommandId::ViewPreviousPage,
@@ -177,7 +177,7 @@ fn id_の文字列は_m2_のメニューの_id_と同じ() {
 
 #[test]
 fn 表示の_4_行の既定のキーと受け口() {
-    // ⇧⌘G・⌥⌘←・⌥⌘→・⇧⌘↩。受け口はどれもメニューの項目(メニューバーの「表示」は T47c で足す)。
+    // ⇧⌘D・⌥⌘←・⌥⌘→・⇧⌘↩。受け口はどれもメニューの項目(メニューバーの「表示」は T47c で足す)。
     let table = ShortcutTable::default_table();
     for (id, _, key) in VIEW_ROWS {
         let binding = table.get(id);
@@ -200,7 +200,7 @@ fn 表示の_4_行の既定のキーと受け口() {
             .accelerator(),
         table.get(ShortcutCommandId::TreeInsertPath).accelerator()
     );
-    assert_ne!(chord("Cmd+Shift+G"), chord("Cmd+G"));
+    assert_ne!(chord("Cmd+Shift+D"), chord("Cmd+D"));
     assert_ne!(chord("Cmd+Alt+ArrowLeft"), chord("Cmd+ArrowLeft"));
 }
 

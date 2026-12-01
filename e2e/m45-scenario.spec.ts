@@ -76,7 +76,7 @@ const DEFAULT_LABELS: ExpectedKeys = {
   closeTab: "⌘W",
   newFile: "⌘N",
   copyRelative: "⌥⇧⌘C",
-  displayMode: "⇧⌘G",
+  displayMode: "⇧⌘D",
 };
 const CHANGED_LABELS: ExpectedKeys = {
   newTab: "⇧⌘Y",
