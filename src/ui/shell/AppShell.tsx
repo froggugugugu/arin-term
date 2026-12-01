@@ -162,7 +162,7 @@ interface DisplayModeSwitchProps {
 /**
  * 表示モードの切替(FR-048。macOS のセグメントのコントロールにならう)。タブ表示とタイル表示の線画のアイコン 2 つで、
  * いまのモードの区分けだけ明るく浮かせる。読み上げは aria-pressed で分かる。いまのモードを押しても何も送らない。
- * ツールチップは「タイル表示(⇧⌘G)」の形で、キーは表の view.toggle-display-mode から引く。
+ * ツールチップは「タイル表示(⇧⌘D)」の形で、キーは表の view.toggle-display-mode から引く。
  */
 function DisplayModeSwitch({ mode, ui, onChange }: DisplayModeSwitchProps) {
   const shortcuts = useStore(ui, (s) => s.shortcuts);

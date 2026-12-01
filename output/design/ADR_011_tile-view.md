@@ -53,7 +53,7 @@ M4 ではタイル表示(全プロジェクトの全ターミナルを自動グ�
 
 | コマンドの ID | 既定のキー | 受け口 | 理由 |
 | ------------- | ---------- | ------ | ---- |
-| `view.toggle-display-mode` | `Cmd+Shift+G`(⇧⌘G) | メニューの項目 | Safari の「すべてのタブを表示」と同じキー |
+| `view.toggle-display-mode` | `Cmd+Shift+D`(⇧⌘D) | メニューの項目 | 左手だけで押せる(2026-12-01 に本人の希望で ⇧⌘G から替えた。⇧⌘G は Safari の「すべてのタブを表示」と同じキーだったが、片手で押しにくい) |
 | `view.previous-page` | `Cmd+Alt+ArrowLeft`(⌥⌘←) | メニューの項目 | 矢印のキーは ⌥ で文字が変わらない。⌘⇧[・⌘⇧] はタブの前後で使っている |
 | `view.next-page` | `Cmd+Alt+ArrowRight`(⌥⌘→) | メニューの項目 | 同上 |
 | `view.toggle-maximize` | `Cmd+Shift+Enter`(⇧⌘↩) | メニューの項目 | iTerm2 のペインの拡大と同じキー。⌘↩(パスの挿入)と重ならない |

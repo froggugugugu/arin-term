@@ -114,9 +114,9 @@ describe("terminalKeyOwner(M3 の表)", () => {
   });
 
   it("表示の操作のキーはターミナルに渡さない", () => {
-    // ⇧⌘G(⇧ で key が大文字になる)・⌥⌘←・⌥⌘→・⇧⌘↩。表の受け口がメニューの項目なので、直書きせずに拾う
-    expect(owner(chord("G", { metaKey: true, shiftKey: true }))).toBe("app");
-    expect(owner(chord("g", { metaKey: true, shiftKey: true }))).toBe("app");
+    // ⇧⌘D(⇧ で key が大文字になる)・⌥⌘←・⌥⌘→・⇧⌘↩。表の受け口がメニューの項目なので、直書きせずに拾う
+    expect(owner(chord("D", { metaKey: true, shiftKey: true }))).toBe("app");
+    expect(owner(chord("d", { metaKey: true, shiftKey: true }))).toBe("app");
     expect(owner(chord("ArrowLeft", { metaKey: true, altKey: true, code: "ArrowLeft" }))).toBe("app");
     expect(owner(chord("ArrowRight", { metaKey: true, altKey: true, code: "ArrowRight" }))).toBe("app");
     expect(owner(chord("Enter", { metaKey: true, shiftKey: true }))).toBe("app");

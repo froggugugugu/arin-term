@@ -381,8 +381,8 @@ test.describe("キーと Vim(AC-E08・E09)", () => {
     await openDocument(page);
     const searchPanel = panel(page).locator(".cm-search");
 
-    // ⇧⌘G(表示の切替。menu-item)は CodeMirror の「前を探す」にならない
-    await page.keyboard.press("Meta+Shift+g");
+    // ⇧⌘D(表示の切替。menu-item)はエディタが受けない(検索も開かない)
+    await page.keyboard.press("Meta+Shift+d");
     await expect(searchPanel).toHaveCount(0);
     // ⌘F は表に無いので CodeMirror の検索が開く(エディタが受けている印)
     await page.keyboard.press("Meta+f");
