@@ -44,6 +44,7 @@ function fakeActions() {
     expandDir: (path) => void calls.push(["expandDir", path]),
     revealEntry: record("revealEntry"),
     insertEntryPath: record("insertEntryPath"),
+    newTerminalAt: record("newTerminalAt"),
     copyEntryPath: record("copyEntryPath"),
     cutEntries: record("cutEntries"),
     copyEntries: record("copyEntries"),
@@ -100,6 +101,15 @@ describe("runTreeMenuCommand(ツリーのメニューで選ばれた項目を操
     ]);
     // タブが無ければ挿入しない(メニューでは無効)。
     expect(run(file, { type: "insert-path", path: "a b.ts" }, project({ activeTerminalId: null })).calls).toEqual([]);
+  });
+
+  it("新規ターミナルはプロジェクトとフォルダを付けて呼ぶ_タブが無くても呼ぶ", () => {
+    const folder = { kind: "folder", path: "src/ui" } as const;
+    expect(run(folder, { type: "new-terminal", folder: "src/ui" }).calls).toEqual([["newTerminalAt", "p1", "src/ui"]]);
+    // ルート(空の文字列)もそのまま渡す。表示中のタブが無い(0 枚)プロジェクトでも開ける。
+    expect(
+      run({ kind: "blank" }, { type: "new-terminal", folder: "" }, project({ activeTerminalId: null })).calls,
+    ).toEqual([["newTerminalAt", "p1", ""]]);
   });
 
   it("切り取り_コピー_ペースト_ゴミ箱はそれぞれの操作を呼ぶ", () => {

@@ -21,6 +21,7 @@ use arin_core::fileops::scope::{PathScopeGuard, ScopeError};
 use arin_core::paths::RelPath;
 use arin_core::ports::fs::{DirEntry, FileSystemPort, FsError};
 use arin_core::project::{ProjectError, ProjectId};
+use arin_core::terminal::TerminalId;
 use arin_core::tree::DirListing;
 use arin_core::tree::exclusion::ExclusionRule;
 use arin_core::tree::order::sort_entries;
@@ -29,6 +30,11 @@ use crate::sessions::SessionRegistry;
 
 /// 読めなかったときの文言(原因の文言には絶対パスが入るので使わない)。
 const READ_FAILED: &str = "フォルダを読めませんでした";
+
+/// ツリーからターミナルを開けなかったときの文言(どれも絶対パスを載せない)。
+const TERMINAL_FOLDER_NOT_FOUND: &str = "フォルダが見つかりません";
+const TERMINAL_FOLDER_OUTSIDE: &str = "プロジェクトの外のフォルダでは開けません";
+const TERMINAL_FOLDER_NOT_A_DIRECTORY: &str = "フォルダではありません";
 
 /// ルートの中のフォルダ `rel` を読み、除外と並び順を当てて返す。
 ///
@@ -108,6 +114,48 @@ impl Tree {
             rel,
             ExclusionRule::new(card.show_hidden),
         )
+    }
+
+    /// プロジェクト `id` のルートの中のフォルダ `rel` を作業フォルダにして、新しいターミナルのタブを開く
+    /// (ツリーの右クリックの「新規ターミナル」)。プロジェクトを選び、開いたタブが表示中になる。
+    /// ルートそのもの(`rel` が空)は、ほかのタブと同じ登録したパスで開く。それ以外は範囲の検査を通した実パスで開く
+    /// (シンボリックリンクでルートの外へ出るフォルダでは開かない)。止まりうるので、メインスレッドから呼ばない。
+    ///
+    /// # Errors
+    ///
+    /// その ID のプロジェクトが無い・ルートが見つからないとき、フォルダが無い・フォルダでない・ルートの外のとき
+    /// (文言。絶対パスを載せない)。
+    pub fn new_terminal_at(&self, id: &ProjectId, rel: &RelPath) -> Result<TerminalId, String> {
+        if rel.is_root() {
+            return self.sessions.new_terminal_in(id).map_err(|e| e.to_string());
+        }
+        let missing = self
+            .sessions
+            .snapshot()
+            .projects
+            .into_iter()
+            .find(|p| &p.id == id)
+            .ok_or_else(|| ProjectError::NotFound(id.clone()).to_string())?
+            .missing;
+        if missing {
+            // 見つからない(ゴミ箱の中を含む)プロジェクトの最後のパスには触れない。
+            return Err(TERMINAL_FOLDER_NOT_FOUND.to_owned());
+        }
+        let root = self
+            .sessions
+            .project_root_path(id)
+            .map_err(|e| e.to_string())?;
+        let folder = PathScopeGuard::new(self.fs.as_ref(), &root)
+            .folder(rel)
+            .map_err(|e| match e {
+                ScopeError::NotFound => TERMINAL_FOLDER_NOT_FOUND,
+                ScopeError::NotAllowed(_) => TERMINAL_FOLDER_OUTSIDE,
+                ScopeError::Fs(FsError::NotADirectory(_)) => TERMINAL_FOLDER_NOT_A_DIRECTORY,
+                ScopeError::Fs(_) => READ_FAILED,
+            })?;
+        self.sessions
+            .new_terminal_at(id, folder.real)
+            .map_err(|e| e.to_string())
     }
 
     /// 隠しファイル表示を切り替える(FR-017)。写しを送り、保存が予約される。

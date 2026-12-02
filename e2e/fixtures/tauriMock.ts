@@ -457,6 +457,7 @@ const DEFAULT_REPLIES: TauriMockConfig = {
   write_clipboard_text: { ok: null },
   read_clipboard_text: { ok: "" },
   list_directory: { ok: { kind: "listed", entries: [] } },
+  new_terminal_at: { ok: "terminal-new" },
   set_show_hidden: { ok: null },
   create_entry: { ok: { kind: "done", select: null } },
   rename_entry: { ok: { kind: "done", select: null } },

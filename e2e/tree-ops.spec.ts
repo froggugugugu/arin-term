@@ -207,6 +207,7 @@ test.describe("コンテキストメニュー(FR-024、FR-035)", () => {
       "既定のアプリで開く",
       "Finder で表示",
       "パスをターミナルに挿入",
+      "新規ターミナル",
       "相対パスをコピー",
       "絶対パスをコピー",
       "切り取り",
@@ -223,6 +224,7 @@ test.describe("コンテキストメニュー(FR-024、FR-035)", () => {
       既定のアプリで開く: "",
       "Finder で表示": "⌥⌘R",
       パスをターミナルに挿入: "⌘↩",
+      新規ターミナル: "",
       相対パスをコピー: "⌥⇧⌘C",
       絶対パスをコピー: "⌥⌘C",
       切り取り: "⌘X",
@@ -252,7 +254,7 @@ test.describe("コンテキストメニュー(FR-024、FR-035)", () => {
     expect(await readCallArgs(page, "open_entry")).toEqual([]);
   });
 
-  test("余白の右クリックで_7_項目が出る", async ({ page }) => {
+  test("余白の右クリックで_8_項目が出る", async ({ page }) => {
     await open(page);
     await row(page, "README.md").click();
 
@@ -261,6 +263,7 @@ test.describe("コンテキストメニュー(FR-024、FR-035)", () => {
     expect(await menuLabels(page)).toEqual([
       "新規ファイル…",
       "新規フォルダ…",
+      "新規ターミナル",
       "ペースト",
       "Finder で表示",
       "ルートの絶対パスをコピー",
@@ -371,6 +374,38 @@ test.describe("コンテキストメニュー(FR-024、FR-035)", () => {
     await expect
       .poll(() => readCallArgs(page, "insert_entry_path"))
       .toEqual([{ projectId: APP.id, paths: ["a b.ts"], terminalId: TERMINAL_ID }]);
+  });
+
+  test("新規ターミナルはフォルダならその中_ファイルなら同じ階層_余白ならルートで開く", async ({ page }) => {
+    await open(page);
+
+    await chooseFromMenu(page, row(page, "src"), "新規ターミナル");
+    await expect(menu(page)).toHaveCount(0);
+    await toggle(page, "src").click();
+    await chooseFromMenu(page, row(page, "src/main.ts"), "新規ターミナル");
+    await chooseFromMenu(page, row(page, "README.md"), "新規ターミナル");
+    await rightClickBlank(page);
+    await menuItem(page, "新規ターミナル").click();
+
+    await expect
+      .poll(() => readCallArgs(page, "new_terminal_at"))
+      .toEqual([
+        { projectId: APP.id, path: "src" },
+        { projectId: APP.id, path: "src" },
+        { projectId: APP.id, path: "" },
+        { projectId: APP.id, path: "" },
+      ]);
+    // ルートで開く ⌘T の口(new_terminal)は使わない。
+    expect(await readCallArgs(page, "new_terminal")).toEqual([]);
+  });
+
+  test("新規ターミナルを開けなかったら理由を知らせる", async ({ page }) => {
+    await open(page);
+    await setMockReply(page, "new_terminal_at", { error: "プロジェクトの外のフォルダでは開けません" });
+
+    await chooseFromMenu(page, row(page, "src"), "新規ターミナル");
+
+    await expect(page.getByText("プロジェクトの外のフォルダでは開けません")).toBeVisible();
   });
 
   test("タブが無ければパスをターミナルに挿入は無効", async ({ page }) => {

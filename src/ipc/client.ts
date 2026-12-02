@@ -120,6 +120,7 @@ export interface CommandMap {
   toggle_tile_maximize: { args: { terminalId: TerminalId } | undefined; result: null };
   /** path はルート基準の相対パス(ルートは空の文字列)。絶対パス・`..` は Rust が拒否する。 */
   list_directory: { args: { projectId: ProjectId; path: RelPath }; result: DirListing };
+  new_terminal_at: { args: { projectId: ProjectId; path: RelPath }; result: TerminalId };
   set_show_hidden: { args: { projectId: ProjectId; showHidden: boolean }; result: null };
   /**
    * ファイル操作。項目はルート基準の相対パス(ルートは空の文字列)で指す。resolution は衝突したあとの呼び直しでだけ付ける
@@ -298,6 +299,11 @@ export interface ArinIpc {
    * プロジェクトを渡さなければ選択中のプロジェクトに開く。渡せば、そのプロジェクトを選んでから開く。
    */
   newTerminal(projectId?: ProjectId): Promise<TerminalId>;
+  /**
+   * ルートの中のフォルダ(相対パス。空の文字列はルート)を作業フォルダにして、新しいタブを開く(ツリーの「新規ターミナル」)。
+   * そのプロジェクトを選び、開いたタブの ID を返す。フォルダが無い・ルートの外なら失敗する。
+   */
+  newTerminalAt(projectId: ProjectId, path: RelPath): Promise<TerminalId>;
   /** タブを閉じ、そのシェルを終わらせる。 */
   closeTerminal(id: TerminalId): Promise<void>;
   /** そのタブを表示中にする。 */
@@ -615,6 +621,7 @@ export function createIpc(transport: IpcTransport): ArinIpc {
     writeClipboardText: (text) => done(invoke("write_clipboard_text", { text })),
     readClipboardText: () => invoke("read_clipboard_text", undefined),
     listDirectory: (projectId, path) => invoke("list_directory", { projectId, path }),
+    newTerminalAt: (projectId, path) => invoke("new_terminal_at", { projectId, path }),
     setShowHidden: (projectId, showHidden) => done(invoke("set_show_hidden", { projectId, showHidden })),
     onTreeChanged: (listener) => transport.listen("tree-changed", listener),
     createEntry: (projectId, parent, name, kind, resolution) =>

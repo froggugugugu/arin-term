@@ -441,6 +441,7 @@ pub fn builder_with_settings_watcher<R: Runtime>(
             commands::update::open_release_page,
             commands::update::set_check_updates,
             commands::tree::list_directory,
+            commands::tree::new_terminal_at,
             commands::tree::set_show_hidden,
             commands::fileops::create_entry,
             commands::fileops::rename_entry,

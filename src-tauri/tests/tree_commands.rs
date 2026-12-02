@@ -72,11 +72,15 @@ impl FolderPicker for FakePicker {
     }
 }
 
-/// シェルを起動しない PTY(このテストはターミナルにつながない)。
+/// 起動を頼まれた作業フォルダ(呼ばれた順)。
+static SPAWN_CWDS: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
+/// シェルを起動しない PTY。起動を頼まれた作業フォルダだけを記録して失敗を返す。
 struct NoPty;
 
 impl PtyPort for NoPty {
-    fn spawn(&self, _spec: &ShellLaunchSpec, _size: PtySize) -> Result<SpawnedPty, PtyError> {
+    fn spawn(&self, spec: &ShellLaunchSpec, _size: PtySize) -> Result<SpawnedPty, PtyError> {
+        lock(&SPAWN_CWDS).push(spec.cwd().to_path_buf());
         Err(PtyError::Spawn("このテストではシェルを起動しない".into()))
     }
 }
@@ -586,6 +590,177 @@ fn ファイルを指すとフォルダでないを返す(
     );
 }
 
+/// `new_terminal_at` を呼ぶ。
+fn new_terminal_at(
+    handle: &AppHandle<MockRuntime>,
+    window: &WebviewWindow<MockRuntime>,
+    project_id: &str,
+    path: &str,
+) -> Result<InvokeResponseBody, serde_json::Value> {
+    call(
+        handle,
+        window,
+        "new_terminal_at",
+        json!({ "projectId": project_id, "path": path }),
+    )
+}
+
+/// ターミナルに接続させて(偽の PTY は起動に失敗する)、起動を頼まれた作業フォルダを返す。
+fn spawn_cwd_of(
+    handle: &AppHandle<MockRuntime>,
+    window: &WebviewWindow<MockRuntime>,
+    terminal_id: &str,
+) -> PathBuf {
+    lock(&SPAWN_CWDS).clear();
+    call(
+        handle,
+        window,
+        "connect_terminal",
+        json!({ "terminalId": terminal_id, "rows": 24, "cols": 80, "onOutput": "__CHANNEL__:7" }),
+    )
+    .expect_err("偽の PTY なのに起動できた");
+    let cwds = lock(&SPAWN_CWDS);
+    assert_eq!(cwds.len(), 1, "起動を頼まれた回数が違う: {cwds:?}");
+    cwds[0].clone()
+}
+
+fn ツリーのフォルダで新しいターミナルを開くとそのフォルダが作業フォルダになる(
+    handle: &AppHandle<MockRuntime>,
+    window: &WebviewWindow<MockRuntime>,
+    ctx: &Ctx,
+) {
+    let (alpha, alpha_real) = ctx.folder("alpha");
+    let (gamma, _) = ctx.folder("gamma");
+    let gamma_id = register(handle, window, ctx, &gamma);
+    let before = snapshot(handle, window);
+    let id = project_id_by_name(&before, "alpha");
+    assert_eq!(
+        before.selected_project_id.as_ref().map(|p| p.as_str()),
+        Some(gamma_id.as_str()),
+        "前提: 選択中は gamma"
+    );
+    let tabs_before = before
+        .projects
+        .iter()
+        .find(|p| p.id.as_str() == id)
+        .expect("alpha が無い")
+        .terminal_ids
+        .clone();
+
+    // フォルダ: 選んでいないプロジェクトでも、そのプロジェクトを選んで末尾に開き、表示中になる。
+    let opened: String = new_terminal_at(handle, window, &id, "src")
+        .unwrap_or_else(|e| panic!("new_terminal_at が失敗した: {e}"))
+        .deserialize()
+        .expect("ターミナルの ID として読めなかった");
+    ctx.assert_no_absolute_path(&opened);
+    let after = snapshot(handle, window);
+    assert_eq!(
+        after.selected_project_id.as_ref().map(|p| p.as_str()),
+        Some(id.as_str())
+    );
+    let card = after
+        .projects
+        .iter()
+        .find(|p| p.id.as_str() == id)
+        .expect("alpha が無い");
+    assert_eq!(card.terminal_ids.len(), tabs_before.len() + 1);
+    assert_eq!(
+        card.terminal_ids.last().map(|t| t.as_str()),
+        Some(opened.as_str())
+    );
+    assert_eq!(
+        card.active_terminal_id.as_ref().map(|t| t.as_str()),
+        Some(opened.as_str())
+    );
+    assert_eq!(
+        spawn_cwd_of(handle, window, &opened),
+        alpha_real.join("src")
+    );
+
+    // ルートの中を指すリンクは、リンクの先の実パスで開く。
+    let linked: String = new_terminal_at(handle, window, &id, "inside-link")
+        .unwrap_or_else(|e| panic!("new_terminal_at(inside-link) が失敗した: {e}"))
+        .deserialize()
+        .expect("ターミナルの ID として読めなかった");
+    assert_eq!(
+        spawn_cwd_of(handle, window, &linked),
+        alpha_real.join("src")
+    );
+
+    // ルート(空の文字列)は、ほかのタブと同じ登録したパスで開く。
+    let at_root: String = new_terminal_at(handle, window, &id, "")
+        .unwrap_or_else(|e| panic!("new_terminal_at(ルート) が失敗した: {e}"))
+        .deserialize()
+        .expect("ターミナルの ID として読めなかった");
+    let first = tabs_before.first().expect("alpha にタブが無い").as_str();
+    let root_cwd = spawn_cwd_of(handle, window, first);
+    assert_eq!(spawn_cwd_of(handle, window, &at_root), root_cwd);
+    assert_eq!(
+        fs::canonicalize(&root_cwd).expect("正規化できなかった"),
+        alpha_real
+    );
+    let _ = alpha;
+}
+
+fn ツリーから開けないフォルダではターミナルを開かず何も変えない(
+    handle: &AppHandle<MockRuntime>,
+    window: &WebviewWindow<MockRuntime>,
+    ctx: &Ctx,
+) {
+    let gamma_id = project_id_by_name(&snapshot(handle, window), "gamma");
+    call(
+        handle,
+        window,
+        "select_project",
+        json!({ "projectId": gamma_id }),
+    )
+    .unwrap_or_else(|e| panic!("select_project が失敗した: {e}"));
+    let before = snapshot(handle, window);
+    let id = project_id_by_name(&before, "alpha");
+    lock(&SPAWN_CWDS).clear();
+
+    // ルートの外へ出るリンク・ファイル・無いフォルダ。
+    for (path, word) in [
+        ("escape", "外"),
+        ("escape/inner", "外"),
+        ("src/up", "外"),
+        ("a.txt", "フォルダではありません"),
+        ("src/main.rs", "フォルダではありません"),
+        ("nope", "見つかりません"),
+    ] {
+        let message = error_text(new_terminal_at(handle, window, &id, path));
+        assert!(message.contains(word), "{path}: {message}");
+        ctx.assert_no_absolute_path(&message);
+    }
+    // 絶対パス・`..` はコマンドに届く前に拒否する。
+    for path in ["/etc", "../outside", "src/../..", "src//a"] {
+        new_terminal_at(handle, window, &id, path).expect_err("使えないパスを受け取った");
+    }
+    // 知らないプロジェクト、見つからないプロジェクト(beta は前の確認で消した)。
+    let unknown = error_text(new_terminal_at(
+        handle,
+        window,
+        "00000000-0000-4000-8000-000000000000",
+        "src",
+    ));
+    assert!(unknown.contains("見つからない"), "{unknown}");
+    let beta_id = project_id_by_name(&before, "beta");
+    ctx.rec.clear();
+    let missing = error_text(new_terminal_at(handle, window, &beta_id, "docs"));
+    assert!(missing.contains("見つかりません"), "{missing}");
+    assert!(
+        lock(&ctx.rec.touched).is_empty(),
+        "見つからないプロジェクトのパスを読んだ"
+    );
+    error_text(new_terminal_at(handle, window, &beta_id, ""));
+
+    // 選択もタブも変わらず、シェルの起動も頼んでいない。
+    let after = snapshot(handle, window);
+    assert_eq!(after.selected_project_id, before.selected_project_id);
+    assert_eq!(after.terminals.len(), before.terminals.len());
+    assert!(lock(&SPAWN_CWDS).is_empty());
+}
+
 const CHECKS: &[(&str, Check)] = &[
     (
         "ルートの中身が除外と並び順のとおりに返る",
@@ -610,6 +785,14 @@ const CHECKS: &[(&str, Check)] = &[
     (
         "ファイルを指すとフォルダでないを返す",
         ファイルを指すとフォルダでないを返す,
+    ),
+    (
+        "ツリーのフォルダで新しいターミナルを開くとそのフォルダが作業フォルダになる",
+        ツリーのフォルダで新しいターミナルを開くとそのフォルダが作業フォルダになる,
+    ),
+    (
+        "ツリーから開けないフォルダではターミナルを開かず何も変えない",
+        ツリーから開けないフォルダではターミナルを開かず何も変えない,
     ),
 ];
 

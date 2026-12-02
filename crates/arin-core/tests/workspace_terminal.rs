@@ -590,6 +590,43 @@ fn 選択中のプロジェクトに新しいタブを開け_表示中のタブ�
 }
 
 #[test]
+fn 作業フォルダを指定した新しいタブはそのフォルダで起動し_プロジェクトを選んで表示中になる() {
+    let mut ws = projects(2);
+    let before = ws.snapshot().projects[1].terminal_ids.clone();
+    let folder = root_of(2).join("src/ui");
+
+    let opened = ws
+        .open_terminal_selecting_at(&project_id(2), folder.clone())
+        .unwrap();
+
+    let snapshot = ws.snapshot();
+    assert_eq!(snapshot.selected_project_id, Some(project_id(2)));
+    let mut expected = before;
+    expected.push(opened.clone());
+    assert_eq!(snapshot.projects[1].terminal_ids, expected);
+    assert_eq!(ws.active_terminal(), Some(opened.clone()));
+    assert_eq!(spawn_plan(&mut ws, &opened).cwd(), folder);
+    // ほかのタブの作業フォルダは変わらない(ルートのまま)。
+    let first = snapshot.projects[1].terminal_ids[0].clone();
+    assert_eq!(spawn_plan(&mut ws, &first).cwd(), root_of(2));
+}
+
+#[test]
+fn 作業フォルダを指定しても登録の無いプロジェクトには開けず_選択も変わらない() {
+    let mut ws = projects(2);
+    let selected = ws.snapshot().selected_project_id;
+    let count = ws.snapshot().terminals.len();
+
+    let err = ws
+        .open_terminal_selecting_at(&project_id(9), PathBuf::from("/tmp/x"))
+        .unwrap_err();
+
+    assert!(matches!(err, WorkspaceError::Project(_)), "{err:?}");
+    assert_eq!(ws.snapshot().selected_project_id, selected);
+    assert_eq!(ws.snapshot().terminals.len(), count);
+}
+
+#[test]
 fn _0_枚のプロジェクトにも選択中として新しいタブを開ける() {
     let mut ws = workspace();
     let first = only_id(&ws);
