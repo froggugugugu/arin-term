@@ -54,6 +54,7 @@
 - タブをまとめて閉じるのは `close_tabs` の 1 回(画面から `close_terminal`・`close_editor` を並べて呼ばない)。確認は真偽でなく、確認に出した ID の一覧(`confirmedTerminalIds`・`confirmedEditorIds`)を付けて呼び直す(確認のあいだに増えたら Rust がもう一度確認を求める)。画面が未保存と知っているエディタは `dirtyEditorIds` で送る(`set_document_dirty` は遅れて届く)。メニューの項目と閉じるタブは `src/logic/menu/tabMenu.ts`
 - 並べ替えのコマンドは対象が無いとき失敗にしない(`ignore_closed` と同じ)。ドラッグのあいだに写しで組の並びが変わったら、画面は離しても送らない
 - ターミナルの選択(ADR-020)は `TerminalManager` が全ターミナルで共通の 1 つの入れ物に持ち、システムのクリップボードには書かない。真ん中クリックは `TerminalHost` が捕捉の段階の `mousedown` で xterm.js より先に受ける。右クリックのメニューのコピー・ペーストは `write_clipboard_text`・`read_clipboard_text`(画面から `copy`・`paste` のイベントは起こせない)。マウスを使うアプリが動いているあいだ(`appOwnsMouse`)は、Option を押していなければどちらもアプリに渡す(`src/logic/terminal/mouseRouting.ts`)
+- 右クリックのメニューの「新規ターミナル」(ADR-021): タブ・タブバーの余白・ターミナルの中は `new_terminal`(ルートで開く)、ツリーは `new_terminal_at`(相対パス。Rust が範囲の検査を通した実パスを作業フォルダにする)。作業フォルダは `Workspace` の中だけに持ち、保存しない。ツリーの項目にはキーを付けない(`shortcutId` を付けると ⌘T がツリーの操作として引かれる)
 - ターミナルの Shift+Enter は `ESC`+`CR` を送る(`src/logic/keys/newline.ts`。表より先に判定する。表には載せない)
 - 設定の知らせは写しの `notice` と別に持つ(Rust は `AppSettings`、画面は `uiStore` の `settingsNotice`)。中身は設定ファイルの問題と「設定ファイルを開く…」の結果(開けなかった・見本を作れなかった)の 2 つを 1 行にまとめたもの。開く結果の知らせは、次に開けたときと、読み直しで表か設定ファイルの問題の知らせが変わったときに消える。画面で閉じても、違う文の知らせが届けば出し直す
 

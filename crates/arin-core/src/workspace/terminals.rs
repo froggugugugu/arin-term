@@ -5,7 +5,7 @@
 //! シェルが終わったタブは閉じる(§15.2 #3 の A)。
 //! タブが増減・切り替わる口は、最後に表示の状態を合わせ直す(`sync_display`。ページはフォーカス中のタイルに付いていく。計画書 T46b)。
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use super::outcome::WorkspaceError;
 use super::state::{TerminalEntry, Workspace};
@@ -206,6 +206,30 @@ impl Workspace {
         }
         self.projects.select(project)?;
         self.add_tab(project)
+            .ok_or_else(|| ProjectError::NotFound(project.clone()).into())
+    }
+
+    /// プロジェクトを選んでから、`cwd` を作業フォルダにした新しいタブを開く(ツリーのメニューの「新規ターミナル」)。
+    /// `cwd` はルートの中のフォルダの絶対パス(範囲の検査は呼び出し側が済ませる。ここでは入出力をしない)。
+    /// ほかは `open_terminal_selecting` と同じ。保存はしないので、次の起動ではルートで開く。
+    ///
+    /// # Errors
+    ///
+    /// プロジェクトが無いとき(`WorkspaceError::Project`)、ルートが見つからないとき(`WorkspaceError::RootMissing`)。
+    pub fn open_terminal_selecting_at(
+        &mut self,
+        project: &ProjectId,
+        cwd: PathBuf,
+    ) -> Result<TerminalId, WorkspaceError> {
+        let found = self
+            .projects
+            .get(project)
+            .ok_or_else(|| ProjectError::NotFound(project.clone()))?;
+        if found.is_missing() {
+            return Err(WorkspaceError::RootMissing(project.clone()));
+        }
+        self.projects.select(project)?;
+        self.add_tab_at(project, cwd)
             .ok_or_else(|| ProjectError::NotFound(project.clone()).into())
     }
 

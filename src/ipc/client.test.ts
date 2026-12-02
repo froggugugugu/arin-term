@@ -243,6 +243,19 @@ describe("タブの操作とバイト列の入力(T33b)", () => {
     expect(fake.calls).toEqual([{ command: "new_terminal", args: { projectId: "p2" } }]);
   });
 
+  it("フォルダを指定した新しいタブは new_terminal_at に projectId と相対パスで届く", async () => {
+    const fake = createFakeIpc({ new_terminal_at: () => "terminal-9" });
+    const ipc = createIpc(fake.transport);
+
+    await expect(ipc.newTerminalAt("p2", "src/ui")).resolves.toBe("terminal-9");
+    await expect(ipc.newTerminalAt("p2", "")).resolves.toBe("terminal-9");
+
+    expect(fake.calls).toEqual([
+      { command: "new_terminal_at", args: { projectId: "p2", path: "src/ui" } },
+      { command: "new_terminal_at", args: { projectId: "p2", path: "" } },
+    ]);
+  });
+
   it("タブを閉じる・選ぶは close_terminal・select_terminal に camelCase の引数で届く", async () => {
     const fake = createFakeIpc();
     const ipc = createIpc(fake.transport);

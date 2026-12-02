@@ -207,14 +207,60 @@ test.describe("タブの並べ替え(同じ種類の中だけ)", () => {
 });
 
 test.describe("タブの右クリックのメニュー", () => {
-  test("3 つの項目を出し_右端のタブでは「これより右を閉じる」を選べない", async ({ page }) => {
+  test("新規ターミナルと閉じる 3 つの項目を出し_右端のタブでは「これより右を閉じる」を選べない", async ({ page }) => {
     await open(page, withTwoEditors(projectsSnapshot([APP])));
 
     await editorItem(page, "e2").click({ button: "right" });
-    await expect(menu(page).getByRole("menuitem")).toHaveText(["タブを閉じる", "ほかのタブを閉じる", "これより右を閉じる"]);
+    await expect(menu(page).getByRole("menuitem")).toHaveText([
+      "新規ターミナル",
+      "タブを閉じる",
+      "ほかのタブを閉じる",
+      "これより右を閉じる",
+    ]);
+    await expect(menu(page).getByRole("separator")).toHaveCount(1);
     await expect(menuItem(page, "これより右を閉じる")).toHaveAttribute("aria-disabled", "true");
     await page.keyboard.press("Escape");
     await expect(menu(page)).toHaveCount(0);
+  });
+
+  test("新規ターミナル: タブの上でもタブバーの余白でも_選択中のプロジェクトに開く", async ({ page }) => {
+    await open(page, withTwoEditors(projectsSnapshot([APP])));
+
+    await terminalItem(page, "p-app-t2").click({ button: "right" });
+    await menuItem(page, "新規ターミナル").click();
+    await expect.poll(() => readCallArgs(page, "new_terminal")).toEqual([{}]);
+    await expect(menu(page)).toHaveCount(0);
+    expect(await readCallArgs(page, "close_tabs")).toEqual([]);
+
+    // 余白(タブの列の右の空いたところ)では「新規ターミナル」だけ。メニューは 1 つだけ開く。
+    const list = await tabList(page).boundingBox();
+    if (list === null) throw new Error("タブの列の大きさが取れない");
+    await page.mouse.click(list.x + list.width - 6, list.y + list.height / 2, { button: "right" });
+    await expect(page.getByRole("menu")).toHaveCount(1);
+    await expect(menu(page).getByRole("menuitem")).toHaveText(["新規ターミナル"]);
+    await menuItem(page, "新規ターミナル").click();
+    await expect.poll(() => readCallArgs(page, "new_terminal")).toEqual([{}, {}]);
+
+    // 開いているタブのメニューの上を右クリックしても、余白のメニューに入れ替わらない。
+    await terminalItem(page, "p-app-t2").click({ button: "right" });
+    await menuItem(page, "タブを閉じる").click({ button: "right" });
+    await expect(menu(page).getByRole("menuitem")).toHaveCount(4);
+    // 余白のメニューを Esc で閉じると、フォーカスはタブへ戻る(body に落ちない)。
+    await page.keyboard.press("Escape");
+    await page.mouse.click(list.x + list.width - 6, list.y + list.height / 2, { button: "right" });
+    await expect(menu(page).getByRole("menuitem")).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await expect(menu(page)).toHaveCount(0);
+    await expect(tabList(page).getByRole("tab", { selected: true })).toBeFocused();
+  });
+
+  test("見つからないプロジェクトでは新規ターミナルを選べない", async ({ page }) => {
+    await open(page, projectsSnapshot([{ ...APP, missing: true }]));
+
+    await terminalItem(page, "p-app-t1").click({ button: "right" });
+    await expect(menuItem(page, "新規ターミナル")).toHaveAttribute("aria-disabled", "true");
+    await menuItem(page, "新規ターミナル").click({ force: true });
+    expect(await readCallArgs(page, "new_terminal")).toEqual([]);
   });
 
   test("これより右を閉じる: 見えている並びで右のタブ(エディタも)を 1 回でまとめて閉じる", async ({ page }) => {

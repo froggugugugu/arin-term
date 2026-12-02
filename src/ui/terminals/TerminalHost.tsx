@@ -1,7 +1,7 @@
 import { type MouseEvent, useEffect, useRef, useState } from "react";
 
 import { createCoalescer } from "../../logic/coalesce";
-import { buildTerminalMenu, type TerminalMenuCommand } from "../../logic/menu/terminalMenu";
+import { buildTerminalMenu, type TerminalMenuChoice } from "../../logic/menu/terminalMenu";
 import type { TerminalId } from "../../terminal/engine";
 import type { TerminalManager, TerminalMenuContext } from "../../terminal/TerminalManager";
 import { ContextMenu } from "../menu/ContextMenu";
@@ -13,6 +13,13 @@ export const RESIZE_SETTLE_MS = 50;
 interface TerminalHostProps {
   manager: TerminalManager;
   terminalId: TerminalId;
+  /**
+   * 右クリックのメニューの「新規ターミナル」で呼ぶ(このターミナルのプロジェクトに開く)。渡さなければ項目を出さない
+   * (持ち主のプロジェクトが無いターミナル)。
+   */
+  onNewTerminal?: (() => void) | undefined;
+  /** 新しいターミナルを開けるか(見つからないプロジェクトでは開けないので、項目を薄くする)。既定は開ける。 */
+  canAddTerminal?: boolean;
 }
 
 /**
@@ -20,10 +27,10 @@ interface TerminalHostProps {
  * React はこの要素の中身を管理しない(子を描かない)ので、再描画や部品の付け外しでターミナルが作り直されない(ADR-003)。
  * ツリーのドラッグの落とし先の目印(data-drop-zone・data-terminal-id)を付け、落としたあとのフォーカスの求め
  * (TERMINAL_FOCUS_REQUEST)を受けてこのターミナルにフォーカスを移す(T43d。xterm.js の要素には手を入れない)。
- * 真ん中クリックは xterm.js より先に(捕捉の段階で)受け、持っている選択を貼る。右クリックはコピー・ペーストのメニューを出す
+ * 真ん中クリックは xterm.js より先に(捕捉の段階で)受け、持っている選択を貼る。右クリックはコピー・ペースト・新規ターミナルのメニューを出す
  * (どちらも、マウスを使うアプリが動いているあいだは Option を押していなければアプリに渡す。ADR-020)。
  */
-export function TerminalHost({ manager, terminalId }: TerminalHostProps) {
+export function TerminalHost({ manager, terminalId, onNewTerminal, canAddTerminal = true }: TerminalHostProps) {
   const slotRef = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<{
     readonly terminalId: TerminalId;
@@ -85,9 +92,14 @@ export function TerminalHost({ manager, terminalId }: TerminalHostProps) {
     setMenu(null);
     if (restoreFocus) manager.focus(terminalId);
   };
-  const runMenu = (command: TerminalMenuCommand) => {
+  const runMenu = (command: TerminalMenuChoice) => {
     if (menu === null) return;
     closeMenu(true);
+    if (command === "new-terminal") {
+      // 開いたタブへは、写しが届いたあとに TerminalArea がフォーカスを移す。
+      onNewTerminal?.();
+      return;
+    }
     void manager.runTerminalMenu(menu.terminalId, command, menu.context);
   };
   // 同じ部品に別のターミナルが渡されたら、前のターミナルのメニューは出さない。
@@ -106,7 +118,10 @@ export function TerminalHost({ manager, terminalId }: TerminalHostProps) {
         <ContextMenu
           key={`${shownMenu.x}:${shownMenu.y}`}
           label="ターミナル"
-          entries={buildTerminalMenu(shownMenu.context.selection !== "")}
+          entries={buildTerminalMenu(
+            shownMenu.context.selection !== "",
+            onNewTerminal === undefined ? undefined : canAddTerminal,
+          )}
           x={shownMenu.x}
           y={shownMenu.y}
           onClose={closeMenu}

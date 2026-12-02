@@ -189,6 +189,22 @@ describe("タイルの写しの読み取り(T47e)", () => {
     expect(tileView(orphan).tiles.map((t) => [t.title, t.projectId, t.color])).toEqual([["ターミナル 1", null, null]]);
   });
 
+  it("新しいターミナルを開けるのは_見つかっているプロジェクトのタイルだけ", () => {
+    expect(tileView(ten).tiles.every((t) => t.canAddTerminal)).toBe(true);
+    // 見つからないプロジェクトのタイルと、持ち主の無いターミナルでは開けない(メニューの項目を薄くする・出さない)
+    const first = ten.projects[0];
+    if (first === undefined) throw new Error("プロジェクトが無い");
+    const missing = { ...ten, projects: [{ ...first, missing: true }, ...ten.projects.slice(1)] };
+    expect(tileView(missing).tiles.map((t) => t.canAddTerminal)).toEqual(
+      tileView(ten).tiles.map((t) => t.projectId !== first.id),
+    );
+    const orphan = sampleSnapshot({
+      terminals: [sampleTerminal("v1", running)],
+      display: { ...ten.display, pageCount: 1, grid: { cols: 1, rows: 1 }, tileIds: ["v1"], focusedTerminalId: null },
+    });
+    expect(tileView(orphan).tiles.map((t) => t.canAddTerminal)).toEqual([false]);
+  });
+
   it("タイルの色はそのプロジェクトの色", () => {
     const view = tileView(ten);
 

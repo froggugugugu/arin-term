@@ -172,6 +172,7 @@ export function createFakeIpc(handlers: Partial<FakeHandlers> = {}): FakeIpc {
     write_clipboard_text: () => null,
     read_clipboard_text: () => "",
     list_directory: () => ({ kind: "listed", entries: [] }),
+    new_terminal_at: () => "terminal-new",
     set_show_hidden: () => null,
     create_entry: () => ({ kind: "done", select: null }),
     rename_entry: () => ({ kind: "done", select: null }),

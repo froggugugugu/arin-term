@@ -531,6 +531,23 @@ impl SessionRegistry {
         Ok(id)
     }
 
+    /// プロジェクトを選んでから、`cwd` を作業フォルダにした新しいタブを末尾に開く(ツリーのメニューの「新規ターミナル」)。
+    /// `cwd` はルートの中のフォルダの絶対パスで、範囲の検査は呼び出し側(`Tree::new_terminal_at`)が済ませる。
+    /// ほかは `new_terminal_in` と同じ。
+    ///
+    /// # Errors
+    ///
+    /// その ID のプロジェクトが無いとき、ルートが見つからないとき。
+    pub fn new_terminal_at(
+        &self,
+        project: &ProjectId,
+        cwd: PathBuf,
+    ) -> Result<TerminalId, SessionError> {
+        let id = lock(&self.inner.workspace).open_terminal_selecting_at(project, cwd)?;
+        self.notify();
+        Ok(id)
+    }
+
     /// タブを閉じ、そのセッションを終わらせる(FR-044)。動作中のプロセスがあっても確認しない(計画書 M2 の【仮定】14)。
     /// 表示中だったなら右隣(無ければ左)が表示中になる。
     ///

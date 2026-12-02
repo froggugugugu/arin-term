@@ -43,9 +43,9 @@ interface TabBarProps {
   onCloseTabs?: (terminalIds: readonly TerminalTabId[], editorIds: readonly EditorTabId[]) => void;
 }
 
-/** 開いている右クリックのメニュー(対象のタブと、開いた位置)。 */
+/** 開いている右クリックのメニュー(対象のタブと、開いた位置)。タブバーの余白で開いたなら対象は null。 */
 interface TabMenuState {
-  readonly target: TabRef;
+  readonly target: TabRef | null;
   readonly x: number;
   readonly y: number;
 }
@@ -88,8 +88,9 @@ const MOVE_KEYS: Readonly<Record<string, string>> = {
  *   キーボードの移動・Delete はターミナルのタブと 1 つの並びとして扱う
  * - ドラッグで並べ替える(ADR-019。src/ui/shell/useReorderDrag.ts)。ターミナルはターミナルの中、エディタはエディタの中だけ
  *   (「同じ種類の中だけ」)。閉じるボタンからは始めない。並びは Rust が持ち、写しで届く
- * - 右クリック(または Shift+F10)で「タブを閉じる」「ほかのタブを閉じる」「これより右を閉じる」(src/logic/menu/tabMenu.ts)。
- *   「右」は見えている並び(ターミナル → エディタ)での右
+ * - 右クリック(または Shift+F10)で「新規ターミナル」「タブを閉じる」「ほかのタブを閉じる」「これより右を閉じる」
+ *   (src/logic/menu/tabMenu.ts)。「右」は見えている並び(ターミナル → エディタ)での右。タブの無いところ(余白と「+」)の
+ *   右クリックは「新規ターミナル」だけ
  */
 export function TabBar({
   tabs,
@@ -127,6 +128,8 @@ export function TabBar({
     ...tabs.map((t): TabRef => ({ kind: "terminal", id: t.id })),
     ...editorTabs.map((t): TabRef => ({ kind: "editor", id: t.id })),
   ];
+  // Tab で止まるタブ: 表示中のタブ。表示中が並びに無ければ最初のタブ。
+  const focusableKey = selectedKey !== null && keys.includes(selectedKey) ? selectedKey : (keys[0] ?? null);
   const [menu, setMenu] = useState<TabMenuState | null>(null);
   const onReorderPointerDown = useReorderDrag({
     axis: "x",
@@ -136,26 +139,39 @@ export function TabBar({
     },
   });
   const keyOf = (tab: TabRef) => (tab.kind === "editor" ? editorKey(tab.id) : terminalKey(tab.id));
-  const openMenu = (target: TabRef, x: number, y: number) => {
-    if (onCloseTabs !== undefined) setMenu({ target, x, y });
-  };
+  const openMenu = (target: TabRef | null, x: number, y: number) => setMenu({ target, x, y });
   const onTabContextMenu = (target: TabRef) => (event: MouseEvent<HTMLElement>) => {
     event.preventDefault();
+    // タブバーの余白のメニュー(外側の要素)を重ねて開かない。
+    event.stopPropagation();
     openMenu(target, event.clientX, event.clientY);
   };
+  const onBarContextMenu = (event: MouseEvent<HTMLElement>) => {
+    event.preventDefault();
+    // 開いているメニュー(この要素の子として描く)の上の右クリックでは、余白のメニューに入れ替えない。
+    if ((event.target as Element).closest('[role="menu"]') !== null) return;
+    openMenu(null, event.clientX, event.clientY);
+  };
   const closeMenu = (restoreFocus: boolean) => {
-    const target = menu?.target;
+    const target = menu?.target ?? null;
     setMenu(null);
-    if (restoreFocus && target !== undefined) tabRefs.current.get(keyOf(target))?.focus();
+    if (!restoreFocus) return;
+    // 余白で開いたメニューは戻り先のタブが無いので、Tab で止まるタブへ戻す(body に落とさない)。
+    const key = target !== null ? keyOf(target) : focusableKey;
+    if (key !== null) tabRefs.current.get(key)?.focus();
   };
   const runMenu = (command: TabMenuCommand) => {
     if (menu === null) return;
-    const { terminalIds, editorIds } = tabsToClose(order, menu.target, command);
+    const { target } = menu;
     closeMenu(true);
+    if (command === "new-terminal") {
+      onNew();
+      return;
+    }
+    if (target === null) return;
+    const { terminalIds, editorIds } = tabsToClose(order, target, command);
     onCloseTabs?.(terminalIds, editorIds);
   };
-  // Tab で止まるタブ: 表示中のタブ。表示中が並びに無ければ最初のタブ。
-  const focusableKey = selectedKey !== null && keys.includes(selectedKey) ? selectedKey : (keys[0] ?? null);
 
   useEffect(() => {
     if (selectedKey === null) return;
@@ -205,7 +221,7 @@ export function TabBar({
   };
 
   return (
-    <div className="tab-bar" data-testid="tab-bar">
+    <div className="tab-bar" data-testid="tab-bar" onContextMenu={onBarContextMenu}>
       <div
         role="tablist"
         aria-label="ターミナルのタブ"
@@ -328,9 +344,9 @@ export function TabBar({
       </button>
       {menu !== null && (
         <ContextMenu
-          key={`${menu.target.kind}:${menu.target.id}:${menu.x}:${menu.y}`}
+          key={`${menu.target?.kind ?? "bar"}:${menu.target?.id ?? ""}:${menu.x}:${menu.y}`}
           label="タブ"
-          entries={buildTabMenu(order, menu.target)}
+          entries={buildTabMenu(order, menu.target, canAdd)}
           x={menu.x}
           y={menu.y}
           onClose={closeMenu}

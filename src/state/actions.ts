@@ -51,6 +51,7 @@ export type ActionsBackend = Pick<
   | "copyProjectPath"
   | "moveProject"
   | "newTerminal"
+  | "newTerminalAt"
   | "closeTerminal"
   | "selectTerminal"
   | "moveTerminalTab"
@@ -145,6 +146,8 @@ export interface Actions {
   copyProjectPath(id: ProjectId): Promise<void>;
   /** 選択中のプロジェクトに新しいタブを開く(FR-044。タブ 0 枚の「新規ターミナル」)。 */
   newTerminal(projectId?: ProjectId): Promise<void>;
+  /** ルートの中のフォルダ(相対パス。空の文字列はルート)で新しいタブを開く(ツリーの右クリックの「新規ターミナル」)。 */
+  newTerminalAt(projectId: ProjectId, path: string): Promise<void>;
   /** タブを閉じる。 */
   closeTerminal(id: TerminalId): Promise<void>;
   /** タブを表示中にする。 */
@@ -454,6 +457,18 @@ export function createActions({ ipc, ui, app, tree, treeController, reportError,
     setProjectColor: (id, color) => run("プロジェクトの色を変えられなかった", () => ipc.setProjectColor(id, color)),
     copyProjectPath: (id) => run("パスをコピーできなかった", () => ipc.copyProjectPath(id)),
     newTerminal: (projectId) => run("新しいターミナルを開けなかった", () => ipc.newTerminal(projectId)),
+    newTerminalAt: async (projectId, path) => {
+      try {
+        await ipc.newTerminalAt(projectId, path);
+      } catch (cause) {
+        // フォルダが消えた・ルートの外へ出るリンクなど。理由(Rust の文言。絶対パスは入らない)をツリーに知らせ、
+        // 消えていれば一覧から消えるように親を読み直す。
+        const reason = describeError(cause);
+        reportError(`新しいターミナルを開けなかった: ${reason}`);
+        if (isShown(projectId)) ui.getState().showTreeNotice(`ターミナルを開けませんでした: ${reason}`, projectId);
+        treeController.refresh(projectId, [parentOf(path)]);
+      }
+    },
     closeTerminal: (id) => run("ターミナルを閉じられなかった", () => ipc.closeTerminal(id)),
     selectTerminal: (id) => run("ターミナルを選べなかった", () => ipc.selectTerminal(id)),
     setPaneSizes: (sidebarWidth, cardAreaHeight) =>

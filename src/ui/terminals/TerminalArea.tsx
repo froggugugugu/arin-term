@@ -225,7 +225,13 @@ export function TerminalArea({ store, ui, actions, terminals, editor, editors }:
             </p>
           )}
           {/* ターミナルごとに置き場所を作り直す(要素の付け外しは TerminalManager が行う)。 */}
-          <TerminalHost key={terminal.id} manager={terminals} terminalId={terminal.id} />
+          <TerminalHost
+            key={terminal.id}
+            manager={terminals}
+            terminalId={terminal.id}
+            onNewTerminal={() => void actions.newTerminal()}
+            canAddTerminal={canAdd}
+          />
         </div>
       )}
     </div>

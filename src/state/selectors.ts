@@ -115,6 +115,8 @@ export interface TileItem {
   readonly status: TerminalStatus;
   /** アテンションの印(FR-055)。 */
   readonly attention: boolean;
+  /** そのプロジェクトに新しいターミナルを開けるか(持ち主が無い・見つからないプロジェクトでは開けない。ADR-021)。 */
+  readonly canAddTerminal: boolean;
   /** フォーカス中のタイルか(=選択中のプロジェクトの表示中のタブ)。 */
   readonly focused: boolean;
   /**
@@ -174,6 +176,7 @@ function sameTile(a: TileItem, b: TileItem): boolean {
     a.projectId === b.projectId &&
     a.color === b.color &&
     a.attention === b.attention &&
+    a.canAddTerminal === b.canAddTerminal &&
     a.focused === b.focused &&
     a.position === b.position &&
     sameStatus(a.status, b.status)
@@ -209,6 +212,7 @@ function buildTileView(snapshot: AppSnapshot, previous: TileView): TileView {
       color: project?.color ?? null,
       status: terminal.status,
       attention: terminal.attention,
+      canAddTerminal: project !== undefined && !project.missing,
       focused: id === display.focusedTerminalId,
       position,
     };

@@ -715,6 +715,29 @@ describe("actions(ファイル操作の応答)", () => {
     expect(t.lists()).toEqual(["", "src"]);
   });
 
+  it("フォルダで新しいターミナルを開く_開けなければ理由をツリーに知らせて親を読み直す", async () => {
+    let fail = false;
+    const t = await treeSetup({
+      new_terminal_at: () => {
+        if (fail) throw "フォルダが見つかりません";
+        return "terminal-new";
+      },
+    });
+
+    await t.actions.newTerminalAt("p1", "src");
+    await settle();
+    expect(t.ops()).toEqual([{ command: "new_terminal_at", args: { projectId: "p1", path: "src" } }]);
+    expect(t.ui.getState().treeNotice).toBeNull();
+    expect(t.lists()).toEqual([]);
+
+    fail = true;
+    await expect(t.actions.newTerminalAt("p1", "src")).resolves.toBeUndefined();
+    await settle();
+    expect(t.ui.getState().treeNotice?.message).toBe("ターミナルを開けませんでした: フォルダが見つかりません");
+    expect(t.errors).toEqual(["新しいターミナルを開けなかった: フォルダが見つかりません"]);
+    expect(t.lists()).toEqual([""]);
+  });
+
   it("デスクトップとパスとペーストボードの操作は正しいコマンドを呼ぶ", async () => {
     const t = await treeSetup();
 
