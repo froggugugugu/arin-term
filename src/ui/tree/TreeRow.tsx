@@ -10,8 +10,8 @@ export interface TreeRowProps {
   /** 要素の ID(ツリーの aria-activedescendant が指す)。 */
   id: string;
   selected: boolean;
-  /** クリック(選択)。 */
-  onSelect: (path: string) => void;
+  /** クリック(選択)。⌘ は選択に足す・外す、⇧ は範囲(呼び出し側が決める)。 */
+  onSelect: (path: string, modifiers: { readonly metaKey: boolean; readonly shiftKey: boolean }) => void;
   /** 開閉の印のクリック(開閉だけ。選択は変えない)。 */
   onToggle: (path: string) => void;
   /** ダブルクリック(フォルダは開閉、それ以外は既定のアプリで開く。【仮定】6)。 */
@@ -55,6 +55,8 @@ export const TreeRow = memo(function TreeRow({
   const onDoubleClick = (event: MouseEvent) => {
     // 開閉の印の上のダブルクリックは、2 回のクリックで開閉済み。
     if ((event.target as Element).closest(".tree-row__chevron") !== null) return;
+    // ⌘・⇧ を押したままの 2 回のクリックは選択の操作(開かない)。
+    if (event.metaKey || event.shiftKey) return;
     onActivate(row);
   };
   const classes = ["tree-row"];
@@ -77,7 +79,7 @@ export const TreeRow = memo(function TreeRow({
       aria-busy={row.loading ? true : undefined}
       title={row.name}
       style={{ "--tree-depth": row.depth } as CSSProperties}
-      onClick={() => onSelect(row.path)}
+      onClick={(event) => onSelect(row.path, { metaKey: event.metaKey, shiftKey: event.shiftKey })}
       onDoubleClick={onDoubleClick}
     >
       <span className="tree-row__inner">

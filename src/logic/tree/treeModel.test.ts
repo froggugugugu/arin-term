@@ -11,10 +11,13 @@ import {
   forgetDir,
   isLoaded,
   loadedDirs,
+  pruneSelection,
   selectPath,
+  selectRange,
   type TreeModel,
   type TreeRow,
   toggleDir,
+  toggleSelection,
 } from "./treeModel";
 import type { TreeEntry } from "./types";
 
@@ -277,5 +280,62 @@ describe("変更の受け取り(設計書 §7.1)", () => {
 
   it("読み込み済みのフォルダの一覧はプロジェクトに戻ったときの読み直しに使える(【仮定】4)", () => {
     expect(loadedDirs(loadedTree())).toEqual(["", "src", "src/lib"]);
+  });
+});
+
+describe("複数の選択", () => {
+  /** ルートに src(a.ts・b.ts を開いた)・docs・README.md。 */
+  const model = () => open(withRoot(), "src", [file("a.ts"), file("b.ts")]);
+  const picked = (m: TreeModel) => [...m.selection].sort();
+
+  it("1つ選ぶと選択はその行だけ_ルートと選択なしでは空", () => {
+    expect(picked(selectPath(model(), "docs"))).toEqual(["docs"]);
+    expect(picked(selectPath(selectPath(model(), "docs"), ""))).toEqual([]);
+    expect(picked(selectPath(selectPath(model(), "docs"), null))).toEqual([]);
+  });
+
+  it("足す・外すで1つずつ変わり_最後に触った行が移る", () => {
+    let m = toggleSelection(selectPath(model(), "docs"), "src/a.ts");
+    expect(picked(m)).toEqual(["docs", "src/a.ts"]);
+    expect(m.selected).toBe("src/a.ts");
+    m = toggleSelection(m, "src/a.ts");
+    expect(picked(m)).toEqual(["docs"]);
+    expect(m.selected).toBe("docs");
+    m = toggleSelection(m, "docs");
+    expect(picked(m)).toEqual([]);
+    expect(m.selected).toBeNull();
+  });
+
+  it("範囲は起点から見えている行をすべて選び_起点は動かない", () => {
+    let m = selectRange(selectPath(model(), "src/a.ts"), "README.md");
+    expect(picked(m)).toEqual(["README.md", "docs", "src/a.ts", "src/b.ts"]);
+    expect(m.selected).toBe("README.md");
+    // 起点をまたいで反対側へ
+    m = selectRange(m, "src");
+    expect(picked(m)).toEqual(["src", "src/a.ts"]);
+    // 足した行が次の範囲の起点になる
+    m = selectRange(toggleSelection(selectPath(model(), "README.md"), "src/b.ts"), "docs");
+    expect(picked(m)).toEqual(["docs", "src/b.ts"]);
+  });
+
+  it("起点が無い_見えていないときの範囲は1つだけ選ぶ", () => {
+    expect(picked(selectRange(model(), "docs"))).toEqual(["docs"]);
+    expect(picked(selectRange(selectPath(model(), ""), "docs"))).toEqual(["docs"]);
+  });
+
+  it("畳んで隠れた選択は畳んだフォルダにまとめる", () => {
+    const m = toggleSelection(toggleSelection(selectPath(model(), "docs"), "src/a.ts"), "src/b.ts");
+    const collapsed = collapseDir(m, "src");
+    expect(picked(collapsed)).toEqual(["docs", "src"]);
+    expect(collapsed.selected).toBe("src");
+    expect(picked(collapseAll(m))).toEqual(["docs", "src"]);
+  });
+
+  it("消えた項目だけ選択から外す", () => {
+    const m = toggleSelection(selectPath(model(), "docs"), "src/a.ts");
+    const next = applyDirListing(m, "src", [file("b.ts")]);
+    expect(picked(next)).toEqual(["docs"]);
+    expect(next.selected).toBe("docs");
+    expect(pruneSelection(m, () => true)).toBe(m);
   });
 });

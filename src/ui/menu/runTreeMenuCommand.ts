@@ -15,7 +15,7 @@ import {
 } from "../../logic/menu/treeMenu";
 import type { Actions } from "../../state/actions";
 import type { AppStore } from "../../state/appStore";
-import { selectedProject, selectedTreeTarget, treeSelectionKind } from "../../state/selectors";
+import { activeTreeModel, selectedProject, selectedTreeTarget, treeSelectionKind } from "../../state/selectors";
 import type { TreeStore } from "../../state/treeStore";
 import type { UiStore } from "../../state/uiStore";
 import type { ProjectCard } from "../snapshotTypes";
@@ -55,8 +55,8 @@ export interface TreeCommandScope {
  * 【仮定】表示中のタブの有無は写しのプロジェクトの activeTerminalId で決める(selectors.treeMenuContext と同じ意味。
  * ツリーの部品は写し全体を受け取らないため)。
  */
-export function treeMenuContextOf(project: ProjectCard, shortcuts: ShortcutTable): TreeMenuContext {
-  return { hasTab: project.activeTerminalId !== null, showHidden: project.showHidden, shortcuts };
+export function treeMenuContextOf(project: ProjectCard, shortcuts: ShortcutTable, multiple = false): TreeMenuContext {
+  return { hasTab: project.activeTerminalId !== null, showHidden: project.showHidden, shortcuts, multiple };
 }
 
 /** 操作を呼ぶのに要るプロジェクトの値。 */
@@ -132,7 +132,9 @@ export interface TreeCommandDeps {
  */
 export function runTreeShortcut(deps: TreeCommandDeps, project: ProjectCard, id: ShortcutCommandId): boolean {
   const target = selectedTreeTarget(deps.tree.getState()) ?? { kind: "blank" };
-  const command = treeShortcutCommand(id, target, treeMenuContextOf(project, deps.ui.getState().shortcuts));
+  // 複数の項目を選んでいるあいだは、1 つの項目が相手の操作(⌘⌫ など)を止める(メニューと同じ)。
+  const multiple = (activeTreeModel(deps.tree.getState())?.selection.size ?? 0) > 1;
+  const command = treeShortcutCommand(id, target, treeMenuContextOf(project, deps.ui.getState().shortcuts, multiple));
   if (command === null) return false;
   void runTreeMenuCommand(deps.actions, deps.ui, treeCommandScope(project, target), command);
   return true;

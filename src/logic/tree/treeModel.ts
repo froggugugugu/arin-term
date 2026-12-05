@@ -1,6 +1,6 @@
 // ツリーの表示モデル(設計書 §5.1 の `TreeModel`・`applyDirListing`、計画 T41a)。DOM を使わない純粋な関数。
 //
-// 1 つのプロジェクトのツリーを表す。読み込み済みのフォルダの中身、展開の集合、選択 1 つ(【仮定】6)を持ち、
+// 1 つのプロジェクトのツリーを表す。読み込み済みのフォルダの中身、展開の集合、選択(複数。⌘クリックと ⇧クリック)を持ち、
 // 表示する行の列は `flattenRows` で作る。どの関数も元の値を変えず、新しい値を返す(zustand に載せるため)。
 //
 // - フォルダは展開したときに初めて読む(FR-013)。展開して未読込なら「読み込みが要る」を返し、
@@ -22,6 +22,13 @@ export interface TreeModel {
   readonly loading: ReadonlySet<string>;
   /** 選んでいる項目。空の文字列はルート(ヘッダ。【仮定】1)、`null` は選択なし。 */
   readonly selected: string | null;
+  /**
+   * 選んでいる行のすべて(複数の選択。`selected` を含む)。`selected` が行のときは必ずそれを含み、
+   * ルート・選択なしのときは空。`selected` は最後に触った行(矢印キーとメニューの相手)。
+   */
+  readonly selection: ReadonlySet<string>;
+  /** 範囲の選択(⇧クリック・⇧矢印)の起点。ふつうの選択と ⌘クリックで置き直す。 */
+  readonly anchor: string | null;
 }
 
 /** 表示する 1 行。 */
@@ -47,7 +54,45 @@ export interface ExpandResult {
 
 /** 作った直後のモデル。ルートの中身を待っている(呼び出し側がルートを読む)。 */
 export function createTreeModel(): TreeModel {
-  return { listings: new Map(), expanded: new Set(), loading: new Set([""]), selected: null };
+  return { listings: new Map(), expanded: new Set(), loading: new Set([""]), ...single(null) };
+}
+
+type Selection = Pick<TreeModel, "selected" | "selection" | "anchor">;
+
+const NO_SELECTION: ReadonlySet<string> = new Set();
+
+/** 1 つだけ選んだ状態(空の文字列はルート、`null` は選択なし)。 */
+function single(path: string | null): Selection {
+  return { selected: path, selection: path === null || path === "" ? NO_SELECTION : new Set([path]), anchor: path };
+}
+
+/** 選択の各パスを `map` で置き換える(畳んで隠れた行を、畳んだフォルダにまとめるのに使う)。変わらなければ元のまま。 */
+function mapSelection(model: TreeModel, map: (path: string) => string): Selection {
+  const selection = new Set([...model.selection].map(map));
+  const changed = selection.size !== model.selection.size || [...selection].some((path) => !model.selection.has(path));
+  return {
+    selected: model.selected === null ? null : map(model.selected),
+    selection: changed ? selection : model.selection,
+    anchor: model.anchor === null ? null : map(model.anchor),
+  };
+}
+
+/**
+ * 選択から `keep` が偽のパスを外す(消えた項目)。最後に触った行が外れたら、残りの最後の行に移す(残りが無ければ選択なし)。
+ * 何も外れなければ元のモデルを返す。
+ */
+export function pruneSelection(model: TreeModel, keep: (path: string) => boolean): TreeModel {
+  const selectedGone = model.selected !== null && model.selected !== "" && !keep(model.selected);
+  const anchorGone = model.anchor !== null && model.anchor !== "" && !keep(model.anchor);
+  const kept = [...model.selection].filter(keep);
+  if (!selectedGone && !anchorGone && kept.length === model.selection.size) return model;
+  const selected = selectedGone ? (kept[kept.length - 1] ?? null) : model.selected;
+  return {
+    ...model,
+    selected,
+    selection: kept.length === 0 ? NO_SELECTION : new Set(kept),
+    anchor: anchorGone ? selected : model.anchor,
+  };
 }
 
 /** フォルダの中身が読み込み済みか。 */
@@ -73,12 +118,15 @@ function findEntry(model: TreeModel, path: string): TreeEntry | undefined {
 /** `path` 自身と子孫の中身・展開・読み込み中・選択を外す。 */
 function dropSubtree(model: TreeModel, path: string): TreeModel {
   const keep = (key: string): boolean => !isSameOrDescendant(key, path);
-  return {
-    listings: new Map([...model.listings].filter(([key]) => keep(key))),
-    expanded: new Set([...model.expanded].filter(keep)),
-    loading: new Set([...model.loading].filter(keep)),
-    selected: model.selected !== null && !keep(model.selected) ? null : model.selected,
-  };
+  return pruneSelection(
+    {
+      ...model,
+      listings: new Map([...model.listings].filter(([key]) => keep(key))),
+      expanded: new Set([...model.expanded].filter(keep)),
+      loading: new Set([...model.loading].filter(keep)),
+    },
+    keep,
+  );
 }
 
 /** フォルダを開く。未読込で、まだ求めていなければ読み込み中にして `needsLoad: true` を返す。 */
@@ -100,7 +148,7 @@ export function expandDir(model: TreeModel, dir: string): ExpandResult {
 
 /**
  * フォルダを閉じる。子の展開と中身は覚えておく。
- * 選んでいた項目が隠れるなら、閉じたフォルダを選ぶ【仮定】(隠れた行を選んだままにしない)。
+ * 選んでいた項目が隠れるなら、閉じたフォルダを選ぶ【仮定】(隠れた行を選んだままにしない。複数の選択でも同じ)。
  */
 export function collapseDir(model: TreeModel, dir: string): TreeModel {
   if (!model.expanded.has(dir)) {
@@ -108,8 +156,7 @@ export function collapseDir(model: TreeModel, dir: string): TreeModel {
   }
   const expanded = new Set(model.expanded);
   expanded.delete(dir);
-  const hidesSelection = model.selected !== null && model.selected !== dir && isSameOrDescendant(model.selected, dir);
-  return { ...model, expanded, selected: hidesSelection ? dir : model.selected };
+  return { ...model, expanded, ...mapSelection(model, (path) => (isSameOrDescendant(path, dir) ? dir : path)) };
 }
 
 /** 開閉を切り替える(開閉の印のクリック、フォルダのダブルクリック。【仮定】6)。 */
@@ -122,18 +169,46 @@ export function toggleDir(model: TreeModel, dir: string): ExpandResult {
  * 選んでいた項目が隠れるなら、それを含むルートの直下の項目を選ぶ。
  */
 export function collapseAll(model: TreeModel): TreeModel {
-  const selected = model.selected;
-  const slash = selected === null ? -1 : selected.indexOf("/");
-  return {
-    ...model,
-    expanded: new Set(),
-    selected: selected !== null && slash >= 0 ? selected.slice(0, slash) : selected,
+  const top = (path: string): string => {
+    const slash = path.indexOf("/");
+    return slash >= 0 ? path.slice(0, slash) : path;
   };
+  return { ...model, expanded: new Set(), ...mapSelection(model, top) };
 }
 
-/** 項目を選ぶ。空の文字列はルート、`null` は選択を外す。 */
+/** 項目を 1 つだけ選ぶ(ほかの選択は外す)。空の文字列はルート、`null` は選択を外す。 */
 export function selectPath(model: TreeModel, path: string | null): TreeModel {
-  return { ...model, selected: path };
+  return { ...model, ...single(path) };
+}
+
+/**
+ * 行を選択に足す・選択から外す(⌘クリック)。足した行が最後に触った行と範囲の起点になる。
+ * 外した行が最後に触った行だったら、残りの最後の行に移す。ルートは複数の選択に入らない(1 つだけ選ぶ)。
+ */
+export function toggleSelection(model: TreeModel, path: string): TreeModel {
+  if (path === "") return selectPath(model, path);
+  const selection = new Set(model.selection);
+  if (!selection.delete(path)) {
+    selection.add(path);
+    return { ...model, selected: path, selection, anchor: path };
+  }
+  if (selection.size === 0) return selectPath(model, null);
+  const selected = model.selected === path ? ([...selection].pop() ?? null) : model.selected;
+  return { ...model, selected, selection, anchor: selected };
+}
+
+/**
+ * 範囲の起点から `path` までの、見えている行をすべて選ぶ(⇧クリック・⇧矢印)。起点は動かさない。
+ * 起点が無い・見えていない・ルートのときは、`path` を 1 つだけ選ぶ。
+ */
+export function selectRange(model: TreeModel, path: string): TreeModel {
+  const rows = flattenRows(model);
+  const anchor = model.anchor !== null && model.anchor !== "" ? model.anchor : model.selected;
+  const from = rows.findIndex((row) => row.path === anchor);
+  const to = rows.findIndex((row) => row.path === path);
+  if (from < 0 || to < 0) return selectPath(model, path);
+  const range = rows.slice(Math.min(from, to), Math.max(from, to) + 1).map((row) => row.path);
+  return { ...model, selected: path, selection: new Set(range), anchor };
 }
 
 /**
