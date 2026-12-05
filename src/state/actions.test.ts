@@ -639,9 +639,9 @@ describe("actions(ファイル操作の応答)", () => {
     t.fs.set("p1:", listed(dir("src"), dir("docs")));
     t.fs.set("p1:docs", listed(file("a.md")));
 
-    await t.actions.dropEntry("p1", "a.md", "docs", false);
+    await t.actions.dropEntries("p1", ["a.md"], "docs", false);
     expect(t.ops()).toEqual([]);
-    expect(t.ui.getState().moveConfirmation).toEqual({ projectId: "p1", source: "a.md", destDir: "docs" });
+    expect(t.ui.getState().moveConfirmation).toEqual({ projectId: "p1", sources: ["a.md"], destDir: "docs" });
 
     await t.actions.confirmMove();
     await settle();
@@ -651,10 +651,57 @@ describe("actions(ファイル操作の応答)", () => {
     expect(t.selected()).toBe("docs/a.md");
   });
 
+  it("複数の項目のドロップは確認を1回開き_順に1つずつ移す", async () => {
+    const t = await treeSetup({ move_entry: () => ({ kind: "done", select: null }) });
+
+    await t.actions.dropEntries("p1", ["a.md", "src/a.ts"], "docs", false);
+    expect(t.ui.getState().moveConfirmation).toEqual({ projectId: "p1", sources: ["a.md", "src/a.ts"], destDir: "docs" });
+    await t.actions.confirmMove();
+
+    expect(t.ops()).toEqual([
+      { command: "move_entry", args: { projectId: "p1", source: "a.md", destDir: "docs" } },
+      { command: "move_entry", args: { projectId: "p1", source: "src/a.ts", destDir: "docs" } },
+    ]);
+  });
+
+  it("複数の項目の途中で衝突したら止まり_対処を選ぶと続きを実行する", async () => {
+    const replies: FileOpOutcome[] = [{ kind: "conflict", name: "a.md", total: 1 }];
+    const t = await treeSetup({ copy_entry: () => replies.shift() ?? { kind: "done", select: null } });
+
+    await t.actions.dropEntries("p1", ["a.md", "src/a.ts"], "docs", true);
+    expect(t.ops()).toHaveLength(1);
+    expect(t.ui.getState().treeConflict?.name).toBe("a.md");
+
+    await t.actions.resolveConflict("keepBoth");
+
+    expect(t.ui.getState().treeConflict).toBeNull();
+    expect(t.ops().map((c) => (c.args as { source: string; resolution?: string }))).toEqual([
+      { projectId: "p1", source: "a.md", destDir: "docs" },
+      { projectId: "p1", source: "a.md", destDir: "docs", resolution: "keepBoth" },
+      { projectId: "p1", source: "src/a.ts", destDir: "docs" },
+    ]);
+  });
+
+  it("複数の項目の途中の衝突で中止したら_残りも実行しない", async () => {
+    const replies: FileOpOutcome[] = [{ kind: "conflict", name: "a.md", total: 1 }];
+    const t = await treeSetup({ copy_entry: () => replies.shift() ?? { kind: "done", select: null } });
+
+    await t.actions.dropEntries("p1", ["a.md", "src/a.ts"], "docs", true);
+    t.actions.cancelConflict();
+    await settle();
+
+    expect(t.ops()).toHaveLength(1);
+    // 残りを覚えたままにしない: あとの別の衝突の対処で、中止した続きを走らせない。
+    replies.push({ kind: "conflict", name: "b.md", total: 1 });
+    await t.actions.copyEntry("p1", "b.md", "docs");
+    await t.actions.resolveConflict("replace");
+    expect(t.ops()).toHaveLength(3);
+  });
+
   it("移動の確認で中止なら何も呼ばない", async () => {
     const t = await treeSetup();
 
-    await t.actions.dropEntry("p1", "a.md", "docs", false);
+    await t.actions.dropEntries("p1", ["a.md"], "docs", false);
     t.actions.cancelMove();
     await t.actions.confirmMove();
 
@@ -664,7 +711,7 @@ describe("actions(ファイル操作の応答)", () => {
   it("option_のドロップは確認なしでコピーのコマンドを呼ぶ", async () => {
     const t = await treeSetup();
 
-    await t.actions.dropEntry("p1", "a.md", "docs", true);
+    await t.actions.dropEntries("p1", ["a.md"], "docs", true);
 
     expect(t.ui.getState().moveConfirmation).toBeNull();
     expect(t.ops()).toEqual([{ command: "copy_entry", args: { projectId: "p1", source: "a.md", destDir: "docs" } }]);
@@ -864,7 +911,7 @@ describe("actions(切り替えたあとに届いた前のプロジェクトの�
     select(t, "p2");
     await settle();
 
-    await t.actions.dropEntry("p1", "src", "", false);
+    await t.actions.dropEntries("p1", ["src"], "", false);
 
     expect(t.ui.getState().moveConfirmation).toBeNull();
     expect(t.fake.calls.filter((c) => c.command !== "list_directory")).toEqual([]);

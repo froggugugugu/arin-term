@@ -127,9 +127,9 @@ describe("uiStore(ツリーの表示だけの状態。M3)", () => {
     const request = { op: "move", projectId: "p1", source: "a.md", destDir: "docs" } as const;
 
     ui.getState().openTreeConflict({ request, name: "a.md", total: 1 });
-    ui.getState().openMoveConfirmation({ projectId: "p1", source: "a.md", destDir: "docs" });
+    ui.getState().openMoveConfirmation({ projectId: "p1", sources: ["a.md"], destDir: "docs" });
     expect(ui.getState().treeConflict).toEqual({ request, name: "a.md", total: 1 });
-    expect(ui.getState().moveConfirmation).toEqual({ projectId: "p1", source: "a.md", destDir: "docs" });
+    expect(ui.getState().moveConfirmation).toEqual({ projectId: "p1", sources: ["a.md"], destDir: "docs" });
 
     ui.getState().closeTreeConflict();
     ui.getState().closeMoveConfirmation();
@@ -202,7 +202,7 @@ describe("uiStore(ツリーの表示だけの状態。M3)", () => {
     s.openTreeMenu("p1", { kind: "blank" }, { x: 0, y: 0 });
     s.startInlineEdit({ mode: "create", projectId: "p2", parent: "", kind: "file" });
     s.openTreeConflict({ request: { op: "paste", projectId: "p1", destDir: "" }, name: "a.ts", total: 1 });
-    s.openMoveConfirmation({ projectId: "p2", source: "a", destDir: "b" });
+    s.openMoveConfirmation({ projectId: "p2", sources: ["a"], destDir: "b" });
     s.setTreeDragging(true);
     s.setTreeFocused(true);
 
@@ -212,7 +212,7 @@ describe("uiStore(ツリーの表示だけの状態。M3)", () => {
     expect(after.treeMenu).toBeNull();
     expect(after.treeConflict).toBeNull();
     expect(after.inlineEdit).toEqual({ mode: "create", projectId: "p2", parent: "", kind: "file" });
-    expect(after.moveConfirmation).toEqual({ projectId: "p2", source: "a", destDir: "b" });
+    expect(after.moveConfirmation).toEqual({ projectId: "p2", sources: ["a"], destDir: "b" });
     expect([after.treeDragging, after.treeFocused]).toEqual([false, false]);
 
     ui.getState().resetTreeUi(null);
@@ -275,7 +275,7 @@ describe("uiStore(ツリーの表示だけの状態。M3)", () => {
         (ui) => ui.getState().openQuitConfirmation([running("t1")]),
         (ui) => ui.getState().openRemoveConfirmation("p1", [running("t1")]),
         (ui) => ui.getState().openTreeConflict({ request: { op: "paste", projectId: "p1", destDir: "" }, name: "a", total: 1 }),
-        (ui) => ui.getState().openMoveConfirmation({ projectId: "p1", source: "a", destDir: "b" }),
+        (ui) => ui.getState().openMoveConfirmation({ projectId: "p1", sources: ["a"], destDir: "b" }),
       ];
       for (const open of opens) {
         const ui = createUiStore();

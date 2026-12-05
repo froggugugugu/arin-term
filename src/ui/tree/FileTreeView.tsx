@@ -17,7 +17,7 @@ import {
 } from "react";
 import { useStore } from "zustand";
 
-import type { DropResult } from "../../logic/dnd/dropTarget";
+import { type DropResult, dragSources } from "../../logic/dnd/dropTarget";
 import { routeShortcutKey } from "../../logic/keys/routeShortcutKey";
 import { buildTreeMenu, type TreeMenuTarget } from "../../logic/menu/treeMenu";
 import { isTreeArrowKey, treeArrowAction } from "../../logic/tree/treeKeys";
@@ -52,13 +52,14 @@ interface FileTreeViewProps {
   tree: TreeStore;
   ui: UiStore;
   actions: TreeMenuActions &
-    Pick<Actions, "selectTreePath" | "toggleDir" | "expandDir" | "collapseDir" | "commitInlineEdit" | "dropEntry" | "focusTile">;
+    Pick<Actions, "selectTreePath" | "toggleDir" | "expandDir" | "collapseDir" | "commitInlineEdit" | "dropEntries" | "toggleTreeSelection" | "extendTreeSelection" | "focusTile">;
 }
 
 /** 見える範囲の上下に余分に描く行の数。 */
 const OVERSCAN = 6;
 
 const NO_ROWS: readonly TreeRowValue[] = [];
+const NO_SELECTION: ReadonlySet<string> = new Set();
 
 /** スクロールの位置と見える高さ。窓(描く行の範囲)が変わるときだけ更新する。 */
 interface Viewport {
@@ -127,6 +128,9 @@ function menuLabel(target: TreeMenuTarget, projectName: string): string {
  * - フォーカスの出入りを uiStore.setTreeFocused で伝える(キーとコピー・ペーストの振り分けが使う)。名前の入力欄に
  *   フォーカスがあるときはツリーのフォーカスにしない。選択の塗りの色(アクセント色かグレーか)は data-focused で CSS が決める
  * - 選択が変わったら、その行が見えるようにスクロールする(revealRowOffset。作った項目を選んだときなど)
+ * - 複数の選択: ⌘クリックで 1 つずつ足す・外す、⇧クリックと ⇧↑・⇧↓ で範囲(起点は最後にふつうに選んだ行)。
+ *   複数の選択に効くのはドラッグ(移動・コピー・パスの挿入)だけで、メニューとキーの 1 つの項目が相手の操作は無効にする。
+ *   修飾キーなしのクリックと矢印は 1 つの選択に戻す。選択の中の行の右クリックは選択を変えない
  * - クリックで選択、開閉の印で開閉、ダブルクリックと Enter でフォルダは開閉・Markdown はエディタ・それ以外は既定のアプリで開く
  *   (Enter は表に割り当てが無いときだけ。ADR-012 の末尾の追記)。
  *   行の無い余白のクリックで選択を外す
@@ -152,6 +156,8 @@ export function FileTreeView({ project, tree, ui, actions }: FileTreeViewProps) 
   const isMine = (s: TreeState) => s.activeProjectId === projectId;
   const rows = useStore(tree, (s) => (isMine(s) ? activeTreeRows(s) : NO_ROWS));
   const selected = useStore(tree, (s) => (isMine(s) ? (activeTreeModel(s)?.selected ?? null) : null));
+  // 選んでいる行のすべて(複数の選択。selected は最後に触った行)。
+  const selection = useStore(tree, (s) => (isMine(s) ? (activeTreeModel(s)?.selection ?? NO_SELECTION) : NO_SELECTION));
   // ルートの中身がまだ届いていない(表示中のツリーに切り替わる前も含む)。
   const rootPending = useStore(tree, (s) => {
     const model = isMine(s) ? activeTreeModel(s) : null;
@@ -253,7 +259,19 @@ export function FileTreeView({ project, tree, ui, actions }: FileTreeViewProps) 
     if (parentRow !== undefined && parentRow.expandable && !parentRow.expanded) actions.expandDir(createParent);
   }, [createParent, actions]);
 
-  const onSelect = useCallback((path: string) => actions.selectTreePath(path), [actions]);
+  const onSelect = useCallback(
+    (path: string, modifiers?: { readonly metaKey: boolean; readonly shiftKey: boolean }) => {
+      if (modifiers?.shiftKey) actions.extendTreeSelection(path);
+      else if (modifiers?.metaKey) actions.toggleTreeSelection(path);
+      else actions.selectTreePath(path);
+    },
+    [actions],
+  );
+  /** いまの選択(受け口の中で読む。描画の値は古いことがある)。 */
+  const currentSelection = useCallback(
+    () => activeTreeModel(tree.getState())?.selection ?? NO_SELECTION,
+    [tree],
+  );
   const onToggle = useCallback((path: string) => actions.toggleDir(path), [actions]);
   const onActivate = useCallback(
     (row: TreeRowValue) => {
@@ -270,12 +288,12 @@ export function FileTreeView({ project, tree, ui, actions }: FileTreeViewProps) 
       switch (result.type) {
         case "move":
         case "copy":
-          void actions.dropEntry(projectId, result.source, result.destination, result.type === "copy");
+          void actions.dropEntries(projectId, result.sources, result.destination, result.type === "copy");
           return;
         case "insert":
           // 挿入のあと、落とした先をフォーカス中のタイルにする(既にフォーカス中なら focusTile は何も呼ばない)。
           void actions
-            .insertEntryPath(projectId, [result.source], result.terminalId)
+            .insertEntryPath(projectId, [...result.sources], result.terminalId)
             .then(() => actions.focusTile(result.terminalId));
           // 続けて入力できるよう、落としたターミナルに入力のフォーカスも移す。写しが届いたときの移し替え(TerminalArea)は
           // ツリーにフォーカスがあると止まるので、ここで明示的に移す。次の描画のフレームで移す
@@ -290,7 +308,22 @@ export function FileTreeView({ project, tree, ui, actions }: FileTreeViewProps) 
   );
   const drag = useTreeDrag({
     treeRef,
-    onDragStart: onSelect,
+    sourcesFor: useCallback(
+      (path: string) =>
+        dragSources(
+          path,
+          currentSelection(),
+          rowsRef.current.map((r) => r.path),
+        ),
+      [currentSelection],
+    ),
+    // 複数の選択の中の行を掴んだら、選択はそのまま(まとめて動かす)。ほかの行なら、その行だけを選ぶ。
+    onDragStart: useCallback(
+      (path: string) => {
+        if (!currentSelection().has(path)) actions.selectTreePath(path);
+      },
+      [actions, currentSelection],
+    ),
     onDrop,
     setDragging: ui.getState().setTreeDragging,
   });
@@ -333,8 +366,11 @@ export function FileTreeView({ project, tree, ui, actions }: FileTreeViewProps) 
     if ((event.target as Element).closest('[role="treeitem"]') === null) actions.selectTreePath(null);
   };
 
+  /** 複数の選択の中の行か(その行のメニューとドラッグは、選択を変えずに全体を相手にする)。 */
+  const inMultiSelection = (target: TreeMenuTarget) =>
+    (target.kind === "file" || target.kind === "folder") && selection.size > 1 && selection.has(target.path);
   const openMenu = (target: TreeMenuTarget, x: number, y: number) => {
-    actions.selectTreePath(selectionOf(target));
+    if (!inMultiSelection(target)) actions.selectTreePath(selectionOf(target));
     ui.getState().openTreeMenu(projectId, target, { x, y });
   };
   const onContextMenu = (event: MouseEvent<HTMLDivElement>) => {
@@ -354,18 +390,24 @@ export function FileTreeView({ project, tree, ui, actions }: FileTreeViewProps) 
       event.preventDefault();
       const target = selectedTreeTarget(tree.getState()) ?? { kind: "blank" };
       const anchor = selected === "" ? treeRef.current?.querySelector('[data-testid="tree-header"]') : null;
-      const selectedRow = treeRef.current?.querySelector('[data-testid="tree-row"][aria-selected="true"]');
+      const selectedRow = [
+        ...(treeRef.current?.querySelectorAll<HTMLElement>('[data-testid="tree-row"][aria-selected="true"]') ?? []),
+      ].find((element) => element.dataset.path === selected);
       const rect = (selectedRow ?? anchor ?? scrollerRef.current)?.getBoundingClientRect();
       openMenu(target, (rect?.left ?? 0) + 24, (rect?.bottom ?? 0) - 4);
       return;
     }
-    // 修飾キーなしの矢印は、選択の移動と開閉(src/logic/tree/treeKeys.ts)。修飾キー付きは表のショートカットへ。
-    if (isTreeArrowKey(event.key) && !event.metaKey && !event.altKey && !event.ctrlKey && !event.shiftKey) {
+    // 修飾キーなしの矢印は、選択の移動と開閉(src/logic/tree/treeKeys.ts)。⇧↑・⇧↓ は範囲の選択(起点から伸び縮みする)。
+    // ほかの修飾キー付きは表のショートカットへ。
+    const extend = event.shiftKey && (event.key === "ArrowUp" || event.key === "ArrowDown");
+    if (isTreeArrowKey(event.key) && !event.metaKey && !event.altKey && !event.ctrlKey && (!event.shiftKey || extend)) {
       // 動かないとき(端・ファイルの →)も、スクロールなどの既定の動作は止める。
       event.preventDefault();
       const action = treeArrowAction(rows, selected, event.key);
-      if (action?.type === "select") actions.selectTreePath(action.path);
-      else if (action?.type === "expand") actions.expandDir(action.path);
+      if (action?.type === "select") {
+        if (extend) actions.extendTreeSelection(action.path);
+        else actions.selectTreePath(action.path);
+      } else if (action?.type === "expand") actions.expandDir(action.path);
       else if (action?.type === "collapse") actions.collapseDir(action.path);
       return;
     }
@@ -373,7 +415,9 @@ export function FileTreeView({ project, tree, ui, actions }: FileTreeViewProps) 
     if (id === null) {
       // 表に割り当てが無いときの Enter は、選んでいる行を開く(ダブルクリックと同じ: フォルダは開閉、Markdown は
       // エディタ、ほかは既定のアプリ)。設定で Enter をコマンドに割り当てていれば、そちらが先に効く。
-      if (event.key === "Enter" && !event.metaKey && !event.altKey && !event.ctrlKey && !event.shiftKey) {
+      // 複数を選んでいるあいだは開かない(メニューの「開く」を無効にしているのと同じ。ADR-022)。
+      const plain = !event.metaKey && !event.altKey && !event.ctrlKey && !event.shiftKey;
+      if (event.key === "Enter" && plain && selection.size <= 1) {
         const row = rows.find((r) => r.path === selected);
         if (row !== undefined) {
           event.preventDefault();
@@ -447,7 +491,7 @@ export function FileTreeView({ project, tree, ui, actions }: FileTreeViewProps) 
         key={row.path}
         row={row}
         id={rowId(item)}
-        selected={row.path === selected}
+        selected={selection.has(row.path)}
         onSelect={onSelect}
         onToggle={onToggle}
         onActivate={onActivate}
@@ -465,6 +509,7 @@ export function FileTreeView({ project, tree, ui, actions }: FileTreeViewProps) 
         className="file-tree"
         role="tree"
         aria-label={`${project.name} のファイル`}
+        aria-multiselectable={true}
         aria-activedescendant={activeDescendant}
         aria-busy={rootPending ? true : undefined}
         tabIndex={0}
@@ -510,7 +555,10 @@ export function FileTreeView({ project, tree, ui, actions }: FileTreeViewProps) 
         <ContextMenu
           key={`${treeMenu.x}:${treeMenu.y}:${JSON.stringify(treeMenu.target)}`}
           label={menuLabel(treeMenu.target, project.name)}
-          entries={buildTreeMenu(treeMenu.target, treeMenuContextOf(project, shortcuts))}
+          entries={buildTreeMenu(
+            treeMenu.target,
+            treeMenuContextOf(project, shortcuts, inMultiSelection(treeMenu.target)),
+          )}
           x={treeMenu.x}
           y={treeMenu.y}
           onClose={closeMenu}

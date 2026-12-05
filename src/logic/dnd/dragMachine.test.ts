@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { DRAG_THRESHOLD_PX, DragMachine } from "./dragMachine";
-import { resolveDropTarget } from "./dropTarget";
+import { dragSources, resolveDropTarget } from "./dropTarget";
 
 const source = { path: "src/a.ts" };
 
@@ -46,7 +46,7 @@ describe("DragMachine(ドラッグの状態)", () => {
   it("フォルダの行に落とすとそのフォルダへ", () => {
     expect(dragging().release({ kind: "folder", path: "lib" }, false)).toEqual({
       type: "drop",
-      result: { type: "move", source: "src/a.ts", destination: "lib" },
+      result: { type: "move", sources: ["src/a.ts"], destination: "lib" },
     });
   });
 
@@ -54,7 +54,7 @@ describe("DragMachine(ドラッグの状態)", () => {
     const machine = dragging();
     expect(machine.release({ kind: "folder", path: "lib" }, true)).toEqual({
       type: "drop",
-      result: { type: "copy", source: "src/a.ts", destination: "lib" },
+      result: { type: "copy", sources: ["src/a.ts"], destination: "lib" },
     });
     expect(machine.phase).toBe("idle");
     expect(machine.source).toBeNull();
@@ -63,7 +63,7 @@ describe("DragMachine(ドラッグの状態)", () => {
   it("ターミナルの置き場所に落とすと挿入", () => {
     expect(dragging().release({ kind: "terminal", terminalId: "t-1" }, false)).toEqual({
       type: "drop",
-      result: { type: "insert", source: "src/a.ts", terminalId: "t-1" },
+      result: { type: "insert", sources: ["src/a.ts"], terminalId: "t-1" },
     });
   });
 
@@ -110,7 +110,7 @@ describe("resolveDropTarget(ドロップ先の判定)", () => {
   it("フォルダの行に落とすとそのフォルダへ", () => {
     expect(resolveDropTarget(source, { kind: "folder", path: "lib/util" }, false)).toEqual({
       type: "move",
-      source: "src/a.ts",
+      sources: ["src/a.ts"],
       destination: "lib/util",
     });
   });
@@ -118,12 +118,12 @@ describe("resolveDropTarget(ドロップ先の判定)", () => {
   it("ファイルの行に落とすとその親のフォルダへ", () => {
     expect(resolveDropTarget(source, { kind: "file", path: "lib/b.ts" }, false)).toEqual({
       type: "move",
-      source: "src/a.ts",
+      sources: ["src/a.ts"],
       destination: "lib",
     });
     expect(resolveDropTarget(source, { kind: "file", path: "README.md" }, true)).toEqual({
       type: "copy",
-      source: "src/a.ts",
+      sources: ["src/a.ts"],
       destination: "",
     });
   });
@@ -131,7 +131,7 @@ describe("resolveDropTarget(ドロップ先の判定)", () => {
   it("ヘッダに落とすとルートへ", () => {
     expect(resolveDropTarget(source, { kind: "root" }, false)).toEqual({
       type: "move",
-      source: "src/a.ts",
+      sources: ["src/a.ts"],
       destination: "",
     });
   });
@@ -153,7 +153,7 @@ describe("resolveDropTarget(ドロップ先の判定)", () => {
     // 名前の前方が同じだけの別のフォルダには落とせる
     expect(resolveDropTarget(folder, { kind: "folder", path: "src2" }, false)).toEqual({
       type: "move",
-      source: "src",
+      sources: ["src"],
       destination: "src2",
     });
   });
@@ -181,12 +181,66 @@ describe("resolveDropTarget(ドロップ先の判定)", () => {
   it("ターミナルの置き場所に落とすと挿入(option_は関係ない)", () => {
     expect(resolveDropTarget({ path: "src" }, { kind: "terminal", terminalId: "t-2" }, true)).toEqual({
       type: "insert",
-      source: "src",
+      sources: ["src"],
       terminalId: "t-2",
     });
   });
 
   it("落とし先が無ければ何もしない", () => {
     expect(resolveDropTarget(source, null, false)).toEqual({ type: "none", reason: "no-target" });
+  });
+});
+
+describe("複数の項目のドラッグ", () => {
+  const order = ["docs", "src", "src/a.ts", "src/lib", "src/lib/u.ts", "README.md"];
+
+  it("選択の中の行を押すと選択のすべてを_見えている順に動かす", () => {
+    expect(dragSources("README.md", new Set(["README.md", "src/a.ts", "docs"]), order)).toEqual([
+      "docs",
+      "src/a.ts",
+      "README.md",
+    ]);
+  });
+
+  it("選択の外の行を押すとその行だけ", () => {
+    expect(dragSources("docs", new Set(["README.md", "src/a.ts"]), order)).toEqual(["docs"]);
+    expect(dragSources("docs", new Set(["docs"]), order)).toEqual(["docs"]);
+  });
+
+  it("選んだフォルダの中の項目は外す(フォルダごと動く)", () => {
+    expect(dragSources("src", new Set(["src", "src/a.ts", "src/lib/u.ts", "README.md"]), order)).toEqual([
+      "src",
+      "README.md",
+    ]);
+  });
+
+  it("もう落とし先にある項目は外して残りを移す", () => {
+    const many = { path: "src/a.ts", paths: ["docs/x.md", "src/a.ts"] };
+    expect(resolveDropTarget(many, { kind: "folder", path: "docs" }, false)).toEqual({
+      type: "move",
+      sources: ["src/a.ts"],
+      destination: "docs",
+    });
+    expect(resolveDropTarget({ path: "a", paths: ["a", "b"] }, { kind: "root" }, true)).toEqual({
+      type: "none",
+      reason: "same-parent",
+    });
+  });
+
+  it("どれか1つでも自分自身や子孫に当たれば落とせない", () => {
+    const many = { path: "README.md", paths: ["src", "README.md"] };
+    expect(resolveDropTarget(many, { kind: "folder", path: "src/lib" }, false)).toEqual({
+      type: "none",
+      reason: "self-or-descendant",
+    });
+  });
+
+  it("ターミナルにはすべてのパスを挿入する", () => {
+    const many = { path: "a", paths: ["a", "b"] };
+    expect(resolveDropTarget(many, { kind: "terminal", terminalId: "t-1" }, false)).toEqual({
+      type: "insert",
+      sources: ["a", "b"],
+      terminalId: "t-1",
+    });
   });
 });

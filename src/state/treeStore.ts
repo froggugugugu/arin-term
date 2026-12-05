@@ -33,9 +33,12 @@ import {
   forgetDir,
   isLoaded,
   loadedDirs,
+  pruneSelection,
   selectPath,
+  selectRange,
   type TreeModel,
   toggleDir,
+  toggleSelection,
 } from "../logic/tree/treeModel";
 import { isSameOrDescendant, nameOf, parentPath } from "../logic/tree/treePath";
 import {
@@ -90,8 +93,12 @@ export interface TreeController {
   toggle(path: RelPath): void;
   /** すべて折りたたむ。 */
   collapseAll(): void;
-  /** 項目を選ぶ(空の文字列はルート、null は選択を外す)。 */
+  /** 項目を 1 つだけ選ぶ(空の文字列はルート、null は選択を外す)。 */
   select(path: RelPath | null): void;
+  /** 行を選択に足す・選択から外す(⌘クリック)。 */
+  toggleSelect(path: RelPath): void;
+  /** 範囲の起点から path までの見えている行を選ぶ(⇧クリック・⇧矢印)。 */
+  selectRange(path: RelPath): void;
   /**
    * 項目を選び、見えるように祖先のフォルダを開く(ファイル操作のあと。作った・移した先の項目)。
    * 開けるのは、親の中身が読み込み済みでフォルダとして載っている祖先だけ。
@@ -161,14 +168,13 @@ export function createTreeController({ ipc, tree, app, ui, reportError }: TreeCo
     if (model !== undefined) setModel(projectId, change(model));
   };
 
-  /** 届いた中身を当てる。選んでいた項目が親の新しい中身から消えていれば、選択を外す【仮定】。 */
+  /** 届いた中身を当てる。選んでいた項目が親の新しい中身から消えていれば、その選択を外す【仮定】。 */
   const applyListing = (model: TreeModel, dir: RelPath, listing: DirListing): TreeModel => {
     if (listing.kind !== "listed") return forgetDir(model, dir);
     const next = applyDirListing(model, dir, listing.entries);
-    const selected = next.selected;
-    if (selected === null || selected === "" || parentPath(selected) !== dir || !isLoaded(next, dir)) return next;
-    const name = nameOf(selected);
-    return listing.entries.some((entry) => entry.name === name) ? next : selectPath(next, null);
+    if (!isLoaded(next, dir)) return next;
+    const names = new Set(listing.entries.map((entry) => entry.name));
+    return pruneSelection(next, (path) => parentPath(path) !== dir || names.has(nameOf(path)));
   };
 
   /** フォルダの中身を求め、届いたら当てる(古い応答は捨てる)。 */
@@ -308,6 +314,8 @@ export function createTreeController({ ipc, tree, app, ui, reportError }: TreeCo
       }),
     collapseAll: () => withActive((model) => ({ model: collapseAll(model), needsLoad: null })),
     select: (path) => withActive((model) => ({ model: selectPath(model, path), needsLoad: null })),
+    toggleSelect: (path) => withActive((model) => ({ model: toggleSelection(model, path), needsLoad: null })),
+    selectRange: (path) => withActive((model) => ({ model: selectRange(model, path), needsLoad: null })),
     reveal: (projectId, path) => {
       if (disposed || tree.getState().activeProjectId !== projectId) return;
       for (const dir of ancestorsOf(path)) {
