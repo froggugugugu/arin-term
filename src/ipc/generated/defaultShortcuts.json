@@ -96,7 +96,7 @@
   },
   {
     "command": "view.toggle-display-mode",
-    "accelerator": "Cmd+Shift+G",
+    "accelerator": "Cmd+Shift+D",
     "receiver": "menu-item"
   },
   {

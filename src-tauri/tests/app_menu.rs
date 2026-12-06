@@ -294,7 +294,7 @@ fn 表示の項目のアクセラレータが表の既定のキーと同じ() {
     let table = ShortcutTable::default_table();
     // 【仮定】9 の仮のキー。メニューに渡す文字列は表の行そのもの(menu.rs に直書きしない)。
     let expected = [
-        (C::ViewToggleDisplayMode, "Cmd+Shift+G"),
+        (C::ViewToggleDisplayMode, "Cmd+Shift+D"),
         (C::ViewPreviousPage, "Cmd+Alt+ArrowLeft"),
         (C::ViewNextPage, "Cmd+Alt+ArrowRight"),
         (C::ViewToggleMaximize, "Cmd+Shift+Enter"),
@@ -570,7 +570,7 @@ fn メニューの項目のアクセラレータが表の既定のキーと同�
             ("tree.new-file", None),
             ("tree.new-folder", None),
             // M4 の表示の 4 行(T47a)。受け口がメニューの項目なのでアクセラレータを持つ(メニューに載せるのは T47c)。
-            ("view.toggle-display-mode", Some("Cmd+Shift+G".to_owned())),
+            ("view.toggle-display-mode", Some("Cmd+Shift+D".to_owned())),
             ("view.previous-page", Some("Cmd+Alt+ArrowLeft".to_owned())),
             ("view.next-page", Some("Cmd+Alt+ArrowRight".to_owned())),
             ("view.toggle-maximize", Some("Cmd+Shift+Enter".to_owned())),

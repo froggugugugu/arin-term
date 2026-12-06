@@ -195,7 +195,7 @@ describe("表の引き方", () => {
       (binding) => binding.command.startsWith("view.") && !binding.command.startsWith("view.focus-tile-"),
     );
     expect(view).toEqual([
-      { command: "view.toggle-display-mode", accelerator: "Cmd+Shift+G", receiver: "menu-item" },
+      { command: "view.toggle-display-mode", accelerator: "Cmd+Shift+D", receiver: "menu-item" },
       { command: "view.previous-page", accelerator: "Cmd+Alt+ArrowLeft", receiver: "menu-item" },
       { command: "view.next-page", accelerator: "Cmd+Alt+ArrowRight", receiver: "menu-item" },
       { command: "view.toggle-maximize", accelerator: "Cmd+Shift+Enter", receiver: "menu-item" },
@@ -206,7 +206,7 @@ describe("表の引き方", () => {
       Array.from({ length: 9 }, (_, i) => `view.focus-tile-${i + 1}`),
     );
     // ツールチップに出すキーの表示(T47f が表から引く)
-    expect(shortcutLabel(DEFAULT_SHORTCUT_TABLE, "view.toggle-display-mode")).toBe("⇧⌘G");
+    expect(shortcutLabel(DEFAULT_SHORTCUT_TABLE, "view.toggle-display-mode")).toBe("⇧⌘D");
     expect(shortcutLabel(DEFAULT_SHORTCUT_TABLE, "view.previous-page")).toBe("⌥⌘←");
     expect(shortcutLabel(DEFAULT_SHORTCUT_TABLE, "view.next-page")).toBe("⌥⌘→");
     expect(shortcutLabel(DEFAULT_SHORTCUT_TABLE, "view.toggle-maximize")).toBe("⇧⌘↩");
