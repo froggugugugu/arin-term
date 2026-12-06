@@ -136,7 +136,7 @@ test("右クリックのメニューのコピーは選択をクリップボー�
   const box = await rows(page).nth(3).boundingBox();
   if (box === null) throw new Error("4 行目の大きさが取れない");
   await page.mouse.click(box.x + 200, box.y + box.height / 2, { button: "right" });
-  await expect(menu(page).getByRole("menuitem")).toHaveText(["コピー", "ペースト", "すべてを選択"]);
+  await expect(menu(page).getByRole("menuitem")).toHaveText(["コピー", "ペースト", "すべてを選択", "新規ターミナル"]);
   await expect(menuItem(page, "コピー")).toHaveAttribute("aria-disabled", "true");
   await page.keyboard.press("Escape");
   await expect(menu(page)).toHaveCount(0);
@@ -164,6 +164,21 @@ test("右クリックのメニューのペーストはクリップボードの�
   await page.mouse.click(x + 200, y, { button: "right" });
   await menuItem(page, "すべてを選択").click();
   await expect(page.getByTestId("terminal-host").locator(".xterm-selection > div").first()).toBeVisible();
+});
+
+test("右クリックのメニューの新規ターミナルは選択中のプロジェクトに開き、クリップボードには触れない", async ({ page }) => {
+  const channelId = await openTerminal(page);
+  await sendAndWait(page, channelId, ["hello world\r\n", "$ "]);
+
+  const { x, y } = await firstWord(page);
+  await page.mouse.click(x + 200, y, { button: "right" });
+  await menuItem(page, "新規ターミナル").click();
+
+  await expect.poll(() => readCallArgs(page, "new_terminal")).toEqual([{}]);
+  await expect(menu(page)).toHaveCount(0);
+  expect(await readCallArgs(page, "write_clipboard_text")).toEqual([]);
+  expect(await readCallArgs(page, "read_clipboard_text")).toEqual([]);
+  expect(await writtenInput(page)).toBe("");
 });
 
 test("設定画面の_選択して真ん中クリックで貼り付け_は既定でオン_押すと_set_middle_click_paste_を送る", async ({ page }) => {

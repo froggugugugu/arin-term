@@ -21,7 +21,7 @@ interface TileGridProps {
   view: TileView;
   store: AppStore;
   ui: UiStore;
-  actions: Pick<Actions, "focusTile" | "nextTilePage" | "previousTilePage" | "toggleTileMaximize">;
+  actions: Pick<Actions, "newTerminal" | "focusTile" | "nextTilePage" | "previousTilePage" | "toggleTileMaximize">;
   terminals: TerminalManager;
 }
 
@@ -82,6 +82,7 @@ export function TileGrid({ view, store, ui, actions, terminals }: TileGridProps)
             lastRow={Math.floor(index / cols) === rows - 1}
             terminals={terminals}
             onFocus={() => void actions.focusTile(item.id)}
+            onNewTerminal={newTerminalIn(actions, item)}
             onMaximize={() => void actions.toggleTileMaximize(item.id)}
           />
         ))}
@@ -98,10 +99,18 @@ interface TileProps {
   terminals: TerminalManager;
   onFocus: () => void;
   onMaximize: () => void;
+  /** 右クリックのメニューの「新規ターミナル」(このタイルのプロジェクトに開く)。持ち主が無ければ渡さない。 */
+  onNewTerminal?: (() => void) | undefined;
+}
+
+/** タイルのプロジェクトに新しいターミナルを開く操作。持ち主の無いターミナルなら undefined(メニューに項目を出さない)。 */
+function newTerminalIn(actions: Pick<Actions, "newTerminal">, item: TileItem): (() => void) | undefined {
+  const { projectId } = item;
+  return projectId === null ? undefined : () => void actions.newTerminal(projectId);
 }
 
 /** タイル 1 枚: タイトルバー、状態(終了・起動の失敗)、ターミナルの置き場所。 */
-function Tile({ item, lastCol, lastRow, terminals, onFocus, onMaximize }: TileProps) {
+function Tile({ item, lastCol, lastRow, terminals, onFocus, onMaximize, onNewTerminal }: TileProps) {
   const status = describeTerminalStatus(item.status);
   const onPointerDownCapture = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button === 0) onFocus();
@@ -135,7 +144,12 @@ function Tile({ item, lastCol, lastRow, terminals, onFocus, onMaximize }: TilePr
             {status}
           </p>
         )}
-        <TerminalHost manager={terminals} terminalId={item.id} />
+        <TerminalHost
+          manager={terminals}
+          terminalId={item.id}
+          onNewTerminal={onNewTerminal}
+          canAddTerminal={item.canAddTerminal}
+        />
         {item.position > 0 && (
           <span className="tile__number" aria-hidden="true" data-testid="tile-number">
             #{item.position}
@@ -150,7 +164,7 @@ interface MaximizedTileProps {
   /** 拡大しているタイル(tileView の focusedTile。拡大しているのはフォーカス中のタイル)。 */
   item: TileItem;
   ui: UiStore;
-  actions: Pick<Actions, "toggleTileMaximize">;
+  actions: Pick<Actions, "newTerminal" | "toggleTileMaximize">;
   terminals: TerminalManager;
 }
 
@@ -213,7 +227,13 @@ export function MaximizedTile({ item, ui, actions, terminals }: MaximizedTilePro
           </p>
         )}
         {/* ターミナルごとに置き場所を作り直す(要素の付け外しは TerminalManager が行う)。 */}
-        <TerminalHost key={item.id} manager={terminals} terminalId={item.id} />
+        <TerminalHost
+          key={item.id}
+          manager={terminals}
+          terminalId={item.id}
+          onNewTerminal={newTerminalIn(actions, item)}
+          canAddTerminal={item.canAddTerminal}
+        />
       </div>
     </>
   );

@@ -8,11 +8,42 @@ const E1: TabRef = { kind: "editor", id: "e1" };
 const E2: TabRef = { kind: "editor", id: "e2" };
 const ORDER = [T1, T2, E1, E2];
 
+/** 閉じる 3 つの項目(「新規ターミナル」と区切りのあと)。 */
 const enabled = (order: readonly TabRef[], target: TabRef) =>
-  buildTabMenu(order, target).map((entry) => [entry.label, entry.enabled]);
+  all(order, target)
+    .slice(2)
+    .map((row) => (row === "-" ? row : [row[0], row[1]]));
+const all = (order: readonly TabRef[], target: TabRef | null, canAdd = true) =>
+  buildTabMenu(order, target, canAdd).map((entry) =>
+    entry.kind === "command" ? ([entry.label, entry.enabled, entry.command] as const) : "-",
+  );
 
 describe("buildTabMenu", () => {
-  it("3 つの項目を決まった順に出す", () => {
+  it("先頭に新規ターミナル_区切りのあとに閉じる 3 つの項目", () => {
+    expect(all(ORDER, T2)).toEqual([
+      ["新規ターミナル", true, "new-terminal"],
+      "-",
+      ["タブを閉じる", true, "close"],
+      ["ほかのタブを閉じる", true, "close-others"],
+      ["これより右を閉じる", true, "close-right"],
+    ]);
+    // エディタのタブの上でも同じ(開くのはターミナル)
+    expect(all(ORDER, E1)[0]).toEqual(["新規ターミナル", true, "new-terminal"]);
+  });
+
+  it("タブバーの余白(対象のタブなし)では新規ターミナルだけ", () => {
+    expect(all(ORDER, null)).toEqual([["新規ターミナル", true, "new-terminal"]]);
+    expect(all([], null)).toEqual([["新規ターミナル", true, "new-terminal"]]);
+  });
+
+  it("新しいタブを開けないプロジェクトでは新規ターミナルを選べない(出したまま薄くする)", () => {
+    expect(all(ORDER, T2, false)[0]).toEqual(["新規ターミナル", false, "new-terminal"]);
+    expect(all(ORDER, null, false)).toEqual([["新規ターミナル", false, "new-terminal"]]);
+    // 閉じる項目は変わらない
+    expect(all(ORDER, T2, false).slice(2)).toEqual(all(ORDER, T2, true).slice(2));
+  });
+
+  it("閉じる 3 つの項目を決まった順に出す", () => {
     expect(enabled(ORDER, T2)).toEqual([
       ["タブを閉じる", true],
       ["ほかのタブを閉じる", true],
@@ -32,7 +63,7 @@ describe("buildTabMenu", () => {
   it("ID が同じでも種類が違うタブは別のタブ", () => {
     const sameId: TabRef = { kind: "editor", id: "t1" };
     expect(enabled([T1, sameId], sameId)[2]).toEqual(["これより右を閉じる", false]);
-    expect(enabled([T1], sameId).every(([, on]) => on === false)).toBe(true);
+    expect(enabled([T1], sameId).every((row) => row !== "-" && row[1] === false)).toBe(true);
   });
 });
 

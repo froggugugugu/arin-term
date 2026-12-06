@@ -42,6 +42,7 @@ const ENTRY_LABELS = [
   "開く",
   "Finder で表示",
   "パスをターミナルに挿入",
+  "新規ターミナル",
   "相対パスをコピー",
   "絶対パスをコピー",
   "切り取り",
@@ -58,7 +59,7 @@ describe("buildTreeMenu(ツリーの右クリックのメニュー)", () => {
     const menu = buildTreeMenu(file, context());
     expect(labels(menu)).toEqual(ENTRY_LABELS);
     // PRD §6.4 の区切り(開く / ターミナル / パス / 編集 / 変更 / 新規)の間に区切りが入る
-    expect(menu.map((entry) => (entry.kind === "separator" ? "|" : "*")).join("")).toBe("**|*|**|***|**|**");
+    expect(menu.map((entry) => (entry.kind === "separator" ? "|" : "*")).join("")).toBe("**|**|**|***|**|**");
     expect(disabled(menu)).toEqual([]);
     expect(byLabel(menu, "開く").command).toEqual({ type: "open", path: "src/a b.ts" });
     expect(byLabel(menu, "Finder で表示").command).toEqual({ type: "reveal", path: "src/a b.ts" });
@@ -91,6 +92,7 @@ describe("buildTreeMenu(ツリーの右クリックのメニュー)", () => {
     expect(labels(menu)).toEqual([
       "新規ファイル…",
       "新規フォルダ…",
+      "新規ターミナル",
       "ペースト",
       "Finder で表示",
       "ルートの絶対パスをコピー",
@@ -127,12 +129,28 @@ describe("buildTreeMenu(ツリーの右クリックのメニュー)", () => {
     }
   });
 
+  it("新規ターミナルはフォルダならその中_ファイルなら同じ階層_ルートと余白ならルートで開く", () => {
+    const folderOf = (target: TreeMenuTarget) => byLabel(buildTreeMenu(target, context()), "新規ターミナル").command;
+    expect(folderOf(folder)).toEqual({ type: "new-terminal", folder: "src" });
+    expect(folderOf({ kind: "folder", path: "src/ui/menu" })).toEqual({ type: "new-terminal", folder: "src/ui/menu" });
+    expect(folderOf(file)).toEqual({ type: "new-terminal", folder: "src" });
+    expect(folderOf({ kind: "file", path: "README.md" })).toEqual({ type: "new-terminal", folder: "" });
+    expect(folderOf(root)).toEqual({ type: "new-terminal", folder: "" });
+    expect(folderOf(blank)).toEqual({ type: "new-terminal", folder: "" });
+    // 表示中のタブが無くても選べる(0 枚のプロジェクトにも開ける)。キーは持たない(⌘T とは開く場所が違う)
+    for (const target of [file, folder, root, blank]) {
+      const item = byLabel(buildTreeMenu(target, context({ hasTab: false })), "新規ターミナル");
+      expect([item.enabled, item.shortcutId, item.shortcut]).toEqual([true, null, null]);
+    }
+  });
+
   it("メニューの項目に表のキーが出る", () => {
     const menu = buildTreeMenu(file, context());
     expect(items(menu).map((item) => [item.label, item.shortcut])).toEqual([
       ["開く", "⌘O"],
       ["Finder で表示", "⌥⌘R"],
       ["パスをターミナルに挿入", "⌘↩"],
+      ["新規ターミナル", null],
       ["相対パスをコピー", "⌥⇧⌘C"],
       ["絶対パスをコピー", "⌥⌘C"],
       ["切り取り", "⌘X"],

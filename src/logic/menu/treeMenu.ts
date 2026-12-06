@@ -39,6 +39,8 @@ export type TreeMenuCommand =
   | { readonly type: "open-external"; readonly path: string }
   | { readonly type: "reveal"; readonly path: string }
   | { readonly type: "insert-path"; readonly path: string }
+  /** そのフォルダを作業フォルダにして新しいターミナルを開く。`folder` は置き場所と同じ決め方(creationParent)。 */
+  | { readonly type: "new-terminal"; readonly folder: string }
   | { readonly type: "copy-path"; readonly path: string; readonly style: "relative" | "absolute" }
   | { readonly type: "cut"; readonly path: string }
   | { readonly type: "copy"; readonly path: string }
@@ -88,12 +90,15 @@ export function creationParent(target: TreeMenuTarget): string {
 
 /**
  * ツリーの右クリックのメニューを組み立てる。
- * - ファイル・フォルダ・ルート: 開く・Finder で表示 / パスをターミナルに挿入 / 相対パス・絶対パスをコピー /
+ * - ファイル・フォルダ・ルート: 開く・Finder で表示 / パスをターミナルに挿入・新規ターミナル / 相対パス・絶対パスをコピー /
  *   切り取り・コピー・ペースト / 名称変更…・ゴミ箱に入れる / 新規ファイル…・新規フォルダ…(PRD §6.4 の Must の項目と区切り)
  * - ルートでは名称変更・切り取り・ゴミ箱に入れるを無効にする(FR-035、AC-T23)
  * - `.md`・`.markdown` のファイルは「開く」がエディタになるので、そのすぐ下に「既定のアプリで開く」(キーなし)を足す
  *   (M4.8。ADR-015 の 4、AC-E01)
- * - 余白: 新規ファイル…・新規フォルダ… / ペースト / Finder で表示・ルートの絶対パスをコピー / 隠しファイルを表示・すべて折りたたむ
+ * - 余白: 新規ファイル…・新規フォルダ… / 新規ターミナル / ペースト / Finder で表示・ルートの絶対パスをコピー /
+ *   隠しファイルを表示・すべて折りたたむ
+ * - 「新規ターミナル」はフォルダならその中、ファイルなら同じ階層、ルートと余白ならルートで開く(新規作成と同じ決め方)。
+ *   ⌘T(選択中のプロジェクトのルートで開く)とは開く場所が違うので、キーは出さない
  */
 export function buildTreeMenu(target: TreeMenuTarget, context: TreeMenuContext): TreeMenuEntry[] {
   const item = (
@@ -115,10 +120,13 @@ export function buildTreeMenu(target: TreeMenuTarget, context: TreeMenuContext):
     item("新規フォルダ…", { type: "new-folder", parent }, "tree.new-folder"),
   ];
   const paste = item("ペースト", { type: "paste", destination: parent }, "edit.paste");
+  const newTerminal = item("新規ターミナル", { type: "new-terminal", folder: parent }, null);
 
   if (target.kind === "blank") {
     return [
       ...newItems,
+      SEPARATOR,
+      newTerminal,
       SEPARATOR,
       paste,
       SEPARATOR,
@@ -142,6 +150,7 @@ export function buildTreeMenu(target: TreeMenuTarget, context: TreeMenuContext):
     item("Finder で表示", { type: "reveal", path }, "tree.reveal-in-finder"),
     SEPARATOR,
     item("パスをターミナルに挿入", { type: "insert-path", path }, "tree.insert-path", context.hasTab),
+    newTerminal,
     SEPARATOR,
     item("相対パスをコピー", { type: "copy-path", path, style: "relative" }, "tree.copy-relative-path"),
     item("絶対パスをコピー", { type: "copy-path", path, style: "absolute" }, "tree.copy-absolute-path"),

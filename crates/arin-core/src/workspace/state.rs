@@ -26,7 +26,7 @@ use crate::terminal::{TerminalId, TerminalStatus, TerminalStore, TerminalTab};
 /// ターミナル 1 枚の、タブの並び以外の状態。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct TerminalEntry {
-    /// 起動するときの cwd(プロジェクトのルート)。
+    /// 起動するときの cwd(プロジェクトのルート。ツリーから開いたタブはルートの中のフォルダ)。
     pub(super) cwd: PathBuf,
     pub(super) status: TerminalStatus,
 }
@@ -417,6 +417,13 @@ impl Workspace {
     /// 新しいタブが表示中になるので、そのプロジェクトの表示中のエディタは隠す(閉じない)。
     pub(super) fn add_tab(&mut self, project: &ProjectId) -> Option<TerminalId> {
         let cwd = self.projects.get(project)?.path().to_path_buf();
+        self.add_tab_at(project, cwd)
+    }
+
+    /// プロジェクトの末尾にタブを足し、`cwd` を起動するときの作業フォルダにして登録する。プロジェクトが無ければ `None`。
+    /// ほかは `add_tab` と同じ。
+    pub(super) fn add_tab_at(&mut self, project: &ProjectId, cwd: PathBuf) -> Option<TerminalId> {
+        self.projects.get(project)?;
         let id = self.tabs.add(project);
         self.editors.hide(project);
         self.terminals.insert(

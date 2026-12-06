@@ -29,6 +29,7 @@ export type TreeMenuActions = Pick<
   | "expandDir"
   | "revealEntry"
   | "insertEntryPath"
+  | "newTerminalAt"
   | "copyEntryPath"
   | "cutEntries"
   | "copyEntries"
@@ -88,6 +89,8 @@ export function runTreeMenuCommand(
     case "insert-path":
       if (scope.terminalId === null) return Promise.resolve();
       return actions.insertEntryPath(projectId, [command.path], scope.terminalId);
+    case "new-terminal":
+      return actions.newTerminalAt(projectId, command.folder);
     case "copy-path":
       return actions.copyEntryPath(projectId, command.path, command.style);
     case "cut":
