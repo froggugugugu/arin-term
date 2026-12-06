@@ -189,7 +189,7 @@ describe("treeStore(ツリーの読み込みと保留)", () => {
     expect([...t.tree.getState().gate.holds].sort()).toEqual(["dialog", "drag"]);
 
     t.ui.getState().closeTreeConflict();
-    t.ui.getState().openMoveConfirmation({ projectId: "p1", source: "a", destDir: "b" });
+    t.ui.getState().openMoveConfirmation({ projectId: "p1", sources: ["a"], destDir: "b" });
     t.ui.getState().setTreeDragging(false);
     expect([...t.tree.getState().gate.holds]).toEqual(["dialog"]);
   });
@@ -426,7 +426,7 @@ describe("treeStore(ツリーの読み込みと保留)", () => {
     s.openTreeMenu(projectId, { kind: "blank" }, { x: 0, y: 0 });
     s.startInlineEdit({ mode: "rename", projectId, path: "a.ts" });
     s.openTreeConflict({ request: { op: "paste", projectId, destDir: "" }, name: "a.ts", total: 1 });
-    s.openMoveConfirmation({ projectId, source: "a.ts", destDir: "src" });
+    s.openMoveConfirmation({ projectId, sources: ["a.ts"], destDir: "src" });
     s.setTreeDragging(true);
     s.setTreeFocused(true);
   };

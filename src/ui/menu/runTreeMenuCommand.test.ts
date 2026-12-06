@@ -144,11 +144,17 @@ describe("treeMenuContextOf(メニューに渡す画面の値)", () => {
   it("表示中のタブの有無と隠しファイルの表示をプロジェクトから読む", () => {
     const ui = createUiStore();
     const shortcuts = ui.getState().shortcuts;
-    expect(treeMenuContextOf(project(), shortcuts)).toEqual({ hasTab: true, showHidden: false, shortcuts });
+    expect(treeMenuContextOf(project(), shortcuts)).toEqual({
+      hasTab: true,
+      showHidden: false,
+      shortcuts,
+      multiple: false,
+    });
     expect(treeMenuContextOf(project({ activeTerminalId: null, showHidden: true }), shortcuts)).toEqual({
       hasTab: false,
       showHidden: true,
       shortcuts,
+      multiple: false,
     });
   });
 });

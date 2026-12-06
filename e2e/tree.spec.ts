@@ -341,7 +341,8 @@ test.describe("矢印キーの操作(WAI-ARIA の tree の作法)", () => {
   test("修飾キー付きの矢印とツリーの外のフォーカスでは選択が動かない", async ({ page }) => {
     await open(page);
     await row(page, "src").click();
-    await page.keyboard.press("Shift+ArrowDown");
+    // ⇧↑・⇧↓ は範囲の選択(e2e/tree-multi-select.spec.ts)。⇧→・⇧← は何もしない。
+    await page.keyboard.press("Shift+ArrowRight");
     await page.keyboard.press("Alt+ArrowDown");
     await page.keyboard.press("Meta+ArrowDown");
     await page.keyboard.press("Meta+ArrowRight");

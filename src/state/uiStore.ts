@@ -142,7 +142,8 @@ export interface TreeConflict {
 /** 移動の確認(FR-029・C-05)。ツリー内のドロップでの移動にだけ出す(計画【仮定】12)。 */
 export interface MoveConfirmation {
   readonly projectId: ProjectId;
-  readonly source: RelPath;
+  /** 移す項目(1 つ以上。複数の選択をドラッグしたときは 2 つ以上)。 */
+  readonly sources: readonly RelPath[];
   readonly destDir: RelPath;
 }
 

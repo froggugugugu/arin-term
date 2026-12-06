@@ -211,6 +211,10 @@ export interface Actions {
   collapseAllDirs(): void;
   /** 項目を選ぶ(空の文字列はルート、null は選択を外す)。 */
   selectTreePath(path: RelPath | null): void;
+  /** 行を選択に足す・選択から外す(⌘クリック)。 */
+  toggleTreeSelection(path: RelPath): void;
+  /** 範囲の起点から path までを選ぶ(⇧クリック・⇧矢印)。 */
+  extendTreeSelection(path: RelPath): void;
   /** 隠しファイル表示を切り替え、済んだら読み込み済みのフォルダを読み直す(FR-017)。 */
   setShowHidden(projectId: ProjectId, showHidden: boolean): Promise<void>;
   /**
@@ -226,7 +230,7 @@ export interface Actions {
    * ツリー内のドロップ(FR-029)。copy(⌥ を押していた)ならすぐコピーし、そうでなければ移動の確認を開く
    * (移動はまだしない。【仮定】12)。
    */
-  dropEntry(projectId: ProjectId, source: RelPath, destDir: RelPath, copy: boolean): Promise<void>;
+  dropEntries(projectId: ProjectId, sources: readonly RelPath[], destDir: RelPath, copy: boolean): Promise<void>;
   /** 移動の確認で「移動」を選んだ。確認を閉じて移動する。確認が無ければ何もしない。 */
   confirmMove(): Promise<void>;
   /** 移動の確認で「中止」を選んだ。確認を閉じるだけ。 */
@@ -415,6 +419,30 @@ export function createActions({ ipc, ui, app, tree, treeController, reportError,
     }
   };
 
+  /**
+   * まとめて落とした操作の残り(複数の選択のドラッグ)。衝突の確認が開いたらそこで止め、対処を選んだら続きを実行する。
+   * 中止を選んだら残りも実行しない。after は確認に出している操作(別の確認の対処で続きを走らせないため)。
+   */
+  let batch: { after: RetryableFileOp; rest: readonly RetryableFileOp[] } | null = null;
+
+  /** 操作を順に 1 つずつ実行する(Rust のコマンドは 1 項目ずつ。衝突の確認も 1 項目ずつ)。 */
+  const runBatch = async (ops: readonly RetryableFileOp[]) => {
+    batch = null;
+    for (const [index, op] of ops.entries()) {
+      await runRetryable(op);
+      if (ui.getState().treeConflict?.request === op) {
+        batch = { after: op, rest: ops.slice(index + 1) };
+        return;
+      }
+    }
+  };
+
+  /** 衝突の対処のあと、まとめて落とした操作の続きを実行する。同じ項目がもう一度衝突したら待つ。 */
+  const continueBatch = async (request: RetryableFileOp) => {
+    if (batch === null || batch.after !== request || ui.getState().treeConflict?.request === request) return;
+    await runBatch(batch.rest);
+  };
+
   /** 呼び直しの無いファイル操作(衝突を返さないもの)。 */
   const runSimple = (
     what: string,
@@ -524,6 +552,8 @@ export function createActions({ ipc, ui, app, tree, treeController, reportError,
     toggleDir: (path) => treeController.toggle(path),
     collapseAllDirs: () => treeController.collapseAll(),
     selectTreePath: (path) => treeController.select(path),
+    toggleTreeSelection: (path) => treeController.toggleSelect(path),
+    extendTreeSelection: (path) => treeController.selectRange(path),
     setShowHidden: (projectId, showHidden) =>
       run("隠しファイルの表示を切り替えられなかった", async () => {
         await ipc.setShowHidden(projectId, showHidden);
@@ -541,19 +571,21 @@ export function createActions({ ipc, ui, app, tree, treeController, reportError,
     },
     createEntry: (projectId, parent, name, kind) => runRetryable({ op: "create", projectId, parent, name, kind }),
     renameEntry: (projectId, path, newName) => runRetryable({ op: "rename", projectId, path, newName }),
-    dropEntry: async (projectId, source, destDir, copy) => {
+    dropEntries: async (projectId, sources, destDir, copy) => {
+      if (sources.length === 0) return;
       if (copy) {
-        await runRetryable({ op: "copy", projectId, source, destDir });
+        await runBatch(sources.map((source) => ({ op: "copy", projectId, source, destDir })));
         return;
       }
       // 表示中でないプロジェクトの確認は開かない(開いても resetTreeUi が閉じる対象。T47e)。
-      if (isShown(projectId)) ui.getState().openMoveConfirmation({ projectId, source, destDir });
+      if (isShown(projectId)) ui.getState().openMoveConfirmation({ projectId, sources, destDir });
     },
     confirmMove: async () => {
       const pending = ui.getState().moveConfirmation;
       if (pending === null) return;
       ui.getState().closeMoveConfirmation();
-      await runRetryable({ op: "move", ...pending });
+      const { projectId, sources, destDir } = pending;
+      await runBatch(sources.map((source) => ({ op: "move", projectId, source, destDir })));
     },
     cancelMove: () => ui.getState().closeMoveConfirmation(),
     moveEntry: (projectId, source, destDir) => runRetryable({ op: "move", projectId, source, destDir }),
@@ -577,8 +609,13 @@ export function createActions({ ipc, ui, app, tree, treeController, reportError,
       if (pending === null) return;
       ui.getState().closeTreeConflict();
       await runRetryable(pending.request, resolution);
+      await continueBatch(pending.request);
     },
-    cancelConflict: () => ui.getState().closeTreeConflict(),
+    cancelConflict: () => {
+      // 中止は、まとめて落とした残りも実行しない。
+      if (batch !== null && batch.after === ui.getState().treeConflict?.request) batch = null;
+      ui.getState().closeTreeConflict();
+    },
     revealEntry: (projectId, path) =>
       runSimple("Finder で表示できなかった", projectId, path, [], () => ipc.revealEntry(projectId, path)),
     openEntry: (projectId, path) =>

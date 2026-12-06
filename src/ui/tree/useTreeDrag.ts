@@ -26,6 +26,8 @@ export interface DragItem {
   readonly path: string;
   readonly name: string;
   readonly folder: boolean;
+  /** いっしょに動かす項目の数(複数の選択のドラッグ。1 なら押した行だけ)。 */
+  readonly count: number;
 }
 
 /** ドラッグ中の表示の状態(落とし先が変わったときだけ変わる。写しの位置は ref で直接動かす)。 */
@@ -39,7 +41,9 @@ export interface TreeDragView {
 
 interface TreeDragOptions {
   treeRef: RefObject<HTMLElement | null>;
-  /** ドラッグが始まった(項目を選ぶ)。 */
+  /** 押した行といっしょに動かす項目(複数の選択の中の行なら選択のすべて。押した行を含む)。 */
+  sourcesFor: (path: string) => readonly string[];
+  /** ドラッグが始まった(項目を選ぶ。複数の選択の中の行なら選択はそのまま)。 */
   onDragStart: (path: string) => void;
   /** 離した。terminalElement は落とした先のターミナルの置き場所(insert のとき)。 */
   onDrop: (result: DropResult, terminalElement: HTMLElement | null) => void;
@@ -61,14 +65,14 @@ interface Session {
   cancel: () => void;
 }
 
-export function useTreeDrag({ treeRef, onDragStart, onDrop, setDragging }: TreeDragOptions) {
+export function useTreeDrag({ treeRef, sourcesFor, onDragStart, onDrop, setDragging }: TreeDragOptions) {
   const [view, setView] = useState<TreeDragView | null>(null);
   const ghostRef = useRef<HTMLDivElement>(null);
   /** 写しの左上(画面の CSS ピクセル)。描き直しでも位置が戻らないよう、描くときにもここを読む。 */
   const ghostPositionRef = useRef<Point>({ x: 0, y: 0 });
   const sessionRef = useRef<Session | null>(null);
-  const callbacksRef = useRef({ onDragStart, onDrop, setDragging });
-  callbacksRef.current = { onDragStart, onDrop, setDragging };
+  const callbacksRef = useRef({ sourcesFor, onDragStart, onDrop, setDragging });
+  callbacksRef.current = { sourcesFor, onDragStart, onDrop, setDragging };
 
   // 部品が外れたら(プロジェクトの切替など)取り消す。
   useEffect(() => () => sessionRef.current?.cancel(), []);
@@ -84,11 +88,19 @@ export function useTreeDrag({ treeRef, onDragStart, onDrop, setDragging }: TreeD
       const path = rowElement.dataset.path ?? "";
       if (path === "") return;
       const kind = rowElement.dataset.kind;
-      const item: DragItem = { path, name: nameOf(path), folder: kind === "directory" || kind === "directoryLink" };
+      // 押した時点の選択で決める(このあとの click は、ドラッグにならなかったときだけ選択を変える)。
+      const paths = callbacksRef.current.sourcesFor(path);
+      const source = { path, paths };
+      const item: DragItem = {
+        path,
+        name: nameOf(path),
+        folder: kind === "directory" || kind === "directoryLink",
+        count: paths.length,
+      };
 
       const pointerId = event.pointerId;
       const machine = new DragMachine();
-      machine.press({ path }, { x: event.clientX, y: event.clientY });
+      machine.press(source, { x: event.clientX, y: event.clientY });
 
       let dragging = false;
       let captured = false;
@@ -107,7 +119,7 @@ export function useTreeDrag({ treeRef, onDragStart, onDrop, setDragging }: TreeD
       /** 今の落とし先と ⌥ から、強調と写しの印を決める(落とせない先では強調しない)。 */
       const show = () => {
         const result: DropResult =
-          hit === null ? { type: "none", reason: "no-target" } : resolveDropTarget({ path }, hit.hit, alt);
+          hit === null ? { type: "none", reason: "no-target" } : resolveDropTarget(source, hit.hit, alt);
         const folder = result.type === "move" || result.type === "copy" ? result.destination : null;
         const terminal = result.type === "insert" ? (hit?.terminalElement ?? null) : null;
         if (terminal !== activeTerminal) {

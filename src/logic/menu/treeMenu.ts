@@ -30,6 +30,11 @@ export interface TreeMenuContext {
   readonly showHidden: boolean;
   /** ショートカットの表(項目のキーの表示に使う)。 */
   readonly shortcuts: ShortcutTable;
+  /**
+   * 複数の項目を選んでいて、その中の行で開いたか。真なら、1 つの項目が相手の操作(開く・Finder で表示・パスの挿入と
+   * コピー・切り取り・コピー・名称変更・ゴミ箱)を無効にする(複数の選択に効くのはドラッグの移動とコピーだけ)。
+   */
+  readonly multiple?: boolean;
 }
 
 /** 選ばれたときの操作。`path`・`parent`・`destination` はルート基準の相対パス(空の文字列はルート)。 */
@@ -97,6 +102,8 @@ export function creationParent(target: TreeMenuTarget): string {
  *   (M4.8。ADR-015 の 4、AC-E01)
  * - 余白: 新規ファイル…・新規フォルダ… / 新規ターミナル / ペースト / Finder で表示・ルートの絶対パスをコピー /
  *   隠しファイルを表示・すべて折りたたむ
+ * - 複数の項目を選んでいるとき(`context.multiple`)は、1 つの項目が相手の操作を無効にする。新規作成・ペースト・
+ *   新規ターミナルは、メニューを開いた行を置き場所にして使える
  * - 「新規ターミナル」はフォルダならその中、ファイルなら同じ階層、ルートと余白ならルートで開く(新規作成と同じ決め方)。
  *   ⌘T(選択中のプロジェクトのルートで開く)とは開く場所が違うので、キーは出さない
  */
@@ -139,24 +146,25 @@ export function buildTreeMenu(target: TreeMenuTarget, context: TreeMenuContext):
   }
 
   const path = target.kind === "root" ? "" : target.path;
-  const movable = target.kind !== "root";
+  const one = context.multiple !== true;
+  const movable = target.kind !== "root" && one;
   const external =
     target.kind === "file" && isMarkdownPath(path)
-      ? [item("既定のアプリで開く", { type: "open-external", path }, null)]
+      ? [item("既定のアプリで開く", { type: "open-external", path }, null, one)]
       : [];
   return [
-    item("開く", { type: "open", path }, "tree.open"),
+    item("開く", { type: "open", path }, "tree.open", one),
     ...external,
-    item("Finder で表示", { type: "reveal", path }, "tree.reveal-in-finder"),
+    item("Finder で表示", { type: "reveal", path }, "tree.reveal-in-finder", one),
     SEPARATOR,
-    item("パスをターミナルに挿入", { type: "insert-path", path }, "tree.insert-path", context.hasTab),
+    item("パスをターミナルに挿入", { type: "insert-path", path }, "tree.insert-path", context.hasTab && one),
     newTerminal,
     SEPARATOR,
-    item("相対パスをコピー", { type: "copy-path", path, style: "relative" }, "tree.copy-relative-path"),
-    item("絶対パスをコピー", { type: "copy-path", path, style: "absolute" }, "tree.copy-absolute-path"),
+    item("相対パスをコピー", { type: "copy-path", path, style: "relative" }, "tree.copy-relative-path", one),
+    item("絶対パスをコピー", { type: "copy-path", path, style: "absolute" }, "tree.copy-absolute-path", one),
     SEPARATOR,
     item("切り取り", { type: "cut", path }, "edit.cut", movable),
-    item("コピー", { type: "copy", path }, "edit.copy"),
+    item("コピー", { type: "copy", path }, "edit.copy", one),
     paste,
     SEPARATOR,
     item("名称変更…", { type: "rename", path }, "tree.rename", movable),
