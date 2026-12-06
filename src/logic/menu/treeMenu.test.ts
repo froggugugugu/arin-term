@@ -74,8 +74,8 @@ describe("buildTreeMenu(ツリーの右クリックのメニュー)", () => {
       path: "src/a b.ts",
       style: "absolute",
     });
-    expect(byLabel(menu, "切り取り").command).toEqual({ type: "cut", path: "src/a b.ts" });
-    expect(byLabel(menu, "コピー").command).toEqual({ type: "copy", path: "src/a b.ts" });
+    expect(byLabel(menu, "切り取り").command).toEqual({ type: "cut", paths: ["src/a b.ts"] });
+    expect(byLabel(menu, "コピー").command).toEqual({ type: "copy", paths: ["src/a b.ts"] });
     expect(byLabel(menu, "名称変更…").command).toEqual({ type: "rename", path: "src/a b.ts" });
     expect(byLabel(menu, "ゴミ箱に入れる").command).toEqual({ type: "trash", path: "src/a b.ts" });
   });
@@ -120,7 +120,7 @@ describe("buildTreeMenu(ツリーの右クリックのメニュー)", () => {
     const menu = buildTreeMenu(root, context());
     expect(labels(menu)).toEqual(ENTRY_LABELS);
     expect(disabled(menu)).toEqual(["切り取り", "名称変更…", "ゴミ箱に入れる"]);
-    expect(byLabel(menu, "コピー").command).toEqual({ type: "copy", path: "" });
+    expect(byLabel(menu, "コピー").command).toEqual({ type: "copy", paths: [""] });
   });
 
   it("タブが無いとパスをターミナルに挿入が無効", () => {
@@ -278,25 +278,33 @@ describe("Markdown のファイルのメニュー(M4.8。ADR-015 の 4、AC-E01)
 
 describe("複数の項目を選んでいるときのメニュー", () => {
   it("1つの項目が相手の操作を無効にし_置き場所の操作は残す", () => {
-    const menu = buildTreeMenu(file, context({ multiple: true }));
+    const menu = buildTreeMenu(file, context({ multiple: true, selectedPaths: ["docs", "src/a b.ts"] }));
     expect(disabled(menu)).toEqual([
       "開く",
       "Finder で表示",
       "パスをターミナルに挿入",
       "相対パスをコピー",
       "絶対パスをコピー",
-      "切り取り",
-      "コピー",
       "名称変更…",
       "ゴミ箱に入れる",
     ]);
+    // 切り取りとコピーは、選んだ項目の全部を相手にする。
+    expect(byLabel(menu, "切り取り").command).toEqual({ type: "cut", paths: ["docs", "src/a b.ts"] });
+    expect(byLabel(menu, "コピー").command).toEqual({ type: "copy", paths: ["docs", "src/a b.ts"] });
     expect(byLabel(menu, "新規ターミナル").enabled).toBe(true);
     expect(byLabel(menu, "ペースト").enabled).toBe(true);
   });
 
   it("ショートカットでも止める", () => {
     expect(treeShortcutCommand("tree.trash", folder, context({ multiple: true }))).toBeNull();
-    expect(treeShortcutCommand("edit.copy", file, context({ multiple: true }))).toBeNull();
+    expect(treeShortcutCommand("edit.copy", file, context({ multiple: true, selectedPaths: ["a", "b"] }))).toEqual({
+      type: "copy",
+      paths: ["a", "b"],
+    });
+    expect(treeShortcutCommand("edit.cut", file, context({ multiple: true, selectedPaths: ["a", "b"] }))).toEqual({
+      type: "cut",
+      paths: ["a", "b"],
+    });
     expect(treeShortcutCommand("tree.new-file", folder, context({ multiple: true }))).not.toBeNull();
   });
 });

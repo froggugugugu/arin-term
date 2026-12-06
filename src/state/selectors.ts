@@ -13,6 +13,7 @@ import type { TerminalId } from "../ipc/generated/TerminalId";
 import type { TerminalStatus } from "../ipc/generated/TerminalStatus";
 import type { TerminalTabSnapshot } from "../ipc/generated/TerminalTabSnapshot";
 import type { TileGrid } from "../ipc/generated/TileGrid";
+import { dragSources } from "../logic/dnd/dropTarget";
 import type { TreeSelectionKind } from "../logic/keys/clipboard";
 import type { ShortcutTable } from "../logic/keys/shortcutTable";
 import type { TreeMenuContext, TreeMenuTarget } from "../logic/menu/treeMenu";
@@ -319,6 +320,22 @@ export function selectedTreeTarget(tree: TreeView): TreeMenuTarget | null {
   const entry = model.listings.get(parentPath(selected) ?? "")?.find((e) => e.name === name);
   if (entry === undefined) return null;
   return entry.kind === "directory" ? { kind: "folder", path: selected } : { kind: "file", path: selected };
+}
+
+/**
+ * 複数の項目を選んでいるときの、まとめて相手にする項目(選んだフォルダの中の項目は外し、見えている順。ドラッグと同じ)。
+ * 選んでいるのが 1 つ以下なら null。
+ */
+export function multiSelectionPaths(tree: TreeView): string[] | null {
+  const model = activeTreeModel(tree);
+  if (model === null || model.selection.size < 2) return null;
+  const [first] = model.selection;
+  if (first === undefined) return null;
+  return dragSources(
+    first,
+    model.selection,
+    activeTreeRows(tree).map((row) => row.path),
+  );
 }
 
 /** コピー・切り取り・ペーストの振り分け(T41b の routeClipboard)に渡す、ツリーの選択の種類。 */

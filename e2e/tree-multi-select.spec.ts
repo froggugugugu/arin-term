@@ -230,6 +230,12 @@ test.describe("複数の選択のメニューとキー", () => {
       "aria-disabled",
       "true",
     );
+    for (const name of ["切り取り", "コピー"]) {
+      await expect(menu(page).getByRole("menuitem", { name, exact: true })).not.toHaveAttribute(
+        "aria-disabled",
+        "true",
+      );
+    }
     await page.keyboard.press("Escape");
 
     // 選択の外の行の右クリックは、その行だけを選ぶ(今までどおり)。
@@ -239,6 +245,26 @@ test.describe("複数の選択のメニューとキー", () => {
       "aria-disabled",
       "true",
     );
+  });
+
+  test("メニューの切り取りとコピーは_選んだ項目の全部を相手にする", async ({ page }) => {
+    await open(page);
+    await row(page, "a.md").click();
+    await row(page, "c.md").click({ modifiers: ["Meta"] });
+    await row(page, "docs").click({ modifiers: ["Meta"] });
+
+    await row(page, "c.md").click({ button: "right" });
+    await menu(page).getByRole("menuitem", { name: "コピー", exact: true }).click();
+    await expect
+      .poll(() => readCallArgs(page, "copy_entries"))
+      .toEqual([{ projectId: APP.id, paths: ["docs", "a.md", "c.md"] }]);
+
+    await row(page, "a.md").click({ button: "right" });
+    await menu(page).getByRole("menuitem", { name: "切り取り", exact: true }).click();
+    await expect
+      .poll(() => readCallArgs(page, "cut_entries"))
+      .toEqual([{ projectId: APP.id, paths: ["docs", "a.md", "c.md"] }]);
+    expect(await selectedPaths(page)).toEqual(["docs", "a.md", "c.md"]);
   });
 
   test("複数を選んでいるあいだは_enter_で開かない", async ({ page }) => {
