@@ -25,7 +25,7 @@ import type { TreeRow as TreeRowValue } from "../../logic/tree/treeModel";
 import { nameOf } from "../../logic/tree/treePath";
 import { computeRowWindow, revealRowOffset } from "../../logic/tree/virtualWindow";
 import type { Actions } from "../../state/actions";
-import { activeTreeModel, activeTreeRows, selectedTreeTarget } from "../../state/selectors";
+import { activeTreeModel, activeTreeRows, multiSelectionPaths, selectedTreeTarget } from "../../state/selectors";
 import type { TreeState, TreeStore } from "../../state/treeStore";
 import type { InlineEdit, UiStore } from "../../state/uiStore";
 import { ContextMenu } from "../menu/ContextMenu";
@@ -129,7 +129,7 @@ function menuLabel(target: TreeMenuTarget, projectName: string): string {
  *   フォーカスがあるときはツリーのフォーカスにしない。選択の塗りの色(アクセント色かグレーか)は data-focused で CSS が決める
  * - 選択が変わったら、その行が見えるようにスクロールする(revealRowOffset。作った項目を選んだときなど)
  * - 複数の選択: ⌘クリックで 1 つずつ足す・外す、⇧クリックと ⇧↑・⇧↓ で範囲(起点は最後にふつうに選んだ行)。
- *   複数の選択に効くのはドラッグ(移動・コピー・パスの挿入)だけで、メニューとキーの 1 つの項目が相手の操作は無効にする。
+ *   複数の選択に効くのはドラッグ(移動・コピー・パスの挿入)と切り取り・コピーで、メニューとキーのほかの 1 つの項目が相手の操作は無効にする。
  *   修飾キーなしのクリックと矢印は 1 つの選択に戻す。選択の中の行の右クリックは選択を変えない
  * - クリックで選択、開閉の印で開閉、ダブルクリックと Enter でフォルダは開閉・Markdown はエディタ・それ以外は既定のアプリで開く
  *   (Enter は表に割り当てが無いときだけ。ADR-012 の末尾の追記)。
@@ -557,7 +557,11 @@ export function FileTreeView({ project, tree, ui, actions }: FileTreeViewProps) 
           label={menuLabel(treeMenu.target, project.name)}
           entries={buildTreeMenu(
             treeMenu.target,
-            treeMenuContextOf(project, shortcuts, inMultiSelection(treeMenu.target)),
+            treeMenuContextOf(
+              project,
+              shortcuts,
+              inMultiSelection(treeMenu.target) ? multiSelectionPaths(tree.getState()) : null,
+            ),
           )}
           x={treeMenu.x}
           y={treeMenu.y}

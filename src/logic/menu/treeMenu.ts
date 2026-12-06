@@ -32,9 +32,14 @@ export interface TreeMenuContext {
   readonly shortcuts: ShortcutTable;
   /**
    * 複数の項目を選んでいて、その中の行で開いたか。真なら、1 つの項目が相手の操作(開く・Finder で表示・パスの挿入と
-   * コピー・切り取り・コピー・名称変更・ゴミ箱)を無効にする(複数の選択に効くのはドラッグの移動とコピーだけ)。
+   * コピー・名称変更・ゴミ箱)を無効にする。切り取りとコピーは `selectedPaths` の全部を相手にする。
    */
   readonly multiple?: boolean;
+  /**
+   * 複数の選択のときの、切り取り・コピーの相手(選んだフォルダの中の項目は外し、見えている順。dragSources と同じ)。
+   * `multiple` が真のときだけ見る。
+   */
+  readonly selectedPaths?: readonly string[];
 }
 
 /** 選ばれたときの操作。`path`・`parent`・`destination` はルート基準の相対パス(空の文字列はルート)。 */
@@ -47,8 +52,8 @@ export type TreeMenuCommand =
   /** そのフォルダを作業フォルダにして新しいターミナルを開く。`folder` は置き場所と同じ決め方(creationParent)。 */
   | { readonly type: "new-terminal"; readonly folder: string }
   | { readonly type: "copy-path"; readonly path: string; readonly style: "relative" | "absolute" }
-  | { readonly type: "cut"; readonly path: string }
-  | { readonly type: "copy"; readonly path: string }
+  | { readonly type: "cut"; readonly paths: readonly string[] }
+  | { readonly type: "copy"; readonly paths: readonly string[] }
   | { readonly type: "paste"; readonly destination: string }
   | { readonly type: "rename"; readonly path: string }
   | { readonly type: "trash"; readonly path: string }
@@ -102,8 +107,8 @@ export function creationParent(target: TreeMenuTarget): string {
  *   (M4.8。ADR-015 の 4、AC-E01)
  * - 余白: 新規ファイル…・新規フォルダ… / 新規ターミナル / ペースト / Finder で表示・ルートの絶対パスをコピー /
  *   隠しファイルを表示・すべて折りたたむ
- * - 複数の項目を選んでいるとき(`context.multiple`)は、1 つの項目が相手の操作を無効にする。新規作成・ペースト・
- *   新規ターミナルは、メニューを開いた行を置き場所にして使える
+ * - 複数の項目を選んでいるとき(`context.multiple`)は、1 つの項目が相手の操作を無効にする。切り取りとコピーは
+ *   選んだ項目の全部を相手にする。新規作成・ペースト・新規ターミナルは、メニューを開いた行を置き場所にして使える
  * - 「新規ターミナル」はフォルダならその中、ファイルなら同じ階層、ルートと余白ならルートで開く(新規作成と同じ決め方)。
  *   ⌘T(選択中のプロジェクトのルートで開く)とは開く場所が違うので、キーは出さない
  */
@@ -148,6 +153,9 @@ export function buildTreeMenu(target: TreeMenuTarget, context: TreeMenuContext):
   const path = target.kind === "root" ? "" : target.path;
   const one = context.multiple !== true;
   const movable = target.kind !== "root" && one;
+  // 切り取り・コピーの相手。複数の選択ならその全部(ルートは選択に入らない)。
+  const clipPaths = one ? [path] : (context.selectedPaths ?? []);
+  const clippable = clipPaths.length > 0;
   const external =
     target.kind === "file" && isMarkdownPath(path)
       ? [item("既定のアプリで開く", { type: "open-external", path }, null, one)]
@@ -163,8 +171,8 @@ export function buildTreeMenu(target: TreeMenuTarget, context: TreeMenuContext):
     item("相対パスをコピー", { type: "copy-path", path, style: "relative" }, "tree.copy-relative-path", one),
     item("絶対パスをコピー", { type: "copy-path", path, style: "absolute" }, "tree.copy-absolute-path", one),
     SEPARATOR,
-    item("切り取り", { type: "cut", path }, "edit.cut", movable),
-    item("コピー", { type: "copy", path }, "edit.copy", one),
+    item("切り取り", { type: "cut", paths: clipPaths }, "edit.cut", target.kind !== "root" && clippable),
+    item("コピー", { type: "copy", paths: clipPaths }, "edit.copy", clippable),
     paste,
     SEPARATOR,
     item("名称変更…", { type: "rename", path }, "tree.rename", movable),

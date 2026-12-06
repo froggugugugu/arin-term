@@ -15,7 +15,7 @@ import {
 } from "../../logic/menu/treeMenu";
 import type { Actions } from "../../state/actions";
 import type { AppStore } from "../../state/appStore";
-import { activeTreeModel, selectedProject, selectedTreeTarget, treeSelectionKind } from "../../state/selectors";
+import { multiSelectionPaths, selectedProject, selectedTreeTarget, treeSelectionKind } from "../../state/selectors";
 import type { TreeStore } from "../../state/treeStore";
 import type { UiStore } from "../../state/uiStore";
 import type { ProjectCard } from "../snapshotTypes";
@@ -55,8 +55,14 @@ export interface TreeCommandScope {
  * 【仮定】表示中のタブの有無は写しのプロジェクトの activeTerminalId で決める(selectors.treeMenuContext と同じ意味。
  * ツリーの部品は写し全体を受け取らないため)。
  */
-export function treeMenuContextOf(project: ProjectCard, shortcuts: ShortcutTable, multiple = false): TreeMenuContext {
-  return { hasTab: project.activeTerminalId !== null, showHidden: project.showHidden, shortcuts, multiple };
+export function treeMenuContextOf(
+  project: ProjectCard,
+  shortcuts: ShortcutTable,
+  /** 複数の選択の中の行が相手のときの、選んでいる項目(selectors の multiSelectionPaths)。1 つが相手なら null。 */
+  selectedPaths: readonly string[] | null = null,
+): TreeMenuContext {
+  const base = { hasTab: project.activeTerminalId !== null, showHidden: project.showHidden, shortcuts };
+  return selectedPaths === null ? { ...base, multiple: false } : { ...base, multiple: true, selectedPaths };
 }
 
 /** 操作を呼ぶのに要るプロジェクトの値。 */
@@ -94,9 +100,9 @@ export function runTreeMenuCommand(
     case "copy-path":
       return actions.copyEntryPath(projectId, command.path, command.style);
     case "cut":
-      return actions.cutEntries(projectId, [command.path]);
+      return actions.cutEntries(projectId, [...command.paths]);
     case "copy":
-      return actions.copyEntries(projectId, [command.path]);
+      return actions.copyEntries(projectId, [...command.paths]);
     case "paste":
       return actions.pasteEntries(projectId, command.destination);
     case "rename":
@@ -132,9 +138,14 @@ export interface TreeCommandDeps {
  */
 export function runTreeShortcut(deps: TreeCommandDeps, project: ProjectCard, id: ShortcutCommandId): boolean {
   const target = selectedTreeTarget(deps.tree.getState()) ?? { kind: "blank" };
-  // 複数の項目を選んでいるあいだは、1 つの項目が相手の操作(⌘⌫ など)を止める(メニューと同じ)。
-  const multiple = (activeTreeModel(deps.tree.getState())?.selection.size ?? 0) > 1;
-  const command = treeShortcutCommand(id, target, treeMenuContextOf(project, deps.ui.getState().shortcuts, multiple));
+  // 複数の項目を選んでいるあいだは、1 つの項目が相手の操作(⌘⌫ など)を止め、切り取りとコピーは全部を相手にする
+  // (メニューと同じ)。
+  const selectedPaths = multiSelectionPaths(deps.tree.getState());
+  const command = treeShortcutCommand(
+    id,
+    target,
+    treeMenuContextOf(project, deps.ui.getState().shortcuts, selectedPaths),
+  );
   if (command === null) return false;
   void runTreeMenuCommand(deps.actions, deps.ui, treeCommandScope(project, target), command);
   return true;

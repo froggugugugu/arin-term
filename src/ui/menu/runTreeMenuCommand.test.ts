@@ -114,8 +114,8 @@ describe("runTreeMenuCommand(ツリーのメニューで選ばれた項目を操
 
   it("切り取り_コピー_ペースト_ゴミ箱はそれぞれの操作を呼ぶ", () => {
     const file = { kind: "file", path: "a.ts" } as const;
-    expect(run(file, { type: "cut", path: "a.ts" }).calls).toEqual([["cutEntries", "p1", ["a.ts"]]]);
-    expect(run(file, { type: "copy", path: "a.ts" }).calls).toEqual([["copyEntries", "p1", ["a.ts"]]]);
+    expect(run(file, { type: "cut", paths: ["a.ts", "b.ts"] }).calls).toEqual([["cutEntries", "p1", ["a.ts", "b.ts"]]]);
+    expect(run(file, { type: "copy", paths: ["a.ts"] }).calls).toEqual([["copyEntries", "p1", ["a.ts"]]]);
     expect(run(file, { type: "paste", destination: "" }).calls).toEqual([["pasteEntries", "p1", ""]]);
     expect(run(file, { type: "trash", path: "a.ts" }).calls).toEqual([["trashEntry", "p1", "a.ts"]]);
   });
