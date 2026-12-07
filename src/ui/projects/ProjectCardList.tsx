@@ -17,10 +17,10 @@ import { type ReorderOutsideDrop, useReorderDrag } from "../shell/useReorderDrag
 import type { ProjectId } from "../snapshotTypes";
 import { ProjectCard } from "./ProjectCard";
 
-/** カード以外の場所の右クリックのメニュー。見出しの + と同じ操作だけを出す。 */
 /** カーソルから写しの左上までのずれ(ツリーのドラッグの写しと同じ。落とし先を隠さない)。 */
 const GHOST_OFFSET = { x: 10, y: 12 };
 
+/** カード以外の場所の右クリックのメニュー。見出しの + と同じ操作だけを出す。 */
 const AREA_MENU: readonly ContextMenuEntry<"add-project">[] = [
   { kind: "command", label: "フォルダを追加…", command: "add-project" },
 ];
