@@ -32,3 +32,10 @@ html.is-reorder-dragging [data-reorder-id]:not([data-reorder-dragging]) {
   pointer-events: none;
   will-change: transform;
 }
+
+/* 並びの外の落とし先の上(ADR-023): 掴んだ項目は元の場所に戻して薄くし、ポインタには写しが付く。 */
+[data-reorder-dragging][data-reorder-outside] {
+  background: transparent;
+  box-shadow: none;
+  opacity: 0.45;
+}

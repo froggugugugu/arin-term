@@ -1,6 +1,7 @@
 import "./ProjectCardList.css";
 
-import { type KeyboardEvent, type MouseEvent, useRef, useState } from "react";
+import { type KeyboardEvent, type MouseEvent, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useStore } from "zustand";
 
 import { buildCardMenu } from "../../logic/menu/cardMenu";
@@ -8,13 +9,18 @@ import type { Actions } from "../../state/actions";
 import type { AppStore } from "../../state/appStore";
 import type { UiStore } from "../../state/uiStore";
 import { ContextMenu, type ContextMenuEntry } from "../menu/ContextMenu";
+import { projectColorStyle } from "../design/palette";
+import { requestTerminalFocus, terminalDropZoneAt } from "../tree/dropZones";
 import { PlusIcon } from "../tree/icons";
 import { runCardMenuCommand } from "../menu/runCardMenuCommand";
-import { useReorderDrag } from "../shell/useReorderDrag";
+import { type ReorderOutsideDrop, useReorderDrag } from "../shell/useReorderDrag";
 import type { ProjectId } from "../snapshotTypes";
 import { ProjectCard } from "./ProjectCard";
 
 /** カード以外の場所の右クリックのメニュー。見出しの + と同じ操作だけを出す。 */
+/** カーソルから写しの左上までのずれ(ツリーのドラッグの写しと同じ。落とし先を隠さない)。 */
+const GHOST_OFFSET = { x: 10, y: 12 };
+
 const AREA_MENU: readonly ContextMenuEntry<"add-project">[] = [
   { kind: "command", label: "フォルダを追加…", command: "add-project" },
 ];
@@ -33,6 +39,9 @@ interface ProjectCardListProps {
  * カードは上下の矢印でも移れる。カードの右クリック(または Shift+F10)で、src/logic/menu の buildCardMenu の項目をそのままメニューに出す。
  * カード以外の場所(見出し・一覧の余白・0 件の案内)の右クリックでは「フォルダを追加…」だけのメニューを出す。
  * カードはドラッグで並べ替えられる(ADR-019。src/ui/shell/useReorderDrag.ts)。並びは Rust が持ち、写しで届く。
+ * カードをターミナルの上へドラッグして離すと、そのプロジェクトのルートの絶対パスをターミナルの入力行に挿入する
+ * (ADR-023。文字列は Rust が作る。Enter は送らない)。ターミナルの上では、カーソルに色の印と名前の写しが付く。
+ * 見つからないプロジェクトのカードは落とせない(ターミナルを強調しない)。
  */
 export function ProjectCardList({ store, ui, actions }: ProjectCardListProps) {
   const projects = useStore(store, (s) => s.snapshot?.projects ?? null);
@@ -64,10 +73,42 @@ export function ProjectCardList({ store, ui, actions }: ProjectCardListProps) {
   };
 
   const addProject = () => void actions.addProjectByDialog();
+
+  // ターミナルの上へドラッグしているカード(写しを出す)。写しの位置は描き直さずに ref で直接動かす。
+  const [insertingId, setInsertingId] = useState<ProjectId | null>(null);
+  const ghostRef = useRef<HTMLDivElement>(null);
+  const ghostPositionRef = useRef({ x: 0, y: 0 });
+  const outside = useMemo<ReorderOutsideDrop>(
+    () => ({
+      zoneAt: (x, y, id) => {
+        const project = store.getState().snapshot?.projects.find((p) => p.id === id);
+        if (project === undefined || project.missing) return null;
+        return terminalDropZoneAt(x, y)?.element ?? null;
+      },
+      onChange: setInsertingId,
+      onMove: (x, y) => {
+        const position = { x: x + GHOST_OFFSET.x, y: y + GHOST_OFFSET.y };
+        ghostPositionRef.current = position;
+        const ghost = ghostRef.current;
+        if (ghost !== null) ghost.style.transform = `translate3d(${position.x}px, ${position.y}px, 0)`;
+      },
+      onDrop: (id, zone) => {
+        const terminalId = zone.dataset.terminalId;
+        if (terminalId === undefined || terminalId === "") return;
+        // 挿入のあと、落とした先をフォーカス中のタイルにし、続けて入力できるよう入力のフォーカスも移す
+        // (ツリーの項目を落としたときと同じ。FileTreeView)。
+        void actions.insertProjectPath(id, terminalId).then(() => actions.focusTile(terminalId));
+        requestAnimationFrame(() => requestTerminalFocus(zone));
+      },
+    }),
+    [store, actions],
+  );
   const onReorderPointerDown = useReorderDrag({
     axis: "y",
     onReorder: (_group, id, toIndex) => void actions.moveProject(id, toIndex),
+    outside,
   });
+  const insertingProject = insertingId === null ? undefined : list.find((p) => p.id === insertingId);
 
   // カード以外の場所(見出し・一覧の余白・0 件の案内)の右クリック。カードは自分のメニューを開いて既定の動作を止めるので、
   // 止められていなければここで開く。
@@ -150,6 +191,24 @@ export function ProjectCardList({ store, ui, actions }: ProjectCardListProps) {
           }}
         />
       )}
+      {insertingProject !== undefined &&
+        // 飾りなので読み上げない。ペインの overflow で切られないよう body の直下に置く(TreeDragGhost と同じ)。
+        createPortal(
+          <div
+            ref={ghostRef}
+            className="project-drag-ghost project-colored"
+            data-testid="project-drag-ghost"
+            aria-hidden="true"
+            style={{
+              ...projectColorStyle(insertingProject.color),
+              transform: `translate3d(${ghostPositionRef.current.x}px, ${ghostPositionRef.current.y}px, 0)`,
+            }}
+          >
+            <span className="project-dot" />
+            <span className="project-drag-ghost__name">{insertingProject.name}</span>
+          </div>,
+          document.body,
+        )}
       {areaMenu !== null && (
         <ContextMenu
           key={`area:${areaMenu.x}:${areaMenu.y}`}

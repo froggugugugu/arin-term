@@ -125,3 +125,39 @@
 .projects-empty__action {
   margin-top: var(--space-3);
 }
+
+/*
+ * ターミナルの上へドラッグしているカードの写し(ADR-023。ツリーのドラッグの写しと同じ作り: カーソルに付いて動く、
+ * 色の印と名前の小さな半透明の札)。カーソルの下の判定を邪魔しないよう pointer-events を持たない。
+ */
+.project-drag-ghost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  max-width: 240px;
+  height: var(--sidebar-item-height);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-m);
+  background: var(--color-drag-ghost-bg);
+  box-shadow: var(--shadow-drag-ghost);
+  color: var(--color-drag-ghost-fg);
+  font-family: var(--font-family);
+  font-size: var(--font-size-l);
+  opacity: 0.92;
+  pointer-events: none;
+  -webkit-backdrop-filter: blur(12px) saturate(1.4);
+  backdrop-filter: blur(12px) saturate(1.4);
+  will-change: transform;
+}
+
+.project-drag-ghost__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

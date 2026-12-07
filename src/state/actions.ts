@@ -50,6 +50,7 @@ export type ActionsBackend = Pick<
   | "setProjectColor"
   | "copyProjectPath"
   | "moveProject"
+  | "insertProjectPath"
   | "newTerminal"
   | "newTerminalAt"
   | "closeTerminal"
@@ -119,6 +120,11 @@ export interface Actions {
   selectProject(id: ProjectId): Promise<void>;
   /** プロジェクトを toIndex(動かしたあとの位置)へ動かす(カードのドラッグ。ADR-019)。 */
   moveProject(id: ProjectId, toIndex: number): Promise<void>;
+  /**
+   * プロジェクトのルートの絶対パスをターミナル terminalId に挿入する(カードをターミナルへドラッグ。ADR-023)。
+   * Enter は送らない。書けなかったときは理由をツリーの知らせに出す。
+   */
+  insertProjectPath(id: ProjectId, terminalId: TerminalId): Promise<void>;
   /** ターミナルのタブを同じプロジェクトのターミナルの中で動かす(タブのドラッグ。ADR-019)。 */
   moveTerminalTab(id: TerminalId, toIndex: number): Promise<void>;
   /** エディタのタブを同じプロジェクトのエディタの中で動かす(タブのドラッグ。ADR-019)。 */
@@ -459,6 +465,13 @@ export function createActions({ ipc, ui, app, tree, treeController, reportError,
     addProjectByDialog: () => run("フォルダを登録できなかった", () => ipc.addProjectByDialog()),
     selectProject: (id) => run("プロジェクトを選べなかった", () => ipc.selectProject(id)),
     moveProject: (id, toIndex) => run("プロジェクトの並びを変えられなかった", () => ipc.moveProject(id, toIndex)),
+    insertProjectPath: (id, terminalId) =>
+      run("プロジェクトのパスを挿入できなかった", async () => {
+        const outcome = await ipc.insertProjectPath(id, terminalId);
+        // プロジェクトに結び付けない知らせ(表示中のツリーが別のプロジェクトでも出す)。
+        if (outcome.kind === "failed") ui.getState().showTreeNotice(outcome.message);
+        else if (outcome.kind !== "done") ui.getState().showTreeNotice("プロジェクトのフォルダが見つかりません");
+      }),
     moveTerminalTab: (id, toIndex) => run("タブの並びを変えられなかった", () => ipc.moveTerminalTab(id, toIndex)),
     moveEditorTab: (id, toIndex) => run("タブの並びを変えられなかった", () => ipc.moveEditorTab(id, toIndex)),
     closeTabs: (projectId, terminalIds, editorIds) => closeTabs(projectId, terminalIds, editorIds, null),

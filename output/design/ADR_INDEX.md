@@ -24,5 +24,6 @@
 | ADR-020 | [ターミナルの選択を真ん中クリックで貼り付け、右クリックのメニューでコピー・ペーストする](ADR_020_terminal-selection-paste.md) | Accepted(実機の手触りは本人の確認待ち) | 2026-11-28 |
 | ADR-021 | [右クリックのメニューから新規ターミナルを開く(ツリーではそのフォルダで開く)](ADR_021_new-terminal-context-menu.md) | Accepted(実機の手触りは本人の確認待ち) | 2026-12-02 |
 | ADR-022 | [ファイルツリーの複数の選択と、まとめてのドラッグ](ADR_022_tree-multi-select.md) | Accepted(実機の手触りは本人の確認待ち) | 2026-12-05 |
+| ADR-023 | [プロジェクトのカードをターミナルへドラッグして、ルートのパスを挿入する](ADR_023_project-drag-insert.md) | Accepted(実機の手触りは本人の確認待ち) | 2026-12-07 |
 
 候補の出どころは `ARCH_multi-terminal.md` §14。

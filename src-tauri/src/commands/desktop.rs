@@ -172,24 +172,50 @@ impl Desktop {
                 .project_id
                 .as_ref()
                 .map_or(PathKind::Absolute, |dest| insertion_path_kind(id, dest));
-            let Ok(text) = insertion_text(root, paths, kind) else {
-                return failed("パスを文字列にできませんでした");
-            };
-            // `insertion_text` は制御文字を含まない形にする。念のため、改行などが混じっていたら書かない。
-            if text.chars().any(char::is_control) {
-                return failed("パスを文字列にできませんでした");
-            }
-            match self.sessions.write(terminal, text.as_bytes()) {
-                Ok(()) => done(),
-                Err(SessionError::Terminal(TerminalError::NotFound(_))) => {
-                    failed(TERMINAL_NOT_FOUND)
-                }
-                Err(SessionError::Terminal(
-                    TerminalError::NotStarted(_) | TerminalError::Exited(_),
-                )) => failed("挿入先のターミナルが動いていません"),
-                Err(_) => failed("ターミナルに書き込めませんでした"),
-            }
+            self.write_insertion(root, paths, kind, terminal)
         })
+    }
+
+    /// プロジェクトのルートの絶対パスを、エスケープして末尾に空白を 1 つ付けてターミナル `terminal` に書く
+    /// (カードをターミナルへドラッグ。ADR-023)。Enter は送らない。宛先が同じプロジェクトのターミナルでも絶対パス
+    /// (項目の挿入と違い、`.` にしない)。見つからないプロジェクトは何も書かずに `NotFound`。
+    ///
+    /// # Errors
+    ///
+    /// その ID のプロジェクトが無いとき。
+    pub fn insert_root_path(
+        &self,
+        id: &ProjectId,
+        terminal: &TerminalId,
+    ) -> Result<FileOpOutcome, String> {
+        self.with_root(id, |_, root| {
+            self.write_insertion(root, &[RelPath::root()], PathKind::Absolute, terminal)
+        })
+    }
+
+    /// 挿入の文字列を作ってターミナルに書く。宛先が無い・動いていないときは何も書かずに `Failed`。
+    fn write_insertion(
+        &self,
+        root: &Path,
+        paths: &[RelPath],
+        kind: PathKind,
+        terminal: &TerminalId,
+    ) -> FileOpOutcome {
+        let Ok(text) = insertion_text(root, paths, kind) else {
+            return failed("パスを文字列にできませんでした");
+        };
+        // `insertion_text` は制御文字を含まない形にする。念のため、改行などが混じっていたら書かない。
+        if text.chars().any(char::is_control) {
+            return failed("パスを文字列にできませんでした");
+        }
+        match self.sessions.write(terminal, text.as_bytes()) {
+            Ok(()) => done(),
+            Err(SessionError::Terminal(TerminalError::NotFound(_))) => failed(TERMINAL_NOT_FOUND),
+            Err(SessionError::Terminal(
+                TerminalError::NotStarted(_) | TerminalError::Exited(_),
+            )) => failed("挿入先のターミナルが動いていません"),
+            Err(_) => failed("ターミナルに書き込めませんでした"),
+        }
     }
 
     /// ルートを引いて範囲の検査を作り、`op` を呼ぶ。ルートが見つからないプロジェクトは何もせずに `NotFound`。
@@ -389,4 +415,15 @@ pub async fn insert_entry_path<R: Runtime>(
         d.insert_path(&project_id, &paths, &terminal_id)
     })
     .await
+}
+
+/// プロジェクト `project_id` のルートの絶対パスを、Rust がエスケープしてターミナル `terminal_id` の入力行に書く
+/// (カードをターミナルへドラッグ。ADR-023)。Enter は送らない。
+#[tauri::command]
+pub async fn insert_project_path<R: Runtime>(
+    app: AppHandle<R>,
+    project_id: ProjectId,
+    terminal_id: TerminalId,
+) -> Result<FileOpOutcome, String> {
+    on_blocking_thread(app, move |d| d.insert_root_path(&project_id, &terminal_id)).await
 }
