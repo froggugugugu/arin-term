@@ -1,0 +1,130 @@
+# 週に 1 回(月曜の朝)、依存の脆弱性と、ライセンスの一覧のずれを確かめる。手でも動かせる(workflow_dispatch)。
+#   audit:    npm audit と cargo audit。見つかったら失敗し、issue「週次のセキュリティ検査」に書く(直ったら閉じる)。
+#   licenses: THIRD_PARTY_LICENSES.md が依存とずれていたら作り直し、pull request を出す(マージは人が行う)。
+# 修正そのものは Dependabot(.github/dependabot.yml)が pull request にし、CI が通れば自動でマージされる。
+# ここは、その網から漏れたものを人に知らせる 2 つめの網。
+name: 週次のセキュリティ検査
+
+on:
+  schedule:
+    - cron: "30 21 * * 0" # 月曜 06:30(日本時間)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version: 24 }
+      # 依存は入れない(package-lock.json と Cargo.lock だけを見る)。
+      - name: npm audit(moderate 以上で失敗)
+        id: npm
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          npm audit --audit-level=moderate 2>&1 | tee npm-audit.txt
+      - name: cargo audit
+        id: cargo
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          cargo install cargo-audit --version 0.23.0 --locked
+          cargo audit 2>&1 | tee cargo-audit.txt
+      - name: 結果を issue に書く(問題が無ければ閉じる)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NPM_OUTCOME: ${{ steps.npm.outcome }}
+          CARGO_OUTCOME: ${{ steps.cargo.outcome }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="週次のセキュリティ検査"
+          number="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"$title\"" --json number,title \
+            --jq "[.[] | select(.title == \"$title\")][0].number // empty")"
+          if [ "$NPM_OUTCOME" = success ] && [ "$CARGO_OUTCOME" = success ]; then
+            if [ -n "$number" ]; then
+              gh issue close "$number" --repo "$GITHUB_REPOSITORY" --comment "問題は見つかりませんでした: $RUN_URL"
+            fi
+            exit 0
+          fi
+          {
+            echo "週次の検査で問題が見つかりました(npm audit: $NPM_OUTCOME、cargo audit: $CARGO_OUTCOME)。"
+            echo
+            echo "実行: $RUN_URL"
+            for f in npm-audit.txt cargo-audit.txt; do
+              [ -s "$f" ] || continue
+              echo
+              echo "### $f"
+              echo
+              echo '```'
+              tail -c 20000 "$f"
+              echo '```'
+            done
+          } > body.md
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body-file body.md
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file body.md
+          fi
+          exit 1
+
+  licenses:
+    # ライセンスの全文は依存の実物から読むので、release.yml と同じ環境で作る。
+    runs-on: macos-26
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version: 24, cache: npm }
+      - name: Rust のツールチェーン
+        run: rustup show
+      - run: npm ci --ignore-scripts
+      - name: ライセンスの一覧を作り直す
+        id: gen
+        run: |
+          npm run licenses
+          if git diff --quiet -- THIRD_PARTY_LICENSES.md; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      # 依存のコードを動かしたあとなので、token はこのステップにだけ渡す。ファイルは API で 1 つだけ置き換える。
+      - name: ずれていたら pull request を出す
+        if: steps.gen.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          branch="chore/third-party-licenses"
+          base_sha="$(git rev-parse HEAD)"
+          api="repos/$GITHUB_REPOSITORY"
+          if gh api "$api/git/ref/heads/$branch" >/dev/null 2>&1; then
+            gh api -X PATCH "$api/git/refs/heads/$branch" -f sha="$base_sha" -F force=true >/dev/null
+          else
+            gh api -X POST "$api/git/refs" -f ref="refs/heads/$branch" -f sha="$base_sha" >/dev/null
+          fi
+          file_sha="$(gh api "$api/contents/THIRD_PARTY_LICENSES.md?ref=$branch" --jq .sha)"
+          base64 -i THIRD_PARTY_LICENSES.md | tr -d '\n' > content.b64
+          jq -n --rawfile content content.b64 --arg sha "$file_sha" --arg branch "$branch" \
+            '{message: "chore: 依存のライセンスの一覧を作り直す", content: $content, sha: $sha, branch: $branch}' > payload.json
+          gh api -X PUT "$api/contents/THIRD_PARTY_LICENSES.md" --input payload.json >/dev/null
+          if [ -z "$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$branch" --state open --json number --jq '.[0].number // empty')" ]; then
+            gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" \
+              --title "chore: 依存のライセンスの一覧を作り直す" \
+              --body "依存の更新で THIRD_PARTY_LICENSES.md がずれたので、週次の検査が \`npm run licenses\` で作り直しました。新しいライセンスが入っていないかを見てからマージしてください(MPL-2.0 のクレートの版が変わったら THIRD_PARTY_NOTICES.md の表も直す)。この pull request では CI が自動で動かないので、必要なら Actions の CI を手で動かしてください。"
+          fi

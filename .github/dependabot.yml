@@ -1,0 +1,39 @@
+# 依存を週に 1 回見直す(月曜の朝)。新しい版は公開から 7 日たつまで取り込まない(cooldown)。
+# 脆弱性の修正(security updates)は cooldown の対象外で、見つかったらすぐ pull request になる。
+# 取り込みは .github/workflows/dependabot-automerge.yml(CI が通ったら自動でマージ。major は人が見る)。
+# Tauri とそれに版を合わせるクレート(ADR-009・ADR-012)は別の組にし、自動ではマージしない。
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly, day: monday, time: "06:00", timezone: Asia/Tokyo }
+    cooldown: { default-days: 7 }
+    versioning-strategy: increase
+    commit-message: { prefix: build }
+    groups:
+      tauri:
+        patterns: ["@tauri-apps/*"]
+      npm-minor-patch:
+        update-types: [minor, patch]
+        exclude-patterns: ["@tauri-apps/*"]
+
+  - package-ecosystem: cargo
+    directory: /
+    schedule: { interval: weekly, day: monday, time: "06:00", timezone: Asia/Tokyo }
+    cooldown: { default-days: 7 }
+    commit-message: { prefix: build }
+    groups:
+      tauri:
+        patterns: ["tauri", "tauri-*", "objc2", "objc2-*", "libc", "base64", "toml"]
+      cargo-minor-patch:
+        update-types: [minor, patch]
+        exclude-patterns: ["tauri", "tauri-*", "objc2", "objc2-*", "libc", "base64", "toml"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday, time: "06:00", timezone: Asia/Tokyo }
+    cooldown: { default-days: 7 }
+    commit-message: { prefix: ci }
+    groups:
+      actions:
+        patterns: ["*"]

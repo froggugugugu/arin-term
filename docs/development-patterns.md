@@ -67,6 +67,8 @@
 ## 4. 依存の版
 
 - 版は正確に固定する(npm は `^` なし、Cargo は `=`)。新しく選ぶ版は公開から 2 週間未満のものを避ける(ADR-003)
+- Dependabot が取り込む版は公開から 7 日で足りるとする(本人の指示。2026-12-10)。脆弱性の修正は待たない。手で新しく選ぶ依存は上の 2 週間のまま
+- ワークフローを足すときは、Action をコミットの SHA で固定し(版はコメント)、`permissions` を job ごとに最小にする。Dependabot の pull request で動かすものは `pull_request` で受け(`pull_request_target` は使わない)、リポジトリのコードを動かさない
 - OS 連携のクレート(objc2 系・libc・base64)は Tauri が引き込む版と同じにする。Tauri を上げたら `Cargo.lock` に 2 つの版が載っていないか確かめ、ずれたら合わせる(ADR-009)
 - 依存(本番の npm・Rust の通常の依存)を変えたら `npm run licenses` で `THIRD_PARTY_LICENSES.md` を作り直してコミットする(`release.yml` が `licenses:check` で止める)。MPL-2.0 のクレートの版が変わったら `THIRD_PARTY_NOTICES.md` の表も直す
 - mermaid の推移的な `dompurify`(3.4.17)・`cytoscape`(3.34.4)は公開 2 週間の規則で `overrides` に止めている。2 週間を過ぎたら外して上げる(ADR-017)
