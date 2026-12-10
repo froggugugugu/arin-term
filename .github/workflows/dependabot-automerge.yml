@@ -37,7 +37,7 @@ jobs:
           # 名前は「, 」区切り。Tauri と、Tauri に版を合わせるクレートが 1 つでもあれば人が見る。
           while IFS= read -r name; do
             case "$name" in
-              tauri|tauri-*|@tauri-apps/*|objc2|objc2-*|libc|base64|toml) auto=false ;;
+              tauri|tauri-*|@tauri-apps/*|muda|objc2|objc2-*|libc|base64|toml) auto=false ;;
             esac
           done < <(printf '%s\n' "$DEPENDENCY_NAMES" | tr ',' '\n' | sed 's/^ *//; s/ *$//')
           echo "update-type: ${UPDATE_TYPE:-(不明)} / auto: $auto"
