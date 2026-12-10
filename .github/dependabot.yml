@@ -1,7 +1,7 @@
 # 依存を週に 1 回見直す(月曜の朝)。新しい版は公開から 7 日たつまで取り込まない(cooldown)。
 # 脆弱性の修正(security updates)は cooldown の対象外で、見つかったらすぐ pull request になる。
 # 取り込みは .github/workflows/dependabot-automerge.yml(CI が通ったら自動でマージ。major は人が見る)。
-# Tauri とそれに版を合わせるクレート(ADR-009・ADR-012)は別の組にし、自動ではマージしない。
+# Tauri とそれに版を合わせるクレート(muda・objc2 系・libc・base64・toml。ADR-009・ADR-012)は別の組にし、自動ではマージしない。
 version: 2
 updates:
   - package-ecosystem: npm
@@ -24,10 +24,10 @@ updates:
     commit-message: { prefix: build }
     groups:
       tauri:
-        patterns: ["tauri", "tauri-*", "objc2", "objc2-*", "libc", "base64", "toml"]
+        patterns: ["tauri", "tauri-*", "muda", "objc2", "objc2-*", "libc", "base64", "toml"]
       cargo-minor-patch:
         update-types: [minor, patch]
-        exclude-patterns: ["tauri", "tauri-*", "objc2", "objc2-*", "libc", "base64", "toml"]
+        exclude-patterns: ["tauri", "tauri-*", "muda", "objc2", "objc2-*", "libc", "base64", "toml"]
 
   - package-ecosystem: github-actions
     directory: /
