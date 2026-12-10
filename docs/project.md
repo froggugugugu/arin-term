@@ -72,4 +72,6 @@ npm run licenses:check # THIRD_PARTY_LICENSES.md が依存と合っているか�
 
 - パスエイリアス: なし(相対 import)
 - E2E テスト: `npm run e2e`。CI(`.github/workflows/ci.yml`、macos-26)は lint・test・build・e2e を実行
+- 依存の更新: Dependabot(`.github/dependabot.yml`。週 1 回、公開から 7 日たった版だけ。脆弱性の修正はすぐ)。minor・patch は CI が通れば自動でマージ(`dependabot-automerge.yml`。main のルールセットの必須の検査 `check` が前提)。major と、Tauri・Tauri に版を合わせるクレートは人が見る
+- 週次の検査: `.github/workflows/security.yml`(月曜の朝。`npm audit`・`cargo audit` の結果を issue「週次のセキュリティ検査」に書き、`THIRD_PARTY_LICENSES.md` がずれていれば作り直した pull request を出す)
 - Git Hooks: なし

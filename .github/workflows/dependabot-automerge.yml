@@ -1,0 +1,50 @@
+# Dependabot の pull request を、CI が通ったら自動でマージする。
+# ここでは「自動マージを予約する」だけで、実際のマージは main のルール(必須の検査 check)が通ったあとに GitHub が行う。
+# 必須の検査が無いと予約した時点でマージされるので、main のルールセット「main の検査」を外さないこと。
+# 自動にしないもの: major の更新、Tauri とそれに版を合わせるクレート(ADR-009・ADR-012。Cargo.lock の版の重なりを人が見る)。
+# pull_request で動かす(pull_request_target は使わない)。リポジトリのコードは取り出さず、実行もしない。
+name: Dependabot の自動マージ
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  automerge:
+    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.repository == 'froggugugugu/arin-term'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - id: metadata
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: 自動でマージしてよい更新かを決める
+        id: decide
+        env:
+          UPDATE_TYPE: ${{ steps.metadata.outputs.update-type }}
+          DEPENDENCY_NAMES: ${{ steps.metadata.outputs.dependency-names }}
+        run: |
+          auto=false
+          case "$UPDATE_TYPE" in
+            version-update:semver-patch|version-update:semver-minor) auto=true ;;
+          esac
+          # 名前は「, 」区切り。Tauri と、Tauri に版を合わせるクレートが 1 つでもあれば人が見る。
+          while IFS= read -r name; do
+            case "$name" in
+              tauri|tauri-*|@tauri-apps/*|objc2|objc2-*|libc|base64|toml) auto=false ;;
+            esac
+          done < <(printf '%s\n' "$DEPENDENCY_NAMES" | tr ',' '\n' | sed 's/^ *//; s/ *$//')
+          echo "update-type: ${UPDATE_TYPE:-(不明)} / auto: $auto"
+          echo "auto=$auto" >> "$GITHUB_OUTPUT"
+      - name: CI が通ったらマージする予約を入れる
+        if: steps.decide.outputs.auto == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: gh pr merge --auto --merge "$PR_URL"

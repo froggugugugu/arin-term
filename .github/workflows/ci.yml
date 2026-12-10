@@ -1,4 +1,5 @@
-# push と pull request のたびに、lint・テスト・ビルド・画面の自動テストを実行する。
+# push と pull request のたびに、lint・テスト・ビルド・画面の自動テストを実行する。手でも動かせる(workflow_dispatch。
+# 週次の検査が出す pull request は、Actions の token で作るので自動では動かない)。
 # 署名と公証はここでは行わない(v* の tag で release.yml が行う)。
 name: CI
 
@@ -6,6 +7,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
