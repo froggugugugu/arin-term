@@ -157,6 +157,8 @@ export interface CommandMap {
     args: { projectId: ProjectId; paths: RelPath[]; terminalId: TerminalId };
     result: FileOpOutcome;
   };
+  /** プロジェクトのルートの絶対パスをターミナルへ(カードのドラッグ。ADR-023)。文字列は Rust が作る。 */
+  insert_project_path: { args: { projectId: ProjectId; terminalId: TerminalId }; result: FileOpOutcome };
   /*
    * エディタ(M4.8。ADR-015 の 4)。引数はプロジェクトの ID・相対パス・エディタの ID だけ。絶対パスは送らず、届かない。
    */
@@ -481,6 +483,11 @@ export interface ArinIpc {
    * M3 の宛先は、選択中のプロジェクトの表示中のタブ(パスをターミナルに挿入)か、ドロップ先のターミナル。
    */
   insertEntryPath(projectId: ProjectId, paths: RelPath[], terminalId: TerminalId): Promise<FileOpOutcome>;
+  /**
+   * プロジェクトのルートの絶対パスを、Rust がエスケープして末尾に空白を 1 つ付け、ターミナル terminalId の入力行に書く
+   * (カードをターミナルへドラッグ。ADR-023)。Enter は送らない。同じプロジェクトのターミナルでも絶対パス。
+   */
+  insertProjectPath(projectId: ProjectId, terminalId: TerminalId): Promise<FileOpOutcome>;
   /*
    * エディタ(M4.8。ADR-015 の 4・5)。タブの並び・表示中・未保存の印は写しの editors とカードの editorIds・shownEditorId で届く。
    * 文書の中身は写しに載せず、コマンドの応答で受け取る。
@@ -642,6 +649,7 @@ export function createIpc(transport: IpcTransport): ArinIpc {
     copyEntryPath: (projectId, path, kind) => invoke("copy_entry_path", { projectId, path, kind }),
     insertEntryPath: (projectId, paths, terminalId) =>
       invoke("insert_entry_path", { projectId, paths, terminalId }),
+    insertProjectPath: (projectId, terminalId) => invoke("insert_project_path", { projectId, terminalId }),
     openDocument: (projectId, path) => invoke("open_document", { projectId, path }),
     saveDocument: (editorId, text, mode) => invoke("save_document", { editorId, text, mode }),
     checkDocument: (editorId, withText) => invoke("check_document", { editorId, withText }),

@@ -13,6 +13,10 @@
 //   ドラッグのあいだに写しで組の並びが変わっていたら(タブを閉じた・開いたなど)、何もしない
 // - 後片付けは 1 つの経路(離した・Esc・pointercancel・捕捉を失った・ウィンドウのフォーカスを失った・画面が隠れた・
 //   ボタンを離したのに up が届かなかった・部品が外れた)。ドラッグのあとに届く click は 1 回だけ捨てる(タブやカードを選ばない)
+// - outside を渡すと、並びの外の落とし先にも落とせる(プロジェクトのカードをターミナルへ。ADR-023)。ポインタが落とし先の
+//   上にあるあいだは、並べ替えをやめて掴んだ項目を元の場所に戻し(data-reorder-outside)、落とし先を強調する
+//   (data-drop-active。ツリーのドラッグと同じ印)。そこで離すと onReorder は呼ばず outside.onDrop を呼ぶ。
+//   落とし先から出れば並べ替えに戻る。項目が 1 つだけの並びでも掴める
 
 import "./ReorderDrag.css";
 
@@ -21,19 +25,35 @@ import { type PointerEvent as ReactPointerEvent, useCallback, useEffect, useRef 
 import { DRAG_THRESHOLD_PX } from "../../logic/dnd/dragMachine";
 import { reorderIndex, sameOrder, shiftOf } from "../../logic/dnd/reorder";
 
+/** 並びの外の落とし先(ADR-023)。 */
+export interface ReorderOutsideDrop {
+  /** 画面の位置 (x, y) にある落とし先の要素。掴んだ項目 id を落とせなければ null。 */
+  zoneAt: (x: number, y: number, id: string) => HTMLElement | null;
+  /** 落とし先に入った(掴んだ項目の ID)・出た(null)。写しを出す・消すのに使う。 */
+  onChange: (id: string | null) => void;
+  /** 落とし先の上でポインタが動いた(入ったときも呼ぶ。onChange より先)。 */
+  onMove: (x: number, y: number) => void;
+  /** 落とし先 zone の上で離した。 */
+  onDrop: (id: string, zone: HTMLElement) => void;
+}
+
 export interface ReorderDragOptions {
   /** 並びの向き(縦の一覧は y、横のタブは x)。 */
   axis: "x" | "y";
   /** 位置が変わるように離した。toIndex は組の中で動かしたあとの位置。 */
   onReorder: (group: string, id: string, toIndex: number) => void;
+  /** 並びの外の落とし先。無ければ並べ替えだけ。 */
+  outside?: ReorderOutsideDrop;
 }
 
 /** ドラッグ中に html 要素に付ける印(カーソルを矢印に固定し、文字の選択を止める。ReorderDrag.css)。 */
 const DRAGGING_CLASS = "is-reorder-dragging";
 
-export function useReorderDrag({ axis, onReorder }: ReorderDragOptions) {
+export function useReorderDrag({ axis, onReorder, outside }: ReorderDragOptions) {
   const onReorderRef = useRef(onReorder);
   onReorderRef.current = onReorder;
+  const outsideRef = useRef(outside);
+  outsideRef.current = outside;
   const cancelRef = useRef<(() => void) | null>(null);
 
   // 部品が外れたら取り消す。
@@ -57,7 +77,8 @@ export function useReorderDrag({ axis, onReorder }: ReorderDragOptions) {
       const members = groupMembers();
       const ids = members.map((el) => el.dataset.reorderId ?? "");
       const from = ids.indexOf(id);
-      if (from < 0 || members.length < 2) return;
+      // 項目が 1 つだけなら並べ替えるものが無い。外の落とし先があるときは掴める。
+      if (from < 0 || (members.length < 2 && outsideRef.current === undefined)) return;
 
       const pointerId = event.pointerId;
       const coord = (e: { clientX: number; clientY: number }) => (axis === "x" ? e.clientX : e.clientY);
@@ -65,6 +86,8 @@ export function useReorderDrag({ axis, onReorder }: ReorderDragOptions) {
       let dragging = false;
       let captured = false;
       let to = from;
+      /** ポインタの下にある、並びの外の落とし先(強調している要素)。 */
+      let zone: HTMLElement | null = null;
       /** ドラッグを始めたときの各項目の中心と、掴んだ項目の大きさ(並びの向き)。 */
       let startCenters: number[] = [];
       let size = 0;
@@ -99,6 +122,28 @@ export function useReorderDrag({ axis, onReorder }: ReorderDragOptions) {
         });
       };
 
+      /** 並びの外の落とし先を替える(入る・出る・別の落とし先へ移る)。 */
+      const setZone = (next: HTMLElement | null, x: number, y: number) => {
+        if (next === zone) return;
+        zone?.removeAttribute("data-drop-active");
+        next?.setAttribute("data-drop-active", "true");
+        const entered = zone === null;
+        zone = next;
+        if (next === null) {
+          item.removeAttribute("data-reorder-outside");
+          outsideRef.current?.onChange(null);
+        } else if (entered) {
+          // 並べ替えをやめて、掴んだ項目とあいだの項目を元の場所に戻す。
+          to = from;
+          container.setAttribute("data-reorder-to", String(to));
+          shift();
+          item.setAttribute("data-reorder-outside", "true");
+          item.style.removeProperty("transform");
+          outsideRef.current?.onMove(x, y);
+          outsideRef.current?.onChange(id);
+        }
+      };
+
       const stop = (swallow: "now" | "after-release" | "keep") => {
         window.removeEventListener("pointermove", onMove, true);
         window.removeEventListener("pointerup", onUp, true);
@@ -112,6 +157,7 @@ export function useReorderDrag({ axis, onReorder }: ReorderDragOptions) {
         cancelRef.current = null;
         if (!dragging) return;
         dragging = false;
+        setZone(null, 0, 0);
         // 先に印を外して戻りの動きを止めてから、ずらしを消す(離した位置から元の位置へ流れて見えないように)。
         document.documentElement.classList.remove(DRAGGING_CLASS);
         container.removeAttribute("data-reorder-to");
@@ -146,6 +192,11 @@ export function useReorderDrag({ axis, onReorder }: ReorderDragOptions) {
           window.getSelection()?.removeAllRanges();
           item.setAttribute("data-reorder-dragging", "true");
         }
+        setZone(outsideRef.current?.zoneAt(e.clientX, e.clientY, id) ?? null, e.clientX, e.clientY);
+        if (zone !== null) {
+          outsideRef.current?.onMove(e.clientX, e.clientY);
+          return;
+        }
         const delta = coord(e) - (axis === "x" ? origin.x : origin.y);
         item.style.transform = translate(delta);
         // 並びがスクロールしたら、そのぶん中心も動いている。
@@ -166,6 +217,18 @@ export function useReorderDrag({ axis, onReorder }: ReorderDragOptions) {
         if (e.pointerId !== pointerId) return;
         if (!dragging) {
           stop("keep");
+          return;
+        }
+        // 並びの外の落とし先の上で離した(離した位置で決め直す)。並べ替えはしない。
+        const dropZone = outsideRef.current?.zoneAt(e.clientX, e.clientY, id) ?? null;
+        if (dropZone !== null) {
+          stop("now");
+          outsideRef.current?.onDrop(id, dropZone);
+          return;
+        }
+        // 落とし先の上から、移動のイベントなしに外で離した。並べ替えにもしない。
+        if (zone !== null) {
+          stop("now");
           return;
         }
         // ドラッグのあいだに写しで並びが変わっていたら、掴んだときの並びで数えた位置は使えないので動かさない。

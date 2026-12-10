@@ -23,6 +23,13 @@ export function terminalDropZoneAttributes(terminalId: string): Record<string, s
   return { "data-drop-zone": TERMINAL_DROP_ZONE, "data-terminal-id": terminalId };
 }
 
+/** 画面の位置 (x, y) にあるターミナルの置き場所の要素と、そのターミナルの ID。無ければ null。 */
+export function terminalDropZoneAt(x: number, y: number): { terminalId: string; element: HTMLElement } | null {
+  const element = document.elementFromPoint(x, y)?.closest<HTMLElement>(`[data-drop-zone="${TERMINAL_DROP_ZONE}"]`) ?? null;
+  const terminalId = element?.dataset.terminalId;
+  return element === null || terminalId === undefined || terminalId === "" ? null : { terminalId, element };
+}
+
 /** 落とし先と、強調に使う要素。 */
 export interface ResolvedHit {
   readonly hit: DropHit;

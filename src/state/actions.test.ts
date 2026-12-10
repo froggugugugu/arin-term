@@ -987,6 +987,24 @@ describe("actions(並べ替えとタブをまとめて閉じる。ADR-019)", () 
     expect(errors).toEqual([]);
   });
 
+  it("プロジェクトのパスの挿入は_id_だけを渡し、書けなかった理由を知らせに出す(ADR-023)", async () => {
+    let reply: FileOpOutcome = { kind: "done", select: null };
+    const { fake, errors, actions, ui } = setup({ insert_project_path: () => reply });
+
+    await actions.insertProjectPath("p1", "t1");
+    expect(fake.calls).toEqual([{ command: "insert_project_path", args: { projectId: "p1", terminalId: "t1" } }]);
+    expect(ui.getState().treeNotice).toBeNull();
+
+    reply = { kind: "failed", message: "挿入先のターミナルが動いていません" };
+    await actions.insertProjectPath("p1", "t1");
+    expect(ui.getState().treeNotice).toMatchObject({ message: "挿入先のターミナルが動いていません", projectId: null });
+
+    reply = { kind: "notFound" };
+    await actions.insertProjectPath("p1", "t1");
+    expect(ui.getState().treeNotice?.message).toBe("プロジェクトのフォルダが見つかりません");
+    expect(errors).toEqual([]);
+  });
+
   it("動作中も未保存も無ければ確認を開かずに 1 回で閉じる", async () => {
     const { fake, ui, actions } = setup();
 

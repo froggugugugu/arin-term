@@ -56,6 +56,7 @@
 - ターミナルの選択(ADR-020)は `TerminalManager` が全ターミナルで共通の 1 つの入れ物に持ち、システムのクリップボードには書かない。真ん中クリックは `TerminalHost` が捕捉の段階の `mousedown` で xterm.js より先に受ける。右クリックのメニューのコピー・ペーストは `write_clipboard_text`・`read_clipboard_text`(画面から `copy`・`paste` のイベントは起こせない)。マウスを使うアプリが動いているあいだ(`appOwnsMouse`)は、Option を押していなければどちらもアプリに渡す(`src/logic/terminal/mouseRouting.ts`)
 - 右クリックのメニューの「新規ターミナル」(ADR-021): タブ・タブバーの余白・ターミナルの中は `new_terminal`(ルートで開く)、ツリーは `new_terminal_at`(相対パス。Rust が範囲の検査を通した実パスを作業フォルダにする)。作業フォルダは `Workspace` の中だけに持ち、保存しない。ツリーの項目にはキーを付けない(`shortcutId` を付けると ⌘T がツリーの操作として引かれる)
 - ツリーの複数の選択(ADR-022)は `TreeModel` の `selection`(選んでいる行のすべて)・`selected`(最後に触った行。矢印とメニューの相手)・`anchor`(範囲の起点)。部品は行の選択を `selection` で見る。複数に効くのはドラッグと切り取り・コピー(`cut_entries`・`copy_entries` に全部のパスを渡す。`selectors.multiSelectionPaths`)で、ドラッグは Rust のコマンドが 1 項目ずつのまま画面が順に呼ぶ(`actions.dropEntries`。衝突の確認が開いたら止まり、対処のあとに続ける)。メニューのほかの 1 つの項目が相手の操作は `TreeMenuContext.multiple` で無効にする(ショートカットも同じ表から引くので止まる)。⇧↑・⇧↓ は表に載せない
+- カードをターミナルへドラッグする挿入(ADR-023)は、並べ替えのドラッグ(`useReorderDrag`)の `outside`(並びの外の落とし先)で受ける。ポインタがターミナルの置き場所(`terminalDropZoneAt`)の上にあるあいだだけ挿入に切り替わる。挿入は `insert_project_path`(プロジェクトとターミナルの ID だけ。ルートの絶対パスの文字列は Rust が作る。同じプロジェクトのターミナルでも絶対パス)。`insert_entry_path` にルートを渡して代わりにしない(同じプロジェクトでは `.` になる)
 - ターミナルの Shift+Enter は `ESC`+`CR` を送る(`src/logic/keys/newline.ts`。表より先に判定する。表には載せない)
 - 設定の知らせは写しの `notice` と別に持つ(Rust は `AppSettings`、画面は `uiStore` の `settingsNotice`)。中身は設定ファイルの問題と「設定ファイルを開く…」の結果(開けなかった・見本を作れなかった)の 2 つを 1 行にまとめたもの。開く結果の知らせは、次に開けたときと、読み直しで表か設定ファイルの問題の知らせが変わったときに消える。画面で閉じても、違う文の知らせが届けば出し直す
 

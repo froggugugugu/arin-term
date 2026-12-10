@@ -696,6 +696,55 @@ fn 別のプロジェクトのターミナルへは絶対パスが書かれる(
     );
 }
 
+fn プロジェクトのルートの挿入は同じプロジェクトのターミナルにも絶対パスを書く(
+    handle: &AppHandle<MockRuntime>,
+    window: &WebviewWindow<MockRuntime>,
+    ctx: &Ctx,
+) {
+    let s = snapshot(handle, window);
+    let alpha_id = project_id_by_name(&s, "alpha");
+    let alpha_terminal = active_terminal(&s, "alpha");
+    let beta_terminal = active_terminal(&s, "beta");
+    let expected = format!(
+        "{} ",
+        escape_shell_word(&alpha_root(ctx).display().to_string())
+    );
+    ctx.reset();
+
+    // ADR-023: カードをターミナルへ落とすと、ルートの絶対パス(エスケープ済み・末尾に空白 1 つ)を書く。
+    // 同じプロジェクトのターミナルでも `.` にしない。Enter は送らない。
+    for (terminal, root) in [
+        (&alpha_terminal, alpha_root(ctx)),
+        (&beta_terminal, beta_root(ctx)),
+    ] {
+        let session = session_in(ctx, &root);
+        session.clear();
+        let outcome = op(
+            handle,
+            window,
+            ctx,
+            "insert_project_path",
+            json!({ "projectId": alpha_id, "terminalId": terminal }),
+        );
+        assert_eq!(outcome, done());
+        let written = session.written();
+        assert!(has_no_control_bytes(&written), "制御のバイトが書かれた");
+        assert_eq!(String::from_utf8(written).expect("UTF-8 でない"), expected);
+    }
+
+    // 宛先のターミナルが無ければ何も書かずに失敗を返す。ペーストボード・Finder には触れない。
+    ctx.reset();
+    let outcome = op(
+        handle,
+        window,
+        ctx,
+        "insert_project_path",
+        json!({ "projectId": alpha_id, "terminalId": "no-such-terminal" }),
+    );
+    assert_eq!(outcome, failed("挿入先のターミナルが見つかりません"));
+    ctx.assert_untouched("無いターミナルへのルートの挿入");
+}
+
 fn 挿入先のターミナルが無い_起動前_終了済みなら何も書かず失敗を返す(
     handle: &AppHandle<MockRuntime>,
     window: &WebviewWindow<MockRuntime>,
@@ -1243,6 +1292,10 @@ const CHECKS: &[(&str, Check)] = &[
     (
         "別のプロジェクトのターミナルへは絶対パスが書かれる",
         別のプロジェクトのターミナルへは絶対パスが書かれる,
+    ),
+    (
+        "プロジェクトのルートの挿入は同じプロジェクトのターミナルにも絶対パスを書く",
+        プロジェクトのルートの挿入は同じプロジェクトのターミナルにも絶対パスを書く,
     ),
     (
         "挿入先のターミナルが無い_起動前_終了済みなら何も書かず失敗を返す",

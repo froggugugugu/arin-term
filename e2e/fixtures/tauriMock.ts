@@ -471,6 +471,7 @@ const DEFAULT_REPLIES: TauriMockConfig = {
   open_entry: { ok: { kind: "done", select: null } },
   copy_entry_path: { ok: { kind: "done", select: null } },
   insert_entry_path: { ok: { kind: "done", select: null } },
+  insert_project_path: { ok: { kind: "done", select: null } },
   // エディタ(M4.8)。偽の Rust 側は写しを送り返さないので、開いたあとはテストが withEditor で作った写しを流す
   open_document: { ok: { kind: "not-found" } },
   save_document: { ok: { kind: "saved" } },

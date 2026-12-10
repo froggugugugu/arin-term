@@ -186,6 +186,7 @@ export function createFakeIpc(handlers: Partial<FakeHandlers> = {}): FakeIpc {
     open_entry: () => ({ kind: "done", select: null }),
     copy_entry_path: () => ({ kind: "done", select: null }),
     insert_entry_path: () => ({ kind: "done", select: null }),
+    insert_project_path: () => ({ kind: "done", select: null }),
     // エディタ(M4.8)。開くは「見つからない」、保存は「保存できた」、確かめるは「変わっていない」、閉じるは「閉じた」
     open_document: () => ({ kind: "not-found" }),
     save_document: () => ({ kind: "saved" }),
