@@ -269,7 +269,7 @@ LICENSE.txt:
    limitations under the License.
 ```
 
-## @codemirror/autocomplete 6.20.4(MIT) / @codemirror/commands 6.11.0(MIT) / @codemirror/lang-css 6.3.1(MIT) / @codemirror/lang-html 6.4.12(MIT) / @codemirror/lang-javascript 6.2.5(MIT) / @codemirror/lang-javascript/node_modules/@codemirror/lint 6.9.7(MIT) / @codemirror/lang-markdown 6.5.2(MIT) / @codemirror/language 6.12.4(MIT) / @codemirror/search 6.7.2(MIT) / @codemirror/state 6.7.2(MIT) / @codemirror/view 6.43.10(MIT) / codemirror 6.0.2(MIT) / codemirror/node_modules/@codemirror/lint 6.9.7(MIT)
+## @codemirror/autocomplete 6.20.4(MIT) / @codemirror/commands 6.11.2(MIT) / @codemirror/lang-css 6.3.1(MIT) / @codemirror/lang-html 6.4.12(MIT) / @codemirror/lang-javascript 6.2.5(MIT) / @codemirror/lang-javascript/node_modules/@codemirror/lint 6.9.7(MIT) / @codemirror/lang-markdown 6.5.3(MIT) / @codemirror/language 6.13.1(MIT) / @codemirror/search 6.7.3(MIT) / @codemirror/state 6.7.6(MIT) / @codemirror/streamparser 6.0.0(MIT) / @codemirror/view 6.44.2(MIT) / codemirror 6.0.2(MIT) / codemirror/node_modules/@codemirror/lint 6.9.7(MIT)
 
 LICENSE:
 
@@ -353,7 +353,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## @lezer/common 1.5.2(MIT) / @lezer/css 1.3.9(MIT) / @lezer/highlight 1.2.3(MIT) / @lezer/html 1.3.13(MIT) / @lezer/javascript 1.5.6(MIT) / @lezer/lr 1.4.12(MIT)
+## @lezer/common 1.5.7(MIT) / @lezer/css 1.3.9(MIT) / @lezer/highlight 1.2.5(MIT) / @lezer/html 1.3.13(MIT) / @lezer/javascript 1.5.6(MIT) / @lezer/lr 1.4.12(MIT)
 
 LICENSE:
 
@@ -381,7 +381,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-## @lezer/markdown 1.7.2(MIT)
+## @lezer/markdown 1.8.3(MIT)
 
 LICENSE:
 
@@ -728,7 +728,7 @@ PackageDownloadLocation: git+ssh://github.com/tauri-apps/tauri.git
 Creator: Person: Daniel Thompson-Yvetot
 ```
 
-## @types/d3 7.4.3(MIT) / @types/d3-array 3.2.2(MIT) / @types/d3-axis 3.0.6(MIT) / @types/d3-brush 3.0.6(MIT) / @types/d3-chord 3.0.6(MIT) / @types/d3-color 3.1.3(MIT) / @types/d3-contour 3.0.6(MIT) / @types/d3-delaunay 6.0.4(MIT) / @types/d3-dispatch 3.0.7(MIT) / @types/d3-drag 3.0.7(MIT) / @types/d3-dsv 3.0.7(MIT) / @types/d3-ease 3.0.2(MIT) / @types/d3-fetch 3.0.7(MIT) / @types/d3-force 3.0.10(MIT) / @types/d3-format 3.0.4(MIT) / @types/d3-geo 3.1.1(MIT) / @types/d3-hierarchy 3.1.7(MIT) / @types/d3-interpolate 3.0.4(MIT) / @types/d3-path 3.1.1(MIT) / @types/d3-polygon 3.0.2(MIT) / @types/d3-quadtree 3.0.6(MIT) / @types/d3-random 3.0.4(MIT) / @types/d3-scale 4.0.9(MIT) / @types/d3-scale-chromatic 3.1.0(MIT) / @types/d3-selection 3.0.12(MIT) / @types/d3-shape 3.2.0(MIT) / @types/d3-time 3.0.4(MIT) / @types/d3-time-format 4.0.3(MIT) / @types/d3-timer 3.0.2(MIT) / @types/d3-transition 3.0.9(MIT) / @types/d3-zoom 3.0.9(MIT) / @types/geojson 7946.0.16(MIT) / @types/react 19.3.0(MIT) / @types/trusted-types 2.0.7(MIT)
+## @types/d3 7.4.3(MIT) / @types/d3-array 3.2.2(MIT) / @types/d3-axis 3.0.6(MIT) / @types/d3-brush 3.0.6(MIT) / @types/d3-chord 3.0.6(MIT) / @types/d3-color 3.1.3(MIT) / @types/d3-contour 3.0.6(MIT) / @types/d3-delaunay 6.0.4(MIT) / @types/d3-dispatch 3.0.7(MIT) / @types/d3-drag 3.0.7(MIT) / @types/d3-dsv 3.0.7(MIT) / @types/d3-ease 3.0.2(MIT) / @types/d3-fetch 3.0.7(MIT) / @types/d3-force 3.0.10(MIT) / @types/d3-format 3.0.4(MIT) / @types/d3-geo 3.1.1(MIT) / @types/d3-hierarchy 3.1.7(MIT) / @types/d3-interpolate 3.0.4(MIT) / @types/d3-path 3.1.1(MIT) / @types/d3-polygon 3.0.2(MIT) / @types/d3-quadtree 3.0.6(MIT) / @types/d3-random 3.0.4(MIT) / @types/d3-scale 4.0.9(MIT) / @types/d3-scale-chromatic 3.1.0(MIT) / @types/d3-selection 3.0.12(MIT) / @types/d3-shape 3.2.0(MIT) / @types/d3-time 3.0.4(MIT) / @types/d3-time-format 4.0.3(MIT) / @types/d3-timer 3.0.2(MIT) / @types/d3-transition 3.0.9(MIT) / @types/d3-zoom 3.0.9(MIT) / @types/geojson 7946.0.16(MIT) / @types/react 19.3.3(MIT) / @types/trusted-types 2.0.7(MIT)
 
 LICENSE:
 
@@ -1195,7 +1195,7 @@ Redistribution and use in source and binary forms, with or without modification,
 THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-## anyhow 1.0.104(MIT OR Apache-2.0) / dtoa 1.0.11(MIT OR Apache-2.0) / dyn-clone 1.0.20(MIT OR Apache-2.0) / erased-serde 0.4.11(MIT OR Apache-2.0) / itoa 1.0.19(MIT OR Apache-2.0) / proc-macro2 1.0.107(MIT OR Apache-2.0) / quote 1.0.47(MIT OR Apache-2.0) / ref-cast 1.0.27(MIT OR Apache-2.0) / ref-cast-impl 1.0.27(MIT OR Apache-2.0) / rustc-hash 2.1.3(Apache-2.0 OR MIT) / semver 1.0.28(MIT OR Apache-2.0) / serde 1.0.229(MIT OR Apache-2.0) / serde-untagged 0.1.9(MIT OR Apache-2.0) / serde_core 1.0.229(MIT OR Apache-2.0) / serde_derive 1.0.229(MIT OR Apache-2.0) / serde_derive_internals 0.29.1(MIT OR Apache-2.0) / serde_json 1.0.154(MIT OR Apache-2.0) / serde_repr 0.1.21(MIT OR Apache-2.0) / syn 2.0.119(MIT OR Apache-2.0) / syn 3.0.10(MIT OR Apache-2.0) / thiserror 1.0.69(MIT OR Apache-2.0) / thiserror 2.0.21(MIT OR Apache-2.0) / thiserror-impl 1.0.69(MIT OR Apache-2.0) / thiserror-impl 2.0.21(MIT OR Apache-2.0) / typeid 1.0.3(MIT OR Apache-2.0)
+## anyhow 1.0.104(MIT OR Apache-2.0) / dtoa 1.0.11(MIT OR Apache-2.0) / dyn-clone 1.0.20(MIT OR Apache-2.0) / erased-serde 0.4.11(MIT OR Apache-2.0) / itoa 1.0.19(MIT OR Apache-2.0) / proc-macro2 1.0.107(MIT OR Apache-2.0) / quote 1.0.47(MIT OR Apache-2.0) / ref-cast 1.0.27(MIT OR Apache-2.0) / ref-cast-impl 1.0.27(MIT OR Apache-2.0) / rustc-hash 2.1.3(Apache-2.0 OR MIT) / semver 1.0.28(MIT OR Apache-2.0) / serde 1.0.229(MIT OR Apache-2.0) / serde-untagged 0.1.9(MIT OR Apache-2.0) / serde_core 1.0.229(MIT OR Apache-2.0) / serde_derive 1.0.229(MIT OR Apache-2.0) / serde_derive_internals 0.29.1(MIT OR Apache-2.0) / serde_json 1.0.156(MIT OR Apache-2.0) / serde_repr 0.1.21(MIT OR Apache-2.0) / syn 2.0.119(MIT OR Apache-2.0) / syn 3.0.10(MIT OR Apache-2.0) / thiserror 1.0.69(MIT OR Apache-2.0) / thiserror 2.0.21(MIT OR Apache-2.0) / thiserror-impl 1.0.69(MIT OR Apache-2.0) / thiserror-impl 2.0.21(MIT OR Apache-2.0) / typeid 1.0.3(MIT OR Apache-2.0)
 
 LICENSE-APACHE:
 
@@ -3967,7 +3967,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-## cookie 0.18.2(MIT OR Apache-2.0)
+## cookie 0.18.3(MIT OR Apache-2.0)
 
 LICENSE-APACHE:
 
@@ -15451,7 +15451,7 @@ Redistribution and use in source and binary forms, with or without modification,
 This software is provided by the copyright holders and contributors “as is” and any express or implied warranties, including, but not limited to, the implied warranties of merchantability and fitness for a particular purpose are disclaimed. In no event shall the copyright owner or contributors be liable for any direct, indirect, incidental, special, exemplary, or consequential damages (including, but not limited to, procurement of substitute goods or services; loss of use, data, or profits; or business interruption) however caused and on any theory of liability, whether in contract, strict liability, or tort (including negligence or otherwise) arising in any way out of the use of this software, even if advised of the possibility of such damage.
 ```
 
-## mermaid 12.3.0(MIT)
+## mermaid 12.4.1(MIT)
 
 LICENSE:
 
@@ -25709,7 +25709,7 @@ freely, subject to the following restrictions:
 3. This notice may not be removed or altered from any source distribution.
 ```
 
-## zustand 5.0.16(MIT)
+## zustand 5.1.0(MIT)
 
 LICENSE:
 
