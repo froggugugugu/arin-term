@@ -13,7 +13,7 @@ license = "MIT"
 arin-core = { path = "crates/arin-core" }
 arin-platform = { path = "crates/arin-platform" }
 serde = { version = "=1.0.229", features = ["derive"] }
-serde_json = "=1.0.154"
+serde_json = "=1.0.156"
 thiserror = "=2.0.21"
 # Rust の型から TypeScript の型を生成する(ADR-006)。12.0.1 は 2026-01-31 公開。
 # 既定の機能は serde の属性(rename_all など)を読む serde-compat だけ。日付やフォーマッタなどの機能は入れない。
