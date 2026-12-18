@@ -486,6 +486,15 @@ describe("actions(ツリーの開閉と選択)", () => {
     t.actions.collapseAllDirs();
     expect(activeTreeRows(t.tree.getState()).map((r) => r.path)).toEqual(["src", "docs", "a.md"]);
   });
+
+  it("ファイル名の絞り込みは表示中のツリーの行に効く(T59c)", async () => {
+    const t = await treeSetup();
+
+    t.actions.setTreeFilter("md");
+    expect(activeTreeRows(t.tree.getState()).map((r) => r.path)).toEqual(["a.md"]);
+    t.actions.setTreeFilter("");
+    expect(activeTreeRows(t.tree.getState()).map((r) => r.path)).toContain("docs");
+  });
 });
 
 describe("actions(ファイル操作の応答)", () => {

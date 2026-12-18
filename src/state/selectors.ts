@@ -19,6 +19,7 @@ import type { ShortcutTable } from "../logic/keys/shortcutTable";
 import type { TreeMenuContext, TreeMenuTarget } from "../logic/menu/treeMenu";
 import { markedRows, type RecentChanges } from "../logic/tree/recentChanges";
 import { terminalTitle } from "../logic/terminal/tabTitle";
+import { filterTreeRows } from "../logic/tree/treeFilter";
 import { flattenRows, type TreeModel, type TreeRow } from "../logic/tree/treeModel";
 import { nameOf, parentPath } from "../logic/tree/treePath";
 
@@ -314,6 +315,8 @@ export function tileView(snapshot: AppSnapshot | null): TileView {
 export interface TreeView {
   readonly activeProjectId: ProjectId | null;
   readonly trees: ReadonlyMap<ProjectId, TreeModel>;
+  /** プロジェクトごとのファイル名の絞り込みの文字列(T59c)。無ければ絞り込まない。 */
+  readonly filters?: ReadonlyMap<ProjectId, string>;
 }
 
 /** 表示中のツリーのモデル。ツリーを出していなければ null。 */
@@ -324,19 +327,38 @@ export function activeTreeModel(tree: TreeView): TreeModel | null {
 
 const EMPTY_ROWS: readonly TreeRow[] = [];
 const rowsCache = new WeakMap<TreeModel, TreeRow[]>();
+const filteredCache = new WeakMap<readonly TreeRow[], { readonly query: string; readonly rows: readonly TreeRow[] }>();
 
-/**
- * 表示中のツリーの行(T41a の flattenRows)。同じモデルには同じ配列を返す(zustand の購読で描き直しを増やさないため)。
- * ツリーを出していなければ空の配列。
- */
-export function activeTreeRows(tree: TreeView): readonly TreeRow[] {
-  const model = activeTreeModel(tree);
-  if (model === null) return EMPTY_ROWS;
+/** 表示中のツリーの絞り込みの文字列(T59c)。無ければ空の文字列。 */
+export function activeTreeFilter(tree: TreeView): string {
+  if (tree.activeProjectId === null) return "";
+  return tree.filters?.get(tree.activeProjectId) ?? "";
+}
+
+/** 表示中のツリーの、絞り込む前の行(T41a の flattenRows)。同じモデルには同じ配列を返す。 */
+function allTreeRows(model: TreeModel): readonly TreeRow[] {
   const cached = rowsCache.get(model);
   if (cached !== undefined) return cached;
   const rows = flattenRows(model);
   rowsCache.set(model, rows);
   return rows;
+}
+
+/**
+ * 表示中のツリーの見えている行(T41a の flattenRows を、ファイル名の絞り込みがあれば T59c の filterTreeRows で絞ったもの)。
+ * 同じモデルと絞り込みには同じ配列を返す(zustand の購読で描き直しを増やさないため)。ツリーを出していなければ空の配列。
+ */
+export function activeTreeRows(tree: TreeView): readonly TreeRow[] {
+  const model = activeTreeModel(tree);
+  if (model === null) return EMPTY_ROWS;
+  const rows = allTreeRows(model);
+  const query = activeTreeFilter(tree);
+  if (query === "") return rows;
+  const cached = filteredCache.get(rows);
+  if (cached !== undefined && cached.query === query) return cached.rows;
+  const filtered = filterTreeRows(rows, query);
+  filteredCache.set(rows, { query, rows: filtered });
+  return filtered;
 }
 
 const NO_MARKS: ReadonlySet<string> = new Set();

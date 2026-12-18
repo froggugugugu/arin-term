@@ -781,3 +781,73 @@ describe("treeStore の生成", () => {
     expect(b.getState().activeProjectId).toBeNull();
   });
 });
+
+describe("treeStore(ファイル名の絞り込み。T59c)", () => {
+  async function opened() {
+    const t = setup();
+    t.fs.set("p1:", listed(dir("src"), file("README.md")));
+    t.fs.set("p1:src", listed(file("a.ts"), file("b.css"), file("c.ts")));
+    t.fs.set("p2:", listed(file("x.ts")));
+    t.show("p1");
+    await settle();
+    t.controller.expand("src");
+    await settle();
+    return t;
+  }
+
+  it("絞り込みの文字列で行が当たる項目と祖先だけになり_空に戻すと元の行", async () => {
+    const t = await opened();
+
+    t.controller.setFilter("TS");
+    expect(t.rowPaths()).toEqual(["src", "src/a.ts", "src/c.ts"]);
+    expect(t.tree.getState().filters.get("p1")).toBe("TS");
+
+    t.controller.setFilter("");
+    expect(t.rowPaths()).toEqual(["src", "src/a.ts", "src/b.css", "src/c.ts", "README.md"]);
+  });
+
+  it("絞り込みはプロジェクトごとに持ち_ほかのプロジェクトに切り替えると効かない", async () => {
+    const t = await opened();
+    t.controller.setFilter("css");
+
+    t.show("p2");
+    await settle();
+    expect(t.rowPaths()).toEqual(["x.ts"]);
+
+    t.show("p1");
+    await settle();
+    expect(t.rowPaths()).toEqual(["src", "src/b.css"]);
+  });
+
+  it("絞り込みで隠れた行は選択から外す", async () => {
+    const t = await opened();
+    t.controller.select("src/a.ts");
+    t.controller.toggleSelect("src/b.css");
+
+    t.controller.setFilter("css");
+
+    const model = activeTreeModel(t.tree.getState());
+    expect([...(model?.selection ?? [])]).toEqual(["src/b.css"]);
+    expect(model?.selected).toBe("src/b.css");
+  });
+
+  it("範囲の選択は絞り込んだあとの見えている行で数える", async () => {
+    const t = await opened();
+    t.controller.setFilter("ts");
+    t.controller.select("src");
+
+    t.controller.selectRange("src/c.ts");
+
+    expect([...(activeTreeModel(t.tree.getState())?.selection ?? [])]).toEqual(["src", "src/a.ts", "src/c.ts"]);
+  });
+
+  it("写しから消えたプロジェクトの絞り込みは忘れる", async () => {
+    const t = await opened();
+    t.controller.setFilter("ts");
+
+    t.show("p2", [project("p2")]);
+    await settle();
+
+    expect(t.tree.getState().filters.has("p1")).toBe(false);
+  });
+});

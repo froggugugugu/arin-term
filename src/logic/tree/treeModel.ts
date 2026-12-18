@@ -200,9 +200,9 @@ export function toggleSelection(model: TreeModel, path: string): TreeModel {
 /**
  * 範囲の起点から `path` までの、見えている行をすべて選ぶ(⇧クリック・⇧矢印)。起点は動かさない。
  * 起点が無い・見えていない・ルートのときは、`path` を 1 つだけ選ぶ。
+ * `rows` は見えている行(既定は `flattenRows`。絞り込み中は絞り込んだ行。T59c)。
  */
-export function selectRange(model: TreeModel, path: string): TreeModel {
-  const rows = flattenRows(model);
+export function selectRange(model: TreeModel, path: string, rows: readonly TreeRow[] = flattenRows(model)): TreeModel {
   const anchor = model.anchor !== null && model.anchor !== "" ? model.anchor : model.selected;
   const from = rows.findIndex((row) => row.path === anchor);
   const to = rows.findIndex((row) => row.path === path);

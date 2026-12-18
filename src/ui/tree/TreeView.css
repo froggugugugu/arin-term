@@ -348,3 +348,86 @@
   outline: 2px solid var(--color-focus-ring);
   outline-offset: -1px;
 }
+
+/*
+ * ファイル名の絞り込みの入力欄(T59c)。Xcode のナビゲータの下端の絞り込み欄にならい、帯の残りの幅を使う小さく控えめな欄:
+ * 角の丸い細い枠、左に絞り込みの印、入力があるときだけ右に塗った円の消すボタン。フォーカス中は枠をアクセント色にする。
+ */
+.tree-filter {
+  display: flex;
+  position: relative;
+  flex: 1 1 auto;
+  align-items: center;
+  min-width: 0;
+  height: var(--tree-input-height);
+  margin-right: var(--space-1);
+}
+
+.tree-filter__icon {
+  position: absolute;
+  left: 4px;
+  width: 12px;
+  height: 12px;
+  color: var(--color-muted);
+  pointer-events: none;
+}
+
+.tree-filter__input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  padding: 0 18px 0 19px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: var(--color-field-bg);
+  color: var(--color-field-fg);
+  caret-color: var(--color-focus);
+  font: inherit;
+  font-size: var(--font-size-m);
+  line-height: var(--tree-input-height);
+  outline: none;
+  box-shadow: 0 0 0 0.5px var(--color-separator), inset 0 0.5px 1px var(--color-separator);
+}
+
+.tree-filter__input::placeholder {
+  color: var(--color-muted);
+  opacity: 0.8;
+}
+
+.tree-filter__input:focus {
+  box-shadow:
+    0 0 0 1px var(--color-focus),
+    0 0 0 3px var(--color-focus-ring-soft);
+}
+
+.tree-filter__input::selection {
+  background: var(--color-text-selection);
+}
+
+.tree-filter__clear {
+  display: flex;
+  position: absolute;
+  right: 2px;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-muted);
+}
+
+.tree-filter__clear svg {
+  width: 12px;
+  height: 12px;
+}
+
+.tree-filter__clear:hover {
+  color: var(--color-fg);
+}
+
+.clear-field-icon__cross {
+  stroke: var(--color-field-bg);
+}

@@ -63,7 +63,7 @@ import {
   type UpdateGate,
 } from "../logic/tree/updateGate";
 import type { AppStore } from "./appStore";
-import { selectedProject } from "./selectors";
+import { activeTreeRows, selectedProject } from "./selectors";
 import type { UiState, UiStore } from "./uiStore";
 
 export interface TreeState {
@@ -75,6 +75,8 @@ export interface TreeState {
   readonly gate: UpdateGate;
   /** 最近変わった項目の表(プロジェクトごと。T59b)。目印の無いプロジェクトは入らない。 */
   readonly recentChanges: ReadonlyMap<ProjectId, RecentChanges>;
+  /** ファイル名の絞り込みの文字列(プロジェクトごと。T59c)。保存しない。空のプロジェクトは入らない。 */
+  readonly filters: ReadonlyMap<ProjectId, string>;
 }
 
 export type TreeStore = StoreApi<TreeState>;
@@ -85,6 +87,7 @@ export function createTreeStore(): TreeStore {
     trees: new Map(),
     gate: createUpdateGate(),
     recentChanges: new Map(),
+    filters: new Map(),
   }));
 }
 
@@ -135,8 +138,13 @@ export interface TreeController {
   select(path: RelPath | null): void;
   /** 行を選択に足す・選択から外す(⌘クリック)。 */
   toggleSelect(path: RelPath): void;
-  /** 範囲の起点から path までの見えている行を選ぶ(⇧クリック・⇧矢印)。 */
+  /** 範囲の起点から path までの見えている行を選ぶ(⇧クリック・⇧矢印。絞り込み中は絞り込んだ行で数える)。 */
   selectRange(path: RelPath): void;
+  /**
+   * 表示中のツリーのファイル名の絞り込みの文字列を替える(T59c。空なら絞り込まない)。
+   * 絞り込みで見えなくなった行は選択から外す(隠れた項目にメニューやキーが効かないように)。
+   */
+  setFilter(query: string): void;
   /**
    * 項目を選び、見えるように祖先のフォルダを開く(ファイル操作のあと。作った・移した先の項目)。
    * 開けるのは、親の中身が読み込み済みでフォルダとして載っている祖先だけ。
@@ -420,6 +428,9 @@ export function createTreeController({
     if ([...state.recentChanges.keys()].some((id) => !known.has(id))) {
       tree.setState({ recentChanges: new Map([...state.recentChanges].filter(([id]) => known.has(id))) });
     }
+    if ([...state.filters.keys()].some((id) => !known.has(id))) {
+      tree.setState({ filters: new Map([...state.filters].filter(([id]) => known.has(id))) });
+    }
     const active = activeProjectOf(app);
     if (active === state.activeProjectId) {
       if (trees !== state.trees) tree.setState({ trees });
@@ -490,7 +501,22 @@ export function createTreeController({
     collapseAll: () => withActive((model) => ({ model: collapseAll(model), needsLoad: null })),
     select: (path) => withActive((model) => ({ model: selectPath(model, path), needsLoad: null })),
     toggleSelect: (path) => withActive((model) => ({ model: toggleSelection(model, path), needsLoad: null })),
-    selectRange: (path) => withActive((model) => ({ model: selectRange(model, path), needsLoad: null })),
+    selectRange: (path) =>
+      withActive((model) => ({ model: selectRange(model, path, activeTreeRows(tree.getState())), needsLoad: null })),
+    setFilter: (query) => {
+      if (disposed) return;
+      const projectId = tree.getState().activeProjectId;
+      if (projectId === null) return;
+      const current = tree.getState().filters;
+      if ((current.get(projectId) ?? "") === query) return;
+      const filters = new Map(current);
+      if (query === "") filters.delete(projectId);
+      else filters.set(projectId, query);
+      tree.setState({ filters });
+      if (query === "") return;
+      const visible = new Set(activeTreeRows(tree.getState()).map((row) => row.path));
+      withActive((model) => ({ model: pruneSelection(model, (path) => visible.has(path)), needsLoad: null }));
+    },
     reveal: (projectId, path) => {
       if (disposed || tree.getState().activeProjectId !== projectId) return;
       for (const dir of ancestorsOf(path)) {

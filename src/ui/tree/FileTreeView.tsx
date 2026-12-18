@@ -27,6 +27,7 @@ import { computeRowWindow, revealRowOffset } from "../../logic/tree/virtualWindo
 import type { Actions } from "../../state/actions";
 import {
   activeRecentRows,
+  activeTreeFilter,
   activeTreeModel,
   activeTreeRows,
   multiSelectionPaths,
@@ -171,6 +172,8 @@ export function FileTreeView({ project, tree, ui, actions }: FileTreeViewProps) 
     const model = isMine(s) ? activeTreeModel(s) : null;
     return model === null || !model.listings.has("");
   });
+  // ファイル名の絞り込み中か(T59c。当たる行が無いときの表示に使う)。
+  const filtering = useStore(tree, (s) => (isMine(s) ? activeTreeFilter(s).trim() !== "" : false));
   const focused = useStore(ui, (s) => s.treeFocused);
   const treeMenu = useStore(ui, (s) => (s.treeMenu?.projectId === projectId ? s.treeMenu : null));
   const shortcuts = useStore(ui, (s) => s.shortcuts);
@@ -548,7 +551,7 @@ export function FileTreeView({ project, tree, ui, actions }: FileTreeViewProps) 
         >
           {rootPending || empty ? (
             <p className="tree-placeholder" data-testid="tree-placeholder">
-              {rootPending ? "読み込み中…" : "このフォルダは空です"}
+              {rootPending ? "読み込み中…" : filtering ? "一致する項目はありません" : "このフォルダは空です"}
             </p>
           ) : (
             <div className="file-tree__rows" style={{ paddingTop: win.paddingTop, paddingBottom: win.paddingBottom }}>

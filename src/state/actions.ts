@@ -234,6 +234,8 @@ export interface Actions {
   toggleTreeSelection(path: RelPath): void;
   /** 範囲の起点から path までを選ぶ(⇧クリック・⇧矢印)。 */
   extendTreeSelection(path: RelPath): void;
+  /** 表示中のツリーのファイル名の絞り込みの文字列を替える(T59c。空なら絞り込まない。保存しない)。 */
+  setTreeFilter(query: string): void;
   /** 隠しファイル表示を切り替え、済んだら読み込み済みのフォルダを読み直す(FR-017)。 */
   setShowHidden(projectId: ProjectId, showHidden: boolean): Promise<void>;
   /**
@@ -597,6 +599,7 @@ export function createActions({ ipc, ui, app, tree, treeController, reportError,
     selectTreePath: (path) => treeController.select(path),
     toggleTreeSelection: (path) => treeController.toggleSelect(path),
     extendTreeSelection: (path) => treeController.selectRange(path),
+    setTreeFilter: (query) => treeController.setFilter(query),
     setShowHidden: (projectId, showHidden) =>
       run("隠しファイルの表示を切り替えられなかった", async () => {
         await ipc.setShowHidden(projectId, showHidden);
