@@ -17,6 +17,10 @@ interface InlineNameInputProps {
    * 呼び出し側が確定(actions.commitInlineEdit)か取り消し(uiStore.closeInlineEdit)を行う。
    */
   onEnd: (end: InlineEditEnd, name: string) => void;
+  /** 見た目を足すクラス(カードの名前の入力。T58a)。 */
+  className?: string;
+  /** テスト用の目印(既定は tree-name-input)。 */
+  testId?: string;
 }
 
 /** 行の上のクリック・ダブルクリック・右クリックを、行とツリーに伝えない(入力欄の中の操作にする)。 */
@@ -30,8 +34,16 @@ const stop = (event: SyntheticEvent) => event.stopPropagation();
  * - キーは入力欄で止め、ツリーのショートカットにしない(⌘⌫ などは文字の操作のまま)。コピー・ペーストのイベントは
  *   入口(clipboardRouting.ts)が入力欄の既定の動作に任せる(data-tree-name-input で見分ける)
  * - 閉じるのは 1 回だけ(確定のあとに外れたフォーカスで取り消しにしない)
+ * - プロジェクトのカードの表示名の入力(T58a)にも使う(同じ作法。className・testId だけ替える)
  */
-export function InlineNameInput({ initialName, selection, label, onEnd }: InlineNameInputProps) {
+export function InlineNameInput({
+  initialName,
+  selection,
+  label,
+  onEnd,
+  className,
+  testId = "tree-name-input",
+}: InlineNameInputProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const ended = useRef(false);
   const selectionRef = useRef(selection);
@@ -66,8 +78,8 @@ export function InlineNameInput({ initialName, selection, label, onEnd }: Inline
   return (
     <input
       ref={inputRef}
-      className="tree-name-input"
-      data-testid="tree-name-input"
+      className={className === undefined ? "tree-name-input" : `tree-name-input ${className}`}
+      data-testid={testId}
       data-tree-name-input=""
       aria-label={label}
       defaultValue={initialName}

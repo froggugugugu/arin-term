@@ -1,4 +1,4 @@
-//! `Workspace` のプロジェクトのコマンドの口(計画書 T33c): 登録・色の変更・再リンク・ルートのパス・隠しファイル表示(T38e)。
+//! `Workspace` のプロジェクトのコマンドの口(計画書 T33c): 登録・色の変更・表示名の変更(T58a)・再リンク・ルートのパス・隠しファイル表示(T38e)。
 //! と、ルートへの追従の見回りの口(計画書 T33d): 対象の一覧・追従・見つからない。
 //!
 //! 入出力はしない。フォルダの正規化・ブックマーク・ID の乱数・ダイアログ・ペーストボード・開いたフォルダの現在位置は
@@ -56,6 +56,18 @@ impl Workspace {
         color: ProjectColor,
     ) -> Result<(), ProjectError> {
         self.projects.set_color(id, color)
+    }
+
+    /// 表示名を変える(T58a、FR-005)。前後の空白を除き、空ならフォルダ名に戻す(`customName` を `null`)。
+    /// 写しの `name` と保存する内容(`customName`)が変わる(写しを送り保存を予約するのは呼び出し側)。
+    /// ルートのフォルダ名は変えない。見つからないプロジェクトでも変えられる。
+    ///
+    /// # Errors
+    ///
+    /// その ID のプロジェクトが無いとき(`ProjectError::NotFound`)、名前に制御文字があるとき・長すぎるとき。
+    /// どの場合も何も変えない。
+    pub fn rename_project(&mut self, id: &ProjectId, name: &str) -> Result<(), ProjectError> {
+        self.projects.rename(id, name)
     }
 
     /// 隠しファイル表示を切り替える(FR-017、計画書 T38e)。写しの `showHidden` と保存する内容が変わる

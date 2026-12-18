@@ -18,7 +18,7 @@
 | `projects[].id` | 文字列 | UUID の形(`8-4-4-4-12` の 16 進。読むときに小文字にそろえる。版のビットは見ない) |
 | `projects[].bookmark` | base64 の文字列 / `null` | `arin-core` は中身を見ない。`null` なら起動時に `lastKnownPath` から作り直す |
 | `projects[].lastKnownPath` | 文字列 | 最後に分かっていた絶対パス |
-| `projects[].customName` | 文字列 / `null` | `null` はフォルダ名に追従 |
+| `projects[].customName` | 文字列 / `null` | `null` はフォルダ名に追従。カードの「名前を変更…」(`rename_project`。T58a)で変わる。前後の空白(全角を含む)を除き、空なら `null`。100 文字まで(前後の空白を除いた文字数)。制御文字(C0・DEL・C1)と U+2028・U+2029 は拒む(規則は `project/store.rs` の `custom_name_from_input`)。ルートのフォルダ名は変えない |
 | `projects[].tree.showHidden` | 真偽 | 隠しファイルの表示。ON のときだけ書く。無ければ OFF |
 | `projects[].colorId` | 文字列 | `red`・`orange`・`yellow`・`green`・`teal`・`blue`・`purple`・`pink`(パレット順。色の値は `src/ui/design/palette.ts`) |
 | `ui.selectedProjectId` | 文字列 / `null` | |

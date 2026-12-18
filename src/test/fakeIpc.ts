@@ -150,6 +150,7 @@ export function createFakeIpc(handlers: Partial<FakeHandlers> = {}): FakeIpc {
     remove_project: () => ({ kind: "removed" }),
     relink_project: () => false,
     set_project_color: () => null,
+    rename_project: () => null,
     copy_project_path: () => null,
     move_project: () => null,
     set_pane_sizes: () => null,

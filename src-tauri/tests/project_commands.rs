@@ -556,6 +556,74 @@ fn 色を変えられる(
     assert!(bad.is_err(), "パレットに無い色を受け付けた");
 }
 
+fn 表示名を変えると写しと状態ファイルの_custom_name_が変わりフォルダ名は変わらない(
+    handle: &AppHandle<MockRuntime>,
+    window: &WebviewWindow<MockRuntime>,
+    ctx: &Ctx,
+) {
+    let before = snapshot(handle, window);
+    let beta_id = project_id_by_name(&before, "beta");
+    let (_, canonical) = ctx.folder("beta");
+    let state = ctx.state_dir.join("state.json");
+    let saved_custom_name = || -> Option<serde_json::Value> {
+        let text = fs::read_to_string(&state).ok()?;
+        let saved: serde_json::Value = serde_json::from_str(&text).ok()?;
+        saved["projects"]
+            .as_array()?
+            .iter()
+            .find(|p| p["id"].as_str() == Some(beta_id.as_str()))
+            .map(|p| p["customName"].clone())
+    };
+
+    call_ok::<()>(
+        handle,
+        window,
+        "rename_project",
+        json!({ "projectId": beta_id, "name": " お仕事 " }),
+    );
+    let s = snapshot(handle, window);
+    let beta = s
+        .projects
+        .iter()
+        .find(|p| p.id.as_str() == beta_id)
+        .expect("beta が無い");
+    assert_eq!(beta.name, "お仕事");
+    assert_eq!(selected(&s), selected(&before), "選択が変わった");
+    assert!(canonical.is_dir(), "ルートのフォルダが無くなった");
+    arin_lib::lifecycle::on_window_focus_changed(handle, false);
+    assert!(
+        wait_until(|| saved_custom_name() == Some(json!("お仕事"))),
+        "状態ファイルの customName が変わらなかった: {:?}",
+        saved_custom_name()
+    );
+
+    // 制御文字は失敗にして何も変えない。
+    let s = snapshot(handle, window);
+    let bad = call(
+        handle,
+        window,
+        "rename_project",
+        json!({ "projectId": beta_id, "name": "a\nb" }),
+    );
+    assert!(bad.is_err(), "改行を含む名前を受け付けた");
+    assert_eq!(snapshot(handle, window), s);
+
+    // 空にするとフォルダ名に戻り、customName は null。
+    call_ok::<()>(
+        handle,
+        window,
+        "rename_project",
+        json!({ "projectId": beta_id, "name": "" }),
+    );
+    assert!(names(&snapshot(handle, window)).contains(&"beta".to_owned()));
+    arin_lib::lifecycle::on_window_focus_changed(handle, false);
+    assert!(
+        wait_until(|| saved_custom_name() == Some(serde_json::Value::Null)),
+        "状態ファイルの customName が null に戻らなかった: {:?}",
+        saved_custom_name()
+    );
+}
+
 fn 絶対パスのコピーは偽のペーストボードに正規化したパスを書き選択を変えない(
     handle: &AppHandle<MockRuntime>,
     window: &WebviewWindow<MockRuntime>,
@@ -960,6 +1028,10 @@ const CHECKS: &[(&str, Check)] = &[
         プロジェクトを指定して新しいタブを開くとそのプロジェクトが選ばれる,
     ),
     ("色を変えられる", 色を変えられる),
+    (
+        "表示名を変えると写しと状態ファイルの_custom_name_が変わりフォルダ名は変わらない",
+        表示名を変えると写しと状態ファイルの_custom_name_が変わりフォルダ名は変わらない,
+    ),
     (
         "絶対パスのコピーは偽のペーストボードに正規化したパスを書き選択を変えない",
         絶対パスのコピーは偽のペーストボードに正規化したパスを書き選択を変えない,

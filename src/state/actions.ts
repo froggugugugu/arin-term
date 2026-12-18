@@ -49,6 +49,7 @@ export type ActionsBackend = Pick<
   | "relinkProject"
   | "setProjectColor"
   | "copyProjectPath"
+  | "renameProject"
   | "moveProject"
   | "insertProjectPath"
   | "newTerminal"
@@ -151,6 +152,11 @@ export interface Actions {
   setProjectColor(id: ProjectId, color: ProjectColor): Promise<void>;
   /** ルートの絶対パスをクリップボードに入れる(FR-064。選択は変えない)。 */
   copyProjectPath(id: ProjectId): Promise<void>;
+  /**
+   * 表示名を変える(T58a。FR-005)。空ならフォルダ名に戻す(Rust)。受け付けられなかった理由(制御文字・長すぎる)は
+   * 知らせに出す(本人の入力の誤りなので、失敗の報告にしない)。
+   */
+  renameProject(id: ProjectId, name: string): Promise<void>;
   /** 選択中のプロジェクトに新しいタブを開く(FR-044。タブ 0 枚の「新規ターミナル」)。 */
   newTerminal(projectId?: ProjectId): Promise<void>;
   /** ルートの中のフォルダ(相対パス。空の文字列はルート)で新しいタブを開く(ツリーの右クリックの「新規ターミナル」)。 */
@@ -500,6 +506,14 @@ export function createActions({ ipc, ui, app, tree, treeController, reportError,
     relinkProject: (id) => run("フォルダをつなぎ直せなかった", () => ipc.relinkProject(id)),
     setProjectColor: (id, color) => run("プロジェクトの色を変えられなかった", () => ipc.setProjectColor(id, color)),
     copyProjectPath: (id) => run("パスをコピーできなかった", () => ipc.copyProjectPath(id)),
+    renameProject: async (id, name) => {
+      try {
+        await ipc.renameProject(id, name);
+      } catch (cause) {
+        // プロジェクトに結び付けない知らせ(表示中のツリーが別のプロジェクトでも出す。insertProjectPath と同じ)。
+        ui.getState().showTreeNotice(`名前を変えられませんでした: ${describeError(cause)}`);
+      }
+    },
     newTerminal: (projectId) => run("新しいターミナルを開けなかった", () => ipc.newTerminal(projectId)),
     newTerminalAt: async (projectId, path) => {
       try {

@@ -169,7 +169,13 @@ test.describe("カードの右クリックのメニュー", () => {
     await card(page, "ribbitlog").click({ button: "right" });
     const menu = page.getByRole("menu", { name: "ribbitlog" });
     await expect(menu).toBeVisible();
-    await expect(menu.getByRole("menuitem")).toHaveText(["新規ターミナル", "絶対パスをコピー", "色", "一覧から削除"]);
+    await expect(menu.getByRole("menuitem")).toHaveText([
+      "新規ターミナル",
+      "名前を変更…",
+      "絶対パスをコピー",
+      "色",
+      "一覧から削除",
+    ]);
 
     await menu.getByRole("menuitem", { name: "絶対パスをコピー" }).click();
 
@@ -321,7 +327,7 @@ test.describe("見つからないプロジェクト(FR-007)", () => {
 
     await card(page, "gone").click({ button: "right" });
     const menu = page.getByRole("menu", { name: "gone" });
-    await expect(menu.getByRole("menuitem")).toHaveText(["再リンク…", "一覧から削除"]);
+    await expect(menu.getByRole("menuitem")).toHaveText(["再リンク…", "名前を変更…", "一覧から削除"]);
     await menu.getByRole("menuitem", { name: "再リンク…" }).click();
     await expect.poll(() => readCallArgs(page, "relink_project")).toEqual([{ projectId: GONE.id }]);
   });
@@ -691,6 +697,8 @@ test.describe("キーボード", () => {
     const menu = page.getByRole("menu", { name: "ribbitlog" });
     await expect(menu).toBeVisible();
     await expect(menu.getByRole("menuitem", { name: "新規ターミナル" })).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(menu.getByRole("menuitem", { name: "名前を変更…" })).toBeFocused();
     await page.keyboard.press("ArrowDown");
     await expect(menu.getByRole("menuitem", { name: "絶対パスをコピー" })).toBeFocused();
     await page.keyboard.press("ArrowDown");

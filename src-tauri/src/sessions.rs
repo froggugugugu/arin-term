@@ -665,6 +665,17 @@ impl SessionRegistry {
         Ok(())
     }
 
+    /// 表示名を変える(T58a、FR-005)。空ならフォルダ名に戻す。写しを送り、保存が予約される。
+    ///
+    /// # Errors
+    ///
+    /// その ID のプロジェクトが無いとき、名前が使えないとき(制御文字・長すぎる)。何も変えない。
+    pub fn rename_project(&self, id: &ProjectId, name: &str) -> Result<(), SessionError> {
+        lock(&self.inner.workspace).rename_project(id, name)?;
+        self.notify();
+        Ok(())
+    }
+
     /// ツリーの隠しファイル表示を切り替える(FR-017。計画書 T42a)。写しを送り、保存が予約される。
     ///
     /// # Errors

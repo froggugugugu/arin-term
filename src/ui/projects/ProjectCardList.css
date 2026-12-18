@@ -84,6 +84,16 @@
   white-space: nowrap;
 }
 
+/* 表示名の入力中(T58a)。行の形と高さはそのまま、名前の位置にツリーと同じ入力欄(.tree-name-input)を置く。 */
+.project-card--renaming {
+  cursor: text;
+}
+
+.project-name-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 /* アテンションの印(T57a。名前の後ろ。輪が右端で切れないよう少し余白を取る)。 */
 .project-card__attention {
   margin-right: 2px;

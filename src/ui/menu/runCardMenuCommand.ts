@@ -2,14 +2,26 @@
 
 import type { CardMenuCommand } from "../../logic/menu/cardMenu";
 import type { Actions } from "../../state/actions";
+import type { UiStore } from "../../state/uiStore";
 import type { ProjectId } from "../snapshotTypes";
 
 /** メニューが使う操作(Actions の一部)。 */
 export type CardMenuActions = Pick<Actions, "newTerminal" | "copyProjectPath" | "setProjectColor" | "relinkProject" | "removeProject">;
 
-/** 項目の操作を呼ぶ。対象はメニューを開いたカードのプロジェクト。どの操作も失敗しない(actions が報告する)。 */
-export function runCardMenuCommand(actions: CardMenuActions, projectId: ProjectId, command: CardMenuCommand): Promise<void> {
+/**
+ * 項目の操作を呼ぶ。対象はメニューを開いたカードのプロジェクト。どの操作も失敗しない(actions が報告する)。
+ * 「名前を変更…」はカードの位置に入力欄を出すだけ(確定は入力欄が actions.renameProject を呼ぶ。T58a)。
+ */
+export function runCardMenuCommand(
+  actions: CardMenuActions,
+  ui: UiStore,
+  projectId: ProjectId,
+  command: CardMenuCommand,
+): Promise<void> {
   switch (command.type) {
+    case "rename":
+      ui.getState().startCardRename(projectId);
+      return Promise.resolve();
     case "new-terminal":
       return actions.newTerminal(projectId);
     case "copy-path":

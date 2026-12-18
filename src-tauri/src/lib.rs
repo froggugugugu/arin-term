@@ -420,6 +420,7 @@ pub fn builder_with_settings_watcher<R: Runtime>(
             commands::project::remove_project,
             commands::project::relink_project,
             commands::project::set_project_color,
+            commands::project::rename_project,
             commands::project::copy_project_path,
             commands::project::move_project,
             commands::layout::set_pane_sizes,

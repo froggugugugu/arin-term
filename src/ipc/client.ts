@@ -78,6 +78,8 @@ export interface CommandMap {
   remove_project: { args: { projectId: ProjectId; confirmed: boolean }; result: RemoveProjectOutcome };
   relink_project: { args: { projectId: ProjectId }; result: boolean };
   set_project_color: { args: { projectId: ProjectId; color: ProjectColor }; result: null };
+  /** 表示名の変更(T58a。FR-005)。前後の空白の除去・空ならフォルダ名に戻す・制御文字と長さの検査は Rust。 */
+  rename_project: { args: { projectId: ProjectId; name: string }; result: null };
   copy_project_path: { args: { projectId: ProjectId }; result: null };
   /** プロジェクトの並べ替え(カードのドラッグ。ADR-019)。toIndex は動かしたあとの位置。変わったら保存が予約される。 */
   move_project: { args: { projectId: ProjectId; toIndex: number }; result: null };
@@ -343,6 +345,11 @@ export interface ArinIpc {
   setProjectColor(id: ProjectId, color: ProjectColor): Promise<void>;
   /** ルートの絶対パスを Rust がクリップボードに書く。選択は変えない。パスは画面に届かない。 */
   copyProjectPath(id: ProjectId): Promise<void>;
+  /**
+   * 表示名を変える(T58a。FR-005)。入力をそのまま送る(前後の空白の除去・空ならフォルダ名に戻すのは Rust)。
+   * 制御文字・長すぎる名前は失敗(文言)。結果は写しの name で届く。
+   */
+  renameProject(id: ProjectId, name: string): Promise<void>;
   /** プロジェクトを toIndex(動かしたあとの位置)へ動かす。結果は写しの並びで届く。 */
   moveProject(id: ProjectId, toIndex: number): Promise<void>;
   /**
@@ -611,6 +618,7 @@ export function createIpc(transport: IpcTransport): ArinIpc {
     relinkProject: (projectId) => invoke("relink_project", { projectId }),
     setProjectColor: (projectId, color) => done(invoke("set_project_color", { projectId, color })),
     copyProjectPath: (projectId) => done(invoke("copy_project_path", { projectId })),
+    renameProject: (projectId, name) => done(invoke("rename_project", { projectId, name })),
     moveProject: (projectId, toIndex) => done(invoke("move_project", { projectId, toIndex })),
     setPaneSizes: (sidebarWidth, cardAreaHeight) =>
       done(invoke("set_pane_sizes", { sidebarWidth, cardAreaHeight })),

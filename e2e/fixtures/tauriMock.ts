@@ -433,6 +433,7 @@ const DEFAULT_REPLIES: TauriMockConfig = {
   remove_project: { ok: { kind: "removed" } },
   relink_project: { ok: false },
   set_project_color: { ok: null },
+  rename_project: { ok: null },
   copy_project_path: { ok: null },
   move_project: { ok: null },
   set_pane_sizes: { ok: null },

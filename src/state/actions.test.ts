@@ -989,6 +989,28 @@ describe("actions(並べ替えとタブをまとめて閉じる。ADR-019)", () 
     expect(errors).toEqual([]);
   });
 
+  it("表示名の変更は入力をそのまま送り_受け付けられなかった理由を知らせに出す(T58a)", async () => {
+    let fail = false;
+    const { fake, errors, actions, ui } = setup({
+      rename_project: () => {
+        if (fail) throw "名前に改行やタブなどの制御文字は使えません";
+        return null;
+      },
+    });
+
+    await actions.renameProject("p1", " お仕事 ");
+    expect(fake.calls).toEqual([{ command: "rename_project", args: { projectId: "p1", name: " お仕事 " } }]);
+    expect(ui.getState().treeNotice).toBeNull();
+
+    fail = true;
+    await actions.renameProject("p1", "a\tb");
+    expect(ui.getState().treeNotice).toMatchObject({
+      message: "名前を変えられませんでした: 名前に改行やタブなどの制御文字は使えません",
+      projectId: null,
+    });
+    expect(errors).toEqual([]);
+  });
+
   it("プロジェクトのパスの挿入は_id_だけを渡し、書けなかった理由を知らせに出す(ADR-023)", async () => {
     let reply: FileOpOutcome = { kind: "done", select: null };
     const { fake, errors, actions, ui } = setup({ insert_project_path: () => reply });

@@ -37,6 +37,43 @@ pub enum ProjectError {
     /// ゴミ箱の中のフォルダ。
     #[error("ゴミ箱の中のフォルダは登録できない: {0}")]
     InTrash(String),
+    /// 表示名が長すぎる(前後の空白を除いた文字数。T58a)。
+    #[error("名前は {max} 文字までです")]
+    NameTooLong {
+        /// 上限の文字数。
+        max: usize,
+    },
+    /// 表示名に改行などの制御文字がある(T58a)。
+    #[error("名前に改行やタブなどの制御文字は使えません")]
+    NameHasControl,
+}
+
+/// 表示名の上限の文字数(前後の空白を除いた Unicode のスカラー値の数。T58a。【仮定】)。
+pub const MAX_PROJECT_NAME_CHARS: usize = 100;
+
+/// 入力された表示名を保存値にする(T58a、FR-005)。前後の空白(全角の空白を含む)を除き、空ならフォルダ名に
+/// 追従する `None`。制御文字(C0・DEL・C1)と行・段落の区切り(U+2028・U+2029)は拒む。
+///
+/// # Errors
+///
+/// 制御文字があるとき(`NameHasControl`)、長すぎるとき(`NameTooLong`)。
+pub fn custom_name_from_input(input: &str) -> Result<Option<String>, ProjectError> {
+    let name = input.trim();
+    if name
+        .chars()
+        .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
+    {
+        return Err(ProjectError::NameHasControl);
+    }
+    if name.is_empty() {
+        return Ok(None);
+    }
+    if name.chars().count() > MAX_PROJECT_NAME_CHARS {
+        return Err(ProjectError::NameTooLong {
+            max: MAX_PROJECT_NAME_CHARS,
+        });
+    }
+    Ok(Some(name.to_owned()))
 }
 
 /// ルートフォルダの参照。ブックマーク(実体)と、最後に分かっていたパス(設計書 §6.2、FR-007)。
@@ -114,7 +151,7 @@ pub struct Project {
     id: ProjectId,
     #[serde(flatten)]
     root: RootReference,
-    /// 変更した表示名(FR-005。M6 で変更の操作を足す)。`None` のあいだはフォルダ名に追従する(§15.2 #5)。
+    /// 変更した表示名(FR-005。変更は `ProjectStore::rename`)。`None` のあいだはフォルダ名に追従する(§15.2 #5)。
     custom_name: Option<String>,
     #[serde(rename = "colorId")]
     color: ProjectColor,
@@ -388,6 +425,19 @@ impl ProjectStore {
     pub fn set_color(&mut self, id: &ProjectId, color: ProjectColor) -> Result<(), ProjectError> {
         let index = self.require(id)?;
         self.projects[index].color = color;
+        Ok(())
+    }
+
+    /// 表示名を変える(T58a、FR-005)。入力は `custom_name_from_input` で保存値にする(空ならフォルダ名に戻す)。
+    /// ルート・色・選択・並びは変えない。
+    ///
+    /// # Errors
+    ///
+    /// その ID が無いとき(`NotFound`)、名前が使えないとき(`NameHasControl`・`NameTooLong`)。どの場合も何も変えない。
+    pub fn rename(&mut self, id: &ProjectId, input: &str) -> Result<(), ProjectError> {
+        let index = self.require(id)?;
+        let name = custom_name_from_input(input)?;
+        self.projects[index].custom_name = name;
         Ok(())
     }
 
