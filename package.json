@@ -64,6 +64,6 @@
   "overrides": {
     "@codemirror/lint": "6.9.7",
     "cytoscape": "3.34.4",
-    "dompurify": "3.4.17"
+    "dompurify": "3.5.1"
   }
 }
