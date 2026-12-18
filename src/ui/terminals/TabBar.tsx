@@ -3,6 +3,7 @@ import { type KeyboardEvent, type MouseEvent, useEffect, useRef, useState } from
 import { ariaKeyShortcuts, type ShortcutTable, shortcutLabel } from "../../logic/keys/shortcutTable";
 import { moveMenuFocus } from "../../logic/menu/menuNavigation";
 import { buildTabMenu, type TabMenuCommand, type TabRef, tabsToClose } from "../../logic/menu/tabMenu";
+import { terminalTitle } from "../../logic/terminal/tabTitle";
 import { projectColorStyle } from "../design/palette";
 import { ContextMenu } from "../menu/ContextMenu";
 import { useReorderDrag } from "../shell/useReorderDrag";
@@ -257,13 +258,13 @@ export function TabBar({
                 aria-controls={selected ? panelId : undefined}
                 aria-keyshortcuts="Delete"
                 tabIndex={key === focusableKey ? 0 : -1}
-                title={`${projectName}: ${terminal.label}`}
+                title={`${projectName}: ${terminalTitle(terminal)}`}
                 onClick={() => {
                   if (!selected) onSelect(terminal.id);
                 }}
               >
                 <span className="project-dot tab-bar__dot" aria-hidden="true" />
-                <span className="tab-bar__label">{terminal.label}</span>
+                <span className="tab-bar__label">{terminalTitle(terminal)}</span>
                 {terminal.attention && (
                   <span
                     className="attention-dot tab-bar__attention"
@@ -277,7 +278,7 @@ export function TabBar({
                 type="button"
                 className="tab-bar__close"
                 data-reorder-ignore=""
-                aria-label={`「${terminal.label}」を閉じる`}
+                aria-label={`「${terminalTitle(terminal)}」を閉じる`}
                 title={closeKey === null ? "タブを閉じる" : `タブを閉じる(${closeKey})`}
                 tabIndex={-1}
                 onClick={() => onClose(terminal.id)}

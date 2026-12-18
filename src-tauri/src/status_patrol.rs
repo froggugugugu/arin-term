@@ -3,7 +3,7 @@
 //! ルートへの追従の見回り(`patrol.rs`)と同じスレッドで、同じ間隔(1 秒)ごとに [`StatusPatrol::tick`] を呼ぶ
 //! (スレッドを増やさない)。1 回の見回りでは:
 //!
-//! 1. 全ターミナルの前面を調べて実行中の印に当てる(`SessionRegistry::refresh_running`。待たない)
+//! 1. 全ターミナルの前面を調べて実行中の印と前面のプロセス名(T57c)に当てる(`SessionRegistry::refresh_running`。待たない)
 //! 2. 見つかっているプロジェクトのルートの `.git` から HEAD を読み(`GitInfoPort`。git は実行しない)、ブランチ名に当てる
 //!    (`SessionRegistry::apply_branches`)。見つからないプロジェクトは読まずに「無し」にする
 //!

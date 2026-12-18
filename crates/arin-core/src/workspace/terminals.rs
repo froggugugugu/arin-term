@@ -11,7 +11,9 @@ use super::outcome::WorkspaceError;
 use super::state::{TerminalEntry, Workspace};
 use crate::ports::ChildExit;
 use crate::project::{ProjectError, ProjectId};
-use crate::terminal::{ShellLaunchSpec, TerminalError, TerminalId, TerminalStatus, TerminalTab};
+use crate::terminal::{
+    ShellLaunchSpec, TerminalError, TerminalId, TerminalStatus, TerminalTab, sanitize_process_name,
+};
 
 /// 接続のコマンドで行うこと。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -152,6 +154,18 @@ impl Workspace {
         let mut changed = false;
         for (id, running) in observed {
             changed |= self.tabs.set_running(id, *running);
+        }
+        changed
+    }
+
+    /// 見回りが調べた前面のプロセス名を当てる(FR-046、計画書 T57c)。名前は整えてから当てる
+    /// (`sanitize_process_name`。シェルが前面なら `None` を渡す)。調べられなかったものは渡さない(名前はそのまま)。
+    /// 無い ID は無視する。どれかが変わったら `true`(呼び出し側が写しを送る)。
+    pub fn apply_process_names(&mut self, observed: &[(TerminalId, Option<String>)]) -> bool {
+        let mut changed = false;
+        for (id, name) in observed {
+            let name = name.as_deref().and_then(sanitize_process_name);
+            changed |= self.tabs.set_process_name(id, name);
         }
         changed
     }

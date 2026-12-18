@@ -61,6 +61,7 @@ function snapshotOf(
         status: { kind: "running" as const },
         attention: false,
         running: false,
+        processName: null,
       })),
     ),
     ...overrides,

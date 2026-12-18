@@ -386,6 +386,7 @@ impl Workspace {
                     .map_or(TerminalStatus::NotStarted, |entry| entry.status.clone()),
                 attention: tab.attention,
                 running: tab.running,
+                process_name: tab.process_name.clone(),
             })
             .collect();
         let editors = self

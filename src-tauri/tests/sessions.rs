@@ -94,6 +94,8 @@ struct Control {
     held: AtomicUsize,
     /// 前面で動いているもの(`PtySession::foreground` が返す値)。
     foreground: Mutex<Foreground>,
+    /// 前面のプロセス名(`PtySession::foreground_name` が返す値)。
+    foreground_name: Mutex<Option<String>>,
     /// 入力・寸法・終了の操作(`FakeSession`)を捨てたか。
     session_dropped: AtomicBool,
     /// 出力(`FakeOutput`。読み取りスレッドが持つ)を捨てたか。
@@ -117,6 +119,7 @@ impl Control {
             release: Condvar::new(),
             held: AtomicUsize::new(0),
             foreground: Mutex::new(Foreground::Unknown),
+            foreground_name: Mutex::new(None),
             session_dropped: AtomicBool::new(false),
             output_dropped: AtomicBool::new(false),
         })
@@ -278,6 +281,10 @@ impl PtySession for FakeSession {
 
     fn foreground(&mut self) -> Foreground {
         *lock(&self.0.foreground)
+    }
+
+    fn foreground_name(&mut self) -> Option<String> {
+        lock(&self.0.foreground_name).clone()
     }
 }
 
@@ -1772,6 +1779,57 @@ fn 前面を調べられないあいだは実行中の印を変えない() {
 
     assert!(f.registry.refresh_running(), "ロックが取れたら消える");
     assert!(running_ids(&f.registry.snapshot()).is_empty());
+}
+
+fn process_names(snapshot: &AppSnapshot) -> Vec<(TerminalId, Option<String>)> {
+    snapshot
+        .terminals
+        .iter()
+        .filter(|t| t.process_name.is_some())
+        .map(|t| (t.id.clone(), t.process_name.clone()))
+        .collect()
+}
+
+#[test]
+fn 前面のプロセス名を写しに載せ_変わったときだけ送る() {
+    let f = ProjectFixture::new(1);
+    let a = f.tabs(0)[0].clone();
+    f.connect(&a, &CollectSink::new());
+
+    *lock(&f.controls[0].foreground) = Foreground::Other;
+    *lock(&f.controls[0].foreground_name) = Some("vim".to_owned());
+    assert!(f.registry.refresh_running(), "印と名前が変わった");
+    assert_eq!(
+        process_names(&f.registry.snapshot()),
+        vec![(a.clone(), Some("vim".to_owned()))]
+    );
+    let after_first = lock(&f.snapshots).len();
+
+    // 印はそのままで名前だけが変わっても送る。
+    *lock(&f.controls[0].foreground_name) = Some("less\u{1b}".to_owned());
+    assert!(f.registry.refresh_running(), "名前が変わった");
+    assert_eq!(
+        process_names(&f.registry.snapshot()),
+        vec![(a.clone(), Some("less".to_owned()))]
+    );
+    assert_eq!(lock(&f.snapshots).len(), after_first + 1);
+
+    // 変わらない見回りでは送らない。
+    assert!(!f.registry.refresh_running());
+    assert_eq!(lock(&f.snapshots).len(), after_first + 1);
+
+    // 調べられないあいだは名前を変えない。
+    *lock(&f.controls[0].foreground) = Foreground::Unknown;
+    assert!(!f.registry.refresh_running());
+    assert_eq!(
+        process_names(&f.registry.snapshot()),
+        vec![(a.clone(), Some("less".to_owned()))]
+    );
+
+    // シェルに戻ると名前は消える(偽の PTY が名前を返しても使わない)。
+    *lock(&f.controls[0].foreground) = Foreground::Shell;
+    assert!(f.registry.refresh_running());
+    assert_eq!(process_names(&f.registry.snapshot()), vec![]);
 }
 
 /// HEAD の中身をルートのパスごとに返す偽物。読んだルートを記録する。

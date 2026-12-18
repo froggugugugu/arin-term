@@ -32,6 +32,9 @@ pub struct TerminalTab {
     /// 実行中の印(前面がシェル以外。見回りが調べて当てる表示値。FR-012、計画書 T57b)。新しいタブでは偽。
     /// 変えるのは `set_running` だけ。
     pub running: bool,
+    /// 前面のプロセス名(シェル以外が前面のとき。見回りが調べて当てる表示値。FR-046、計画書 T57c)。新しいタブでは `None`。
+    /// 変えるのは `set_process_name` だけ。
+    pub process_name: Option<String>,
 }
 
 /// 1 つのプロジェクトのタブの並び。
@@ -76,6 +79,7 @@ impl TerminalStore {
             label: format!("ターミナル {}", group.last_number),
             attention: false,
             running: false,
+            process_name: None,
         });
         group.active = Some(id.clone());
         id
@@ -161,6 +165,17 @@ impl TerminalStore {
         let tab = &mut self.groups[g].tabs[t];
         let changed = tab.running != value;
         tab.running = value;
+        changed
+    }
+
+    /// そのタブの前面のプロセス名を `value` にする。変わったら `true`。その ID のタブが無いときは `false`。
+    pub fn set_process_name(&mut self, id: &TerminalId, value: Option<String>) -> bool {
+        let Ok((g, t)) = self.locate(id) else {
+            return false;
+        };
+        let tab = &mut self.groups[g].tabs[t];
+        let changed = tab.process_name != value;
+        tab.process_name = value;
         changed
     }
 

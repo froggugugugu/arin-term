@@ -238,6 +238,14 @@ describe("タイルの写しの読み取り(T47e)", () => {
     expect(tileView(orphan).tiles.map((t) => [t.title, t.projectId, t.color])).toEqual([["ターミナル 1", null, null]]);
   });
 
+  it("前面のプロセス名があればタイルの見出しのタブ名の代わりに出す(T57c)", () => {
+    const withVim = {
+      ...ten,
+      terminals: ten.terminals.map((t) => (t.id === "a2" ? { ...t, processName: "vim" } : t)),
+    };
+    expect(tileView(withVim).tiles.map((t) => t.title).slice(0, 2)).toEqual(["app: ターミナル 1", "app: vim"]);
+  });
+
   it("新しいターミナルを開けるのは_見つかっているプロジェクトのタイルだけ", () => {
     expect(tileView(ten).tiles.every((t) => t.canAddTerminal)).toBe(true);
     // 見つからないプロジェクトのタイルと、持ち主の無いターミナルでは開けない(メニューの項目を薄くする・出さない)

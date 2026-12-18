@@ -189,6 +189,37 @@ impl PtySession for NativePtySession {
             _ => Foreground::Unknown,
         }
     }
+
+    /// 前面のプロセスグループの先頭(`tcgetpgrp` の番号)のプロセスの名前を `proc_name`(libproc)で読む(FR-046、T57c)。
+    /// プロセスは起動しない。終わったシェルには `None` を返す(回収済みの番号が使い回されている恐れがある)。
+    fn foreground_name(&mut self) -> Option<String> {
+        if !self.is_running() {
+            return None;
+        }
+        let leader = self
+            .master
+            .as_ref()
+            .and_then(|master| master.process_group_leader())?;
+        process_name(leader)
+    }
+}
+
+/// `proc_name` の受け皿の大きさ(macOS の名前は `2 * MAXCOMLEN` = 32 バイトまで。余裕を持たせる)。
+const PROC_NAME_BUFFER: usize = 64;
+
+/// プロセス番号 `pid` の名前。読めなければ `None`。UTF-8 でないバイトは置き換える(整えるのは呼び出し側)。
+fn process_name(pid: libc::pid_t) -> Option<String> {
+    if pid <= 0 {
+        return None;
+    }
+    let mut buffer = [0u8; PROC_NAME_BUFFER];
+    let size = u32::try_from(buffer.len()).ok()?;
+    // SAFETY: 受け皿は `size` バイトの書き込める領域で、`proc_name` はそれを超えて書かない。戻り値は書いたバイト数。
+    let written = unsafe { libc::proc_name(pid, buffer.as_mut_ptr().cast(), size) };
+    let written = usize::try_from(written).ok().filter(|n| *n > 0)?;
+    let bytes = &buffer[..written.min(buffer.len())];
+    let end = bytes.iter().position(|b| *b == 0).unwrap_or(bytes.len());
+    Some(String::from_utf8_lossy(&bytes[..end]).into_owned())
 }
 
 impl Drop for NativePtySession {

@@ -105,7 +105,7 @@ export function sampleTerminal(
   status: TerminalStatus,
   overrides: Partial<TerminalTabSnapshot> = {},
 ): TerminalTabSnapshot {
-  return { id, projectId: null, label: "ターミナル 1", status, attention: false, running: false, ...overrides };
+  return { id, projectId: null, label: "ターミナル 1", status, attention: false, running: false, processName: null, ...overrides };
 }
 
 /** 外から解決・失敗させられる Promise(遅れて届く応答を作るため)。 */

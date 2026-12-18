@@ -623,8 +623,8 @@ impl SessionRegistry {
         lock(&self.inner.workspace).running_terminals(&running)
     }
 
-    /// 全ターミナルの前面を調べ、実行中の印に当てる(FR-012、計画書 T57b。見回りが 1 秒ごとに呼ぶ)。
-    /// 印が変わったときだけ写しを送り、`true` を返す。
+    /// 全ターミナルの前面を調べ、実行中の印と前面のプロセス名に当てる(FR-012・FR-046、計画書 T57b・T57c。
+    /// 見回りが 1 秒ごとに呼ぶ)。印か名前が変わったときだけ写しを送り、`true` を返す。
     ///
     /// 待たない(`running_terminals` と同じ読み方)。前面を調べられないもの(`Foreground::Unknown`)と、書き込みが
     /// 止まっていて PTY のロックが取れないものは、印を変えない。Workspace のロックは結果を当てるあいだだけ取る。
@@ -633,17 +633,34 @@ impl SessionRegistry {
             .iter()
             .map(|(id, session)| (id.clone(), Arc::clone(session)))
             .collect();
-        let observed: Vec<(TerminalId, bool)> = sessions
+        // 前面がシェル以外なら、同じロックのあいだにその名前も読む(T57c。タブ名に出す)。シェルなら名前は無し。
+        let observed: Vec<(TerminalId, bool, Option<String>)> = sessions
             .into_iter()
-            .filter_map(
-                |(id, session)| match session.pty.try_with(|pty| pty.foreground()) {
-                    Ok(Some(Foreground::Other)) => Some((id, true)),
-                    Ok(Some(Foreground::Shell)) => Some((id, false)),
+            .filter_map(|(id, session)| {
+                match session.pty.try_with(|pty| match pty.foreground() {
+                    Foreground::Other => Some((true, pty.foreground_name())),
+                    Foreground::Shell => Some((false, None)),
+                    Foreground::Unknown => None,
+                }) {
+                    Ok(Some(Some((running, name)))) => Some((id, running, name)),
                     _ => None,
-                },
-            )
+                }
+            })
             .collect();
-        let changed = lock(&self.inner.workspace).apply_running(&observed);
+        let running: Vec<(TerminalId, bool)> = observed
+            .iter()
+            .map(|(id, running, _)| (id.clone(), *running))
+            .collect();
+        let names: Vec<(TerminalId, Option<String>)> = observed
+            .into_iter()
+            .map(|(id, _, name)| (id, name))
+            .collect();
+        let changed = {
+            let mut workspace = lock(&self.inner.workspace);
+            let running_changed = workspace.apply_running(&running);
+            let names_changed = workspace.apply_process_names(&names);
+            running_changed || names_changed
+        };
         if changed {
             self.notify();
         }

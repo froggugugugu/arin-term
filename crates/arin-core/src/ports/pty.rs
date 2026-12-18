@@ -118,6 +118,15 @@ pub trait PtySession: Send {
     fn foreground(&mut self) -> Foreground {
         Foreground::Unknown
     }
+
+    /// 端末の前面のプロセスグループの先頭のプロセスの名前(FR-046、計画書 T57c)。待たない。プロセスを起動しない。
+    ///
+    /// 読んだままの文字列を返す(整えるのは呼び出し側。`terminal::sanitize_process_name`)。
+    /// シェルが終わったあとと、調べられなかったときは `None`。
+    /// 既定の実装は調べ方を持たないので常に `None` を返す(偽の PTY はこれを使える)。
+    fn foreground_name(&mut self) -> Option<String> {
+        None
+    }
 }
 
 #[cfg(test)]
@@ -148,5 +157,6 @@ mod tests {
     #[test]
     fn 前面を調べる既定の実装は不明を返す() {
         assert_eq!(Minimal.foreground(), Foreground::Unknown);
+        assert_eq!(Minimal.foreground_name(), None);
     }
 }

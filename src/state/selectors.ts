@@ -18,6 +18,7 @@ import type { TreeSelectionKind } from "../logic/keys/clipboard";
 import type { ShortcutTable } from "../logic/keys/shortcutTable";
 import type { TreeMenuContext, TreeMenuTarget } from "../logic/menu/treeMenu";
 import { markedRows, type RecentChanges } from "../logic/tree/recentChanges";
+import { terminalTitle } from "../logic/terminal/tabTitle";
 import { flattenRows, type TreeModel, type TreeRow } from "../logic/tree/treeModel";
 import { nameOf, parentPath } from "../logic/tree/treePath";
 
@@ -239,7 +240,7 @@ function buildTileView(snapshot: AppSnapshot, previous: TileView): TileView {
     const project = terminal.projectId === null ? undefined : projects.get(terminal.projectId);
     const item: TileItem = {
       id,
-      title: project === undefined ? terminal.label : `${project.name}: ${terminal.label}`,
+      title: project === undefined ? terminalTitle(terminal) : `${project.name}: ${terminalTitle(terminal)}`,
       projectId: terminal.projectId,
       color: project?.color ?? null,
       status: terminal.status,
