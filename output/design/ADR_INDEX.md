@@ -25,5 +25,6 @@
 | ADR-021 | [右クリックのメニューから新規ターミナルを開く(ツリーではそのフォルダで開く)](ADR_021_new-terminal-context-menu.md) | Accepted(実機の手触りは本人の確認待ち) | 2026-12-02 |
 | ADR-022 | [ファイルツリーの複数の選択と、まとめてのドラッグ](ADR_022_tree-multi-select.md) | Accepted(実機の手触りは本人の確認待ち) | 2026-12-05 |
 | ADR-023 | [プロジェクトのカードをターミナルへドラッグして、ルートのパスを挿入する](ADR_023_project-drag-insert.md) | Accepted(実機の手触りは本人の確認待ち) | 2026-12-07 |
+| ADR-024 | [M6(日常の磨き)の決定と進め方](ADR_024_m6-decisions.md) | Proposed(本人の確認待ち。【仮定】で進める分だけ実装) | 2026-12-19 |
 
 候補の出どころは `ARCH_multi-terminal.md` §14。
