@@ -1077,7 +1077,7 @@ test.describe("パスの挿入の宛先(FR-016・FR-024。M3 の申し送り)", 
     // ドラッグ中に外からルートへ 100 件が足された(AC-T25)。
     const added = Array.from({ length: 100 }, (_, i) => [`new-${String(i).padStart(3, "0")}.ts`, "file"] as const);
     await setMockListing(page, listingKey(A.id, ""), listed([...TREE_ENTRIES, ...added]));
-    await emitEvent(page, "tree-changed", { projectId: A.id, dirs: [""], fullReload: false });
+    await emitEvent(page, "tree-changed", { projectId: A.id, dirs: [""], paths: [], fullReload: false });
     await page.waitForTimeout(300);
     expect(await treeRowPaths(page)).toEqual(before);
     // タイルの上を通っただけではフォーカスのコマンドを呼ばない。

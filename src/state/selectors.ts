@@ -17,6 +17,7 @@ import { dragSources } from "../logic/dnd/dropTarget";
 import type { TreeSelectionKind } from "../logic/keys/clipboard";
 import type { ShortcutTable } from "../logic/keys/shortcutTable";
 import type { TreeMenuContext, TreeMenuTarget } from "../logic/menu/treeMenu";
+import { markedRows, type RecentChanges } from "../logic/tree/recentChanges";
 import { flattenRows, type TreeModel, type TreeRow } from "../logic/tree/treeModel";
 import { nameOf, parentPath } from "../logic/tree/treePath";
 
@@ -334,6 +335,31 @@ export function activeTreeRows(tree: TreeView): readonly TreeRow[] {
   if (cached !== undefined) return cached;
   const rows = flattenRows(model);
   rowsCache.set(model, rows);
+  return rows;
+}
+
+const NO_MARKS: ReadonlySet<string> = new Set();
+const marksCache = new WeakMap<RecentChanges, WeakMap<TreeModel, ReadonlySet<string>>>();
+
+/**
+ * 表示中のツリーで、最近変わった項目の目印を出す行(T59b。閉じたフォルダの中の変更はそのフォルダ)。
+ * 同じ表とモデルには同じ集合を返す。目印が無ければ空の集合。
+ */
+export function activeRecentRows(
+  tree: TreeView & { readonly recentChanges: ReadonlyMap<ProjectId, RecentChanges> },
+): ReadonlySet<string> {
+  const model = activeTreeModel(tree);
+  const marks = tree.activeProjectId === null ? undefined : tree.recentChanges.get(tree.activeProjectId);
+  if (model === null || marks === undefined || marks.size === 0) return NO_MARKS;
+  let byModel = marksCache.get(marks);
+  if (byModel === undefined) {
+    byModel = new WeakMap();
+    marksCache.set(marks, byModel);
+  }
+  const cached = byModel.get(model);
+  if (cached !== undefined) return cached;
+  const rows = markedRows(marks, model);
+  byModel.set(model, rows);
   return rows;
 }
 

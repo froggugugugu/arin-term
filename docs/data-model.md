@@ -103,7 +103,7 @@ Rust から画面へ渡す状態の写し。画面は届いたもので丸ごと
 - `remove_project` の `needsConfirmation` と `QuitRequest` に `unsaved: UnsavedEditor[]`(`editorId`・`projectName`・`path`)。動作中のターミナルが無くても未保存のエディタがあれば確認する
 - ショートカットの表は 33 行(M4.8 で `editor.save` = `Cmd+S`、受け口 `screen` を足した)
 - 引数のパスはプロジェクトの ID と `RelPath`(ルートからの相対パス)。絶対パスは画面に渡さない
-- イベント: `app-snapshot`(状態が変わるたびに `AppSnapshot` 全体)、`tree-changed`(`TreeChange { projectId, dirs, fullReload }`)、`menu-command`(`MenuCommand`。`"select-all"` と `"open-settings"`(「設定…」。画面が設定画面を開く))、`quit-requested`(`QuitRequest`。動作中のターミナルの一覧。画面が確認したら `confirm_quit`)、`settings-changed`(中身なし。設定の表か知らせが変わった。画面は `get_shortcuts` と `get_settings_notice` を呼び直す)、`editor-close-requested`(`EditorCloseRequest { editorId }`。⌘W で表示中のエディタが未保存のとき、Rust は閉じずにこれを送る。画面が確認して `close_editor` を呼ぶ)。出力はイベントではなくチャネルで生のバイト列を送る
+- イベント: `app-snapshot`(状態が変わるたびに `AppSnapshot` 全体)、`tree-changed`(`TreeChange { projectId, dirs, paths, fullReload }`。`paths` は変わった項目で、最近変わった項目の目印に使う。T59b)、`menu-command`(`MenuCommand`。`"select-all"` と `"open-settings"`(「設定…」。画面が設定画面を開く))、`quit-requested`(`QuitRequest`。動作中のターミナルの一覧。画面が確認したら `confirm_quit`)、`settings-changed`(中身なし。設定の表か知らせが変わった。画面は `get_shortcuts` と `get_settings_notice` を呼び直す)、`editor-close-requested`(`EditorCloseRequest { editorId }`。⌘W で表示中のエディタが未保存のとき、Rust は閉じずにこれを送る。画面が確認して `close_editor` を呼ぶ)。出力はイベントではなくチャネルで生のバイト列を送る
 - Finder からのドロップはコマンドではなく `src-tauri/src/lifecycle.rs` が受ける
 
 ### AppPaths(`crates/arin-core/src/paths/app_paths.rs`)
@@ -124,5 +124,5 @@ Rust から画面へ渡す状態の写し。画面は届いたもので丸ごと
 - プロジェクトのパス(`normalize_root`): 絶対パス・UTF-8・`..` を含まない・ゴミ箱の中でない。同じフォルダの二重登録は `AlreadyRegistered`
 - 相対パス(`RelPath`): 規則は `crates/arin-core/src/paths/relative.rs`。名前の規則は `fileops/name.rs`、ツリーの除外は `tree/exclusion.rs`
 - 文書(`crates/arin-core/src/editor/document.rs`・`arin-platform/src/fs/document.rs`): 拡張子 `.md`・`.markdown`(大文字・小文字を問わない)、ふつうのファイル(リンク自体は開かない)、1 MiB 以下、UTF-8 で NUL を含まない。改行は `\r\n` があれば `crlf`。保存の一時ファイルは同じフォルダの `.arin-save-<pid>-<連番>`(監視と一覧は `.arin-copy-` と同じに隠す。`tree/exclusion.rs` の `WORK_NAME_PREFIXES`)
-- 監視の変更: 変わったフォルダが `MAX_CHANGED_DIRS`(1,000)を超えたら `fullReload`(`tree/changes.rs`)
+- 監視の変更: 変わったフォルダが `MAX_CHANGED_DIRS`(1,000)を超えたら `fullReload`(`tree/changes.rs`)。変わった項目が `MAX_CHANGED_PATHS`(500)を超えたら `paths` を空にする(フォルダの一覧は送る)。ルート自体は `paths` に入れない
 - スモークの印(状態フォルダ直下の `smoke-ready`、最初の処理済みの通知で書く `smoke-terminal`)は、`ARIN_SMOKE` が厳密に `1` かつ状態フォルダが差し替えられているときだけ書く

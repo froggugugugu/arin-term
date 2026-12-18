@@ -15,6 +15,8 @@
 //   読み込み中の印を外して閉じる(開いた印のまま空に見せない)
 // - 表示中のプロジェクトが替わったら、前のツリーの表示だけの状態(uiStore.resetTreeUi。前のプロジェクトの知らせを含む)を片付ける
 //   (M4 ではタイルのクリックでも替わる。T47e)
+// - 最近変わった項目の目印(FR-038、T59b): tree-changed の paths をプロジェクトごとの表(src/logic/tree/recentChanges.ts)に入れ、
+//   30 秒で消す。保留中も付ける。タイマーは目印があるあいだだけ、次に消える時刻に 1 つだけ予約する
 //
 // 部品(T43b〜T43d)は TreeStore を読み、開閉・選択は actions(./actions.ts)から呼ぶ(actions がここの TreeController を使う)。
 
@@ -28,6 +30,12 @@ import type { TreeChange } from "../ipc/generated/TreeChange";
 import { type Coalescer, createCoalescer, type Schedule } from "../logic/coalesce";
 import { describeError } from "../logic/describeError";
 import { restoreExpanded, visibleExpanded } from "../logic/tree/expandedRestore";
+import {
+  addRecentChanges,
+  nextExpiry,
+  pruneRecentChanges,
+  type RecentChanges,
+} from "../logic/tree/recentChanges";
 import {
   applyDirListing,
   collapseAll,
@@ -65,6 +73,8 @@ export interface TreeState {
   readonly trees: ReadonlyMap<ProjectId, TreeModel>;
   /** 更新の保留(activeProjectId のツリーの分)。プロジェクトを切り替えると積んだフォルダは捨てる(戻ったら読み直すため)。 */
   readonly gate: UpdateGate;
+  /** 最近変わった項目の表(プロジェクトごと。T59b)。目印の無いプロジェクトは入らない。 */
+  readonly recentChanges: ReadonlyMap<ProjectId, RecentChanges>;
 }
 
 export type TreeStore = StoreApi<TreeState>;
@@ -74,6 +84,7 @@ export function createTreeStore(): TreeStore {
     activeProjectId: null,
     trees: new Map(),
     gate: createUpdateGate(),
+    recentChanges: new Map(),
   }));
 }
 
@@ -82,6 +93,14 @@ export const EXPANDED_SAVE_DELAY_MS = 400;
 
 const defaultSchedule: Schedule = (run) => {
   const timer = setTimeout(run, EXPANDED_SAVE_DELAY_MS);
+  return () => clearTimeout(timer);
+};
+
+/** 目印が消える時刻の予約(遅れ `delayMs` で run を呼ぶ。戻り値で取り消す)。 */
+export type ScheduleAfter = (run: () => void, delayMs: number) => () => void;
+
+const defaultScheduleExpiry: ScheduleAfter = (run, delayMs) => {
+  const timer = setTimeout(run, delayMs);
   return () => clearTimeout(timer);
 };
 
@@ -96,6 +115,10 @@ export interface TreeControllerDeps {
   reportError: (message: string) => void;
   /** 展開状態を送る予約(既定は EXPANDED_SAVE_DELAY_MS の setTimeout。テストは手で流す)。 */
   scheduleSave?: Schedule;
+  /** 今の時刻(ミリ秒。既定は Date.now。テストは偽の時計)。 */
+  now?: () => number;
+  /** 目印が消える時刻の予約(既定は setTimeout。テストは手で流す)。 */
+  scheduleExpiry?: ScheduleAfter;
 }
 
 /** ツリーの操作。どれも表示中のツリー(activeProjectId)だけを変え、ほかのプロジェクトの指定は何もしない。 */
@@ -169,8 +192,12 @@ export function createTreeController({
   ui,
   reportError,
   scheduleSave = defaultSchedule,
+  now = Date.now,
+  scheduleExpiry = defaultScheduleExpiry,
 }: TreeControllerDeps): TreeController {
   let disposed = false;
+  /** 目印が消える時刻のタイマーの取り消し。目印が無ければ null。 */
+  let cancelExpiry: (() => void) | null = null;
   /** 展開状態の開き直しを待っているフォルダ(プロジェクトごと。保存値を読む前は入らない)。 */
   const restoring = new Map<ProjectId, ReadonlySet<RelPath>>();
   /** 開き直しが済み、展開状態を送ってよいプロジェクト。 */
@@ -348,6 +375,37 @@ export function createTreeController({
     );
   };
 
+  /** 時刻の来た目印を外し、残っていれば次に消える時刻にタイマーを 1 つ予約する。 */
+  const pruneMarks = () => {
+    cancelExpiry?.();
+    cancelExpiry = null;
+    if (disposed) return;
+    const at = now();
+    const current = tree.getState().recentChanges;
+    const next = new Map<ProjectId, RecentChanges>();
+    let earliest: number | null = null;
+    let changed = false;
+    for (const [id, marks] of current) {
+      const pruned = pruneRecentChanges(marks, at);
+      if (pruned !== marks) changed = true;
+      if (pruned.size === 0) continue;
+      next.set(id, pruned);
+      const expiry = nextExpiry(pruned);
+      if (expiry !== null && (earliest === null || expiry < earliest)) earliest = expiry;
+    }
+    if (changed) tree.setState({ recentChanges: next });
+    if (earliest !== null) cancelExpiry = scheduleExpiry(pruneMarks, Math.max(0, earliest - at));
+  };
+
+  /** 変わった項目に目印を付ける。 */
+  const markChanged = (projectId: ProjectId, paths: readonly RelPath[]) => {
+    if (paths.length === 0) return;
+    const current = tree.getState().recentChanges;
+    const marks = addRecentChanges(current.get(projectId) ?? new Map(), paths, now());
+    tree.setState({ recentChanges: new Map(current).set(projectId, marks) });
+    pruneMarks();
+  };
+
   /** 写しに合わせて、表示中のプロジェクトを替える。 */
   const syncActive = () => {
     if (disposed) return;
@@ -358,6 +416,9 @@ export function createTreeController({
     let trees = state.trees;
     if ([...trees.keys()].some((id) => !known.has(id))) {
       trees = new Map([...trees].filter(([id]) => known.has(id)));
+    }
+    if ([...state.recentChanges.keys()].some((id) => !known.has(id))) {
+      tree.setState({ recentChanges: new Map([...state.recentChanges].filter(([id]) => known.has(id))) });
     }
     const active = activeProjectOf(app);
     if (active === state.activeProjectId) {
@@ -458,6 +519,7 @@ export function createTreeController({
       if (disposed || tree.getState().activeProjectId !== change.projectId) return;
       const model = modelOf(change.projectId);
       if (model === undefined) return;
+      if (!change.fullReload) markChanged(change.projectId, change.paths);
       offer(change.projectId, dirsToReload(model, change));
     },
     dispose: () => {
@@ -468,6 +530,8 @@ export function createTreeController({
       unsubscribeTree();
       for (const saver of savers.values()) saver.cancel();
       savers.clear();
+      cancelExpiry?.();
+      cancelExpiry = null;
       latest.clear();
     },
   };

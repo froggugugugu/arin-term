@@ -448,7 +448,7 @@ test.describe("監視の反映(FR-014、AC-T02)", () => {
         ["new.txt", "file"],
       ]),
     );
-    await emitEvent(page, "tree-changed", { projectId: APP.id, dirs: ["src"], fullReload: false });
+    await emitEvent(page, "tree-changed", { projectId: APP.id, dirs: ["src"], paths: [], fullReload: false });
 
     await expect(row(page, "src/new.txt")).toBeVisible({ timeout: 2_000 });
     await expect(row(page, "src/new.txt")).toHaveAttribute("aria-level", "3");
@@ -469,7 +469,7 @@ test.describe("監視の反映(FR-014、AC-T02)", () => {
         ["c.ts", "file"],
       ]),
     );
-    await emitEvent(page, "tree-changed", { projectId: APP.id, dirs: [""], fullReload: false });
+    await emitEvent(page, "tree-changed", { projectId: APP.id, dirs: [""], paths: [], fullReload: false });
 
     await expect.poll(() => rowPaths(page)).toEqual(["docs", "src", "linked", "c.ts"]);
   });
@@ -526,7 +526,7 @@ test.describe("仮想スクロール(NFR-005、ADR-007 の (c))", () => {
         ["big", "directory"],
         ["README.md", "file"],
       ]));
-      await emitEvent(page, "tree-changed", { projectId: APP.id, dirs: [""], fullReload: false });
+      await emitEvent(page, "tree-changed", { projectId: APP.id, dirs: [""], paths: [], fullReload: false });
       await expect(row(page, "big")).toBeVisible();
 
       await toggle(page, "big").click();
@@ -547,7 +547,7 @@ test.describe("仮想スクロール(NFR-005、ADR-007 の (c))", () => {
   test("スクロールすると見える行が入れ替わり_位置が飛ばない", async ({ page }) => {
     await open(page, projectsSnapshot([APP]), appListings({ [listingKey(APP.id, "big")]: listed(manyFiles(10_000)) }));
     await setMockListing(page, listingKey(APP.id, ""), listed([["big", "directory"]]));
-    await emitEvent(page, "tree-changed", { projectId: APP.id, dirs: [""], fullReload: false });
+    await emitEvent(page, "tree-changed", { projectId: APP.id, dirs: [""], paths: [], fullReload: false });
     await row(page, "big").dblclick();
     await expect(row(page, "big/file-000001.txt")).toBeVisible();
 
@@ -569,7 +569,7 @@ test.describe("仮想スクロール(NFR-005、ADR-007 の (c))", () => {
 
     // 外からの変更(フォルダの末尾に 1 件増える)が届いても、位置は変わらない。
     await setMockListing(page, listingKey(APP.id, "big"), listed([...manyFiles(10_000), ["zzz.txt", "file"]]));
-    await emitEvent(page, "tree-changed", { projectId: APP.id, dirs: ["big"], fullReload: false });
+    await emitEvent(page, "tree-changed", { projectId: APP.id, dirs: ["big"], paths: [], fullReload: false });
     await expect.poll(() => scroller(page).evaluate((el) => el.scrollHeight)).toBe(10_002 * 22);
     expect(await scroller(page).evaluate((el) => el.scrollTop)).toBe(target);
     expect(Math.round(((await row(page, "big/file-005000.txt").boundingBox())?.y ?? -1) - top)).toBe(0);
@@ -600,7 +600,7 @@ test.describe("画面の文字の大きさとツリー(M4.6 の T69b、ADR-013 �
   async function openBig(page: Page): Promise<void> {
     await open(page, projectsSnapshot([APP]), appListings({ [listingKey(APP.id, "big")]: listed(manyFiles(10_000)) }));
     await setMockListing(page, listingKey(APP.id, ""), listed([["big", "directory"]]));
-    await emitEvent(page, "tree-changed", { projectId: APP.id, dirs: [""], fullReload: false });
+    await emitEvent(page, "tree-changed", { projectId: APP.id, dirs: [""], paths: [], fullReload: false });
     await row(page, "big").dblclick();
     await expect(row(page, "big/file-000001.txt")).toBeVisible();
   }

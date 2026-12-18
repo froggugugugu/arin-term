@@ -5,7 +5,7 @@ import type { DirListing } from "../ipc/generated/DirListing";
 import type { ProjectCardSnapshot } from "../ipc/generated/ProjectCardSnapshot";
 import { createFakeIpc, type Deferred, deferred, sampleSnapshot } from "../test/fakeIpc";
 import { createAppStore } from "./appStore";
-import { activeTreeModel, activeTreeRows } from "./selectors";
+import { activeRecentRows, activeTreeModel, activeTreeRows } from "./selectors";
 import { createTreeController, createTreeStore } from "./treeStore";
 import { createUiStore } from "./uiStore";
 
@@ -43,6 +43,9 @@ function setup(saved: Record<string, string[] | Deferred<string[]>> = {}) {
   const holdKeys = new Set<string>();
   /** 展開状態を送る予約(手で流す)。 */
   const saveRuns: Array<() => void> = [];
+  /** 偽の時計と、目印が消える時刻のタイマー(手で進める)。 */
+  const clock = { now: 0 };
+  const timers: Array<{ at: number; run: () => void }> = [];
   const fake = createFakeIpc({
     get_tree_expanded: ({ projectId }) => {
       const value = saved[projectId] ?? [];
@@ -75,7 +78,25 @@ function setup(saved: Record<string, string[] | Deferred<string[]>> = {}) {
         if (index >= 0) saveRuns.splice(index, 1);
       };
     },
+    now: () => clock.now,
+    scheduleExpiry: (run, delay) => {
+      const timer = { at: clock.now + delay, run };
+      timers.push(timer);
+      return () => {
+        const index = timers.indexOf(timer);
+        if (index >= 0) timers.splice(index, 1);
+      };
+    },
   });
+  /** 時計を進め、時刻の来たタイマーを流す。 */
+  const advance = (ms: number) => {
+    clock.now += ms;
+    for (const timer of timers.filter((x) => x.at <= clock.now)) {
+      timers.splice(timers.indexOf(timer), 1);
+      timer.run();
+    }
+  };
+  const marked = () => [...activeRecentRows(tree.getState())].sort();
   const flushSaves = () => {
     for (const run of saveRuns.splice(0)) run();
   };
@@ -101,6 +122,9 @@ function setup(saved: Record<string, string[] | Deferred<string[]>> = {}) {
     rowPaths,
     flushSaves,
     saveCalls,
+    advance,
+    marked,
+    timers,
   };
 }
 
@@ -146,7 +170,7 @@ describe("treeStore(ツリーの読み込みと保留)", () => {
     t.fs.set("p1:src", listed(file("a.ts"), file("new.txt")));
 
     // 未読込の docs の変更は無視し、読み込み済みの src だけを読み直す。
-    t.controller.handleTreeChange({ projectId: "p1", dirs: ["src", "docs"], fullReload: false });
+    t.controller.handleTreeChange({ projectId: "p1", dirs: ["src", "docs"], paths: [], fullReload: false });
     await settle();
 
     expect(t.listCalls().slice(2)).toEqual([{ projectId: "p1", path: "src" }]);
@@ -162,7 +186,7 @@ describe("treeStore(ツリーの読み込みと保留)", () => {
     t.controller.expand("src");
     await settle();
 
-    t.controller.handleTreeChange({ projectId: "p1", dirs: [], fullReload: true });
+    t.controller.handleTreeChange({ projectId: "p1", dirs: [], paths: [], fullReload: true });
     await settle();
 
     expect(t.listCalls().slice(2).map((c) => c.path)).toEqual(["", "src"]);
@@ -174,7 +198,7 @@ describe("treeStore(ツリーの読み込みと保留)", () => {
     t.show("p1");
     await settle();
 
-    t.controller.handleTreeChange({ projectId: "p2", dirs: [""], fullReload: true });
+    t.controller.handleTreeChange({ projectId: "p2", dirs: [""], paths: [], fullReload: true });
     await settle();
 
     expect(t.listCalls()).toHaveLength(1);
@@ -197,8 +221,8 @@ describe("treeStore(ツリーの読み込みと保留)", () => {
     t.ui.getState().startInlineEdit({ mode: "rename", projectId: "p1", path: "src/a.ts" });
     expect([...t.tree.getState().gate.holds].sort()).toEqual(["contextMenu", "nameInput"]);
     t.fs.set("p1:src", listed(file("a.ts"), file("c.ts")));
-    t.controller.handleTreeChange({ projectId: "p1", dirs: ["src"], fullReload: false });
-    t.controller.handleTreeChange({ projectId: "p1", dirs: ["docs", "src"], fullReload: false });
+    t.controller.handleTreeChange({ projectId: "p1", dirs: ["src"], paths: [], fullReload: false });
+    t.controller.handleTreeChange({ projectId: "p1", dirs: ["docs", "src"], paths: [], fullReload: false });
     await settle();
     expect(t.listCalls()).toHaveLength(before);
     expect(t.rowPaths()).not.toContain("src/c.ts");
@@ -296,8 +320,8 @@ describe("treeStore(ツリーの読み込みと保留)", () => {
     t.show("p1");
     await settle();
     t.holdKeys.add("p1:");
-    t.controller.handleTreeChange({ projectId: "p1", dirs: [""], fullReload: false });
-    t.controller.handleTreeChange({ projectId: "p1", dirs: [""], fullReload: false });
+    t.controller.handleTreeChange({ projectId: "p1", dirs: [""], paths: [], fullReload: false });
+    t.controller.handleTreeChange({ projectId: "p1", dirs: [""], paths: [], fullReload: false });
     const [older, newer] = t.held.get("p1:") ?? [];
 
     newer?.resolve(listed(dir("src"), file("b.ts")));
@@ -412,7 +436,7 @@ describe("treeStore(ツリーの読み込みと保留)", () => {
     t.show("p1");
     await settle();
     t.holdKeys.add("p1:");
-    t.controller.handleTreeChange({ projectId: "p1", dirs: [""], fullReload: false });
+    t.controller.handleTreeChange({ projectId: "p1", dirs: [""], paths: [], fullReload: false });
     const [beforeToggle] = t.held.get("p1:") ?? [];
 
     t.controller.reloadAll("p1");
@@ -433,7 +457,7 @@ describe("treeStore(ツリーの読み込みと保留)", () => {
     t.controller.select("a.ts");
     t.fs.set("p1:", listed(file("b.ts")));
 
-    t.controller.handleTreeChange({ projectId: "p1", dirs: [""], fullReload: false });
+    t.controller.handleTreeChange({ projectId: "p1", dirs: [""], paths: [], fullReload: false });
     await settle();
 
     expect(activeTreeModel(t.tree.getState())?.selected).toBeNull();
@@ -446,7 +470,7 @@ describe("treeStore(ツリーの読み込みと保留)", () => {
     t.show("p1");
     await settle();
     t.ui.getState().openTreeMenu("p1", { kind: "blank" }, { x: 0, y: 0 });
-    t.controller.handleTreeChange({ projectId: "p1", dirs: [""], fullReload: false });
+    t.controller.handleTreeChange({ projectId: "p1", dirs: [""], paths: [], fullReload: false });
     expect(t.tree.getState().gate.pending).toEqual([""]);
 
     t.show("p2");
@@ -555,7 +579,7 @@ describe("treeStore(ツリーの読み込みと保留)", () => {
 
     t.controller.dispose();
     t.held.get("p1:")?.[0]?.resolve(listed(file("a.ts")));
-    t.controller.handleTreeChange({ projectId: "p1", dirs: [""], fullReload: true });
+    t.controller.handleTreeChange({ projectId: "p1", dirs: [""], paths: [], fullReload: true });
     t.show("p2");
     t.ui.getState().openTreeMenu("p1", { kind: "blank" }, { x: 0, y: 0 });
     t.controller.expand("src");
@@ -670,6 +694,80 @@ describe("展開状態の保存と復元(T59a。FR-020)", () => {
       { projectId: "p2" },
     ]);
     expect(t.rowPaths()).toEqual(["src"]);
+  });
+});
+
+describe("最近変わった項目の目印(T59b)", () => {
+  async function srcOpen() {
+    const t = setup();
+    t.fs.set("p1:", listed(dir("src"), file("README.md")));
+    t.fs.set("p1:src", listed(dir("lib"), file("b.ts")));
+    t.show("p1");
+    await settle();
+    t.controller.expand("src");
+    await settle();
+    return t;
+  }
+
+  it("変わった項目に目印が付き_30_秒で消え_そのあとタイマーは止まる", async () => {
+    const t = await srcOpen();
+    expect(t.timers).toHaveLength(0);
+
+    t.controller.handleTreeChange({ projectId: "p1", dirs: ["src"], paths: ["src/b.ts"], fullReload: false });
+    expect(t.marked()).toEqual(["src/b.ts"]);
+    expect(t.timers).toHaveLength(1);
+
+    t.advance(29_999);
+    expect(t.marked()).toEqual(["src/b.ts"]);
+    t.advance(1);
+    expect(t.marked()).toEqual([]);
+    expect(t.timers).toHaveLength(0);
+  });
+
+  it("閉じたフォルダの中の変更はそのフォルダに付き_開くと項目に移る", async () => {
+    const t = await srcOpen();
+    t.controller.collapse("src");
+    t.controller.handleTreeChange({ projectId: "p1", dirs: ["src"], paths: ["src/b.ts"], fullReload: false });
+    expect(t.marked()).toEqual(["src"]);
+
+    t.controller.expand("src");
+    expect(t.marked()).toEqual(["src/b.ts"]);
+  });
+
+  it("全部読み直しの印では付けない", async () => {
+    const t = await srcOpen();
+    t.controller.handleTreeChange({ projectId: "p1", dirs: [], paths: [], fullReload: true });
+    expect(t.marked()).toEqual([]);
+    expect(t.timers).toHaveLength(0);
+  });
+
+  it("保留中も目印は付く", async () => {
+    const t = await srcOpen();
+    t.ui.getState().openTreeMenu("p1", { kind: "blank" }, { x: 0, y: 0 });
+    t.controller.handleTreeChange({ projectId: "p1", dirs: [""], paths: ["README.md"], fullReload: false });
+    expect(t.marked()).toEqual(["README.md"]);
+  });
+
+  it("あとから届いた目印は数え直し_タイマーは次に消える時刻に合わせ直す", async () => {
+    const t = await srcOpen();
+    t.controller.handleTreeChange({ projectId: "p1", dirs: ["src"], paths: ["src/b.ts"], fullReload: false });
+    t.advance(10_000);
+    t.controller.handleTreeChange({ projectId: "p1", dirs: [""], paths: ["README.md"], fullReload: false });
+    expect(t.timers).toHaveLength(1);
+
+    t.advance(20_000);
+    expect(t.marked()).toEqual(["README.md"]);
+    expect(t.timers).toHaveLength(1);
+    t.advance(10_000);
+    expect(t.marked()).toEqual([]);
+    expect(t.timers).toHaveLength(0);
+  });
+
+  it("破棄するとタイマーを止める", async () => {
+    const t = await srcOpen();
+    t.controller.handleTreeChange({ projectId: "p1", dirs: ["src"], paths: ["src/b.ts"], fullReload: false });
+    t.controller.dispose();
+    expect(t.timers).toHaveLength(0);
   });
 });
 

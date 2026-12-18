@@ -97,7 +97,7 @@ async function typeAtEnd(page: Page, text: string): Promise<void> {
 }
 
 /** 選択中のプロジェクトの docs が外で変わった(本物の Rust の監視の知らせ)。 */
-const docsChanged = (page: Page) => emitEvent(page, "tree-changed", { projectId: APP.id, dirs: ["docs"], fullReload: false });
+const docsChanged = (page: Page) => emitEvent(page, "tree-changed", { projectId: APP.id, dirs: ["docs"], paths: [], fullReload: false });
 
 // 各テストの終わりに、画面の失敗(例外、通信の失敗の報告)が無かったことを見る(AC-E13 の [arin:frontend-error] の元)。
 test.afterEach(async ({ page }) => {

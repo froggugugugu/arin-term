@@ -25,7 +25,13 @@ import type { TreeRow as TreeRowValue } from "../../logic/tree/treeModel";
 import { nameOf } from "../../logic/tree/treePath";
 import { computeRowWindow, revealRowOffset } from "../../logic/tree/virtualWindow";
 import type { Actions } from "../../state/actions";
-import { activeTreeModel, activeTreeRows, multiSelectionPaths, selectedTreeTarget } from "../../state/selectors";
+import {
+  activeRecentRows,
+  activeTreeModel,
+  activeTreeRows,
+  multiSelectionPaths,
+  selectedTreeTarget,
+} from "../../state/selectors";
 import type { TreeState, TreeStore } from "../../state/treeStore";
 import type { InlineEdit, UiStore } from "../../state/uiStore";
 import { ContextMenu } from "../menu/ContextMenu";
@@ -158,6 +164,8 @@ export function FileTreeView({ project, tree, ui, actions }: FileTreeViewProps) 
   const selected = useStore(tree, (s) => (isMine(s) ? (activeTreeModel(s)?.selected ?? null) : null));
   // 選んでいる行のすべて(複数の選択。selected は最後に触った行)。
   const selection = useStore(tree, (s) => (isMine(s) ? (activeTreeModel(s)?.selection ?? NO_SELECTION) : NO_SELECTION));
+  // 最近変わった項目の目印を出す行(T59b)。
+  const changedRows = useStore(tree, (s) => (isMine(s) ? activeRecentRows(s) : NO_SELECTION));
   // ルートの中身がまだ届いていない(表示中のツリーに切り替わる前も含む)。
   const rootPending = useStore(tree, (s) => {
     const model = isMine(s) ? activeTreeModel(s) : null;
@@ -498,6 +506,7 @@ export function FileTreeView({ project, tree, ui, actions }: FileTreeViewProps) 
         renaming={renaming}
         onRenameEnd={renaming ? onRenameEnd : undefined}
         dropActive={dropTarget !== null && dropTarget === row.path}
+        changed={changedRows.has(row.path)}
       />,
     );
   }

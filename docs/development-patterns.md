@@ -60,6 +60,7 @@
 - カードの状態の見回り(`src-tauri/src/status_patrol.rs`。実行中の印 T57b・ブランチ名 T57e)はルートの見回りと同じスレッドで 1 秒ごとに回す(スレッドを増やさない)。前面は `try_with` で待たずに調べ、調べられないもの(`Unknown`・ロックが取れない)は印を変えない。値が変わったときだけ `notify` する
 - ブランチ名は `.git/HEAD` を読むだけ(`arin-platform/src/git/`。git のコマンドを実行しない)。worktree の `gitdir:` の先はルートの外でもよいが、読むのは `HEAD` という名前のふつうのファイル 1 つだけ(`O_NOFOLLOW`・`O_NONBLOCK`・大きさの上限)。`.git`・`HEAD` のシンボリックリンクは辿らない
 - ツリーの展開状態(T59a)は `treeStore` が保存値を読んで開き直し(`src/logic/tree/expandedRestore.ts`)、開き直しが済むまでは送らない(途中の状態で保存値を上書きしない)。送るのは見えている展開だけ(閉じたフォルダの下で覚えている展開は送らない)。送る間隔は `createCoalescer` でまとめる
+- 最近変わった項目の目印(T59b)は `tree-changed` の `paths` を `treeStore` の `recentChanges`(プロジェクトごと)に入れ、30 秒で消す。規則は `src/logic/tree/recentChanges.ts`(時刻は引数)。閉じたフォルダへの付け替えは描くとき(`selectors.activeRecentRows`)に決めるので、表には項目のパスのまま持つ。タイマーは目印があるあいだだけ 1 つ(`scheduleExpiry`。テストは偽の時計 `now`)。アプリ自身の操作の変更も監視から届くので同じく付く(【要確認】4 の A)
 - ターミナルの Shift+Enter は `ESC`+`CR` を送る(`src/logic/keys/newline.ts`。表より先に判定する。表には載せない)
 - 設定の知らせは写しの `notice` と別に持つ(Rust は `AppSettings`、画面は `uiStore` の `settingsNotice`)。中身は設定ファイルの問題と「設定ファイルを開く…」の結果(開けなかった・見本を作れなかった)の 2 つを 1 行にまとめたもの。開く結果の知らせは、次に開けたときと、読み直しで表か設定ファイルの問題の知らせが変わったときに消える。画面で閉じても、違う文の知らせが届けば出し直す
 

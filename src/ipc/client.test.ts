@@ -147,12 +147,12 @@ describe("src/ipc の包み", () => {
     const fake = createFakeIpc();
     const ipc = createIpc(fake.transport);
     const seen: TreeChange[] = [];
-    const change: TreeChange = { projectId: "p1", dirs: ["", "src"], fullReload: false };
+    const change: TreeChange = { projectId: "p1", dirs: ["", "src"], paths: [], fullReload: false };
 
     const unlisten = await ipc.onTreeChanged((c) => seen.push(c));
     fake.emit("tree-changed", change);
     unlisten();
-    fake.emit("tree-changed", { projectId: "p1", dirs: [], fullReload: true });
+    fake.emit("tree-changed", { projectId: "p1", dirs: [], paths: [], fullReload: true });
 
     expect(seen).toEqual([change]);
     expect(fake.listenerCount("tree-changed")).toBe(0);

@@ -11,6 +11,9 @@
 //! ルート自体の変更はルートの読み直しにする。変わったフォルダが上限(`MAX_CHANGED_DIRS`)を超えたら、
 //! 一覧ではなく「全部読み直し」の印だけにする。OS が伝えきれなかった印(`WatchBatch::rescan`)も全部読み直し。
 //! 結果のフォルダは相対パスの文字列のバイトの順に並べ、重複を除く(決定的)。
+//!
+//! 最近変わった項目の目印(FR-038、T59b)のため、変わった項目自体のパス(ルートを除く)も同じ順で集める。
+//! 上限(`MAX_CHANGED_PATHS`)を超えたら項目は付けない(フォルダの一覧は渡す)。全部読み直しの印では付けない。
 
 use std::collections::BTreeSet;
 use std::path::{Component, Path};
@@ -24,11 +27,16 @@ use crate::tree::types::TreeChange;
 /// 変わったフォルダの一覧で送る上限(【仮定】19)。これを超えたら全部読み直しにする。
 pub const MAX_CHANGED_DIRS: usize = 1000;
 
-/// まとめた変更。`full_reload` が真なら `dirs` は空。両方とも空なら送るものは無い。
+/// 変わった項目のパスで送る上限(T59b)。これを超えたら項目は付けない。
+pub const MAX_CHANGED_PATHS: usize = 500;
+
+/// まとめた変更。`full_reload` が真なら `dirs`・`paths` は空。`dirs` が空で全部読み直しでもなければ送るものは無い。
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ChangeBatch {
     /// 中身が変わったフォルダ(ルート基準。ルートは空の相対パス)。バイトの順で重複なし。
     pub dirs: Vec<RelPath>,
+    /// 変わった項目(ルート基準。ルートは含まない)。バイトの順で重複なし。上限を超えたら空。
+    pub paths: Vec<RelPath>,
     /// 全部読み直す。
     pub full_reload: bool,
 }
@@ -39,6 +47,7 @@ impl ChangeBatch {
     pub fn full_reload() -> Self {
         Self {
             dirs: Vec::new(),
+            paths: Vec::new(),
             full_reload: true,
         }
     }
@@ -55,6 +64,7 @@ impl ChangeBatch {
         TreeChange {
             project_id,
             dirs: self.dirs,
+            paths: self.paths,
             full_reload: self.full_reload,
         }
     }
@@ -69,6 +79,8 @@ pub fn summarize_changes(root: &Path, batch: &WatchBatch, rule: &ExclusionRule) 
         return ChangeBatch::full_reload();
     }
     let mut dirs = BTreeSet::new();
+    let mut paths = BTreeSet::new();
+    let mut too_many_paths = false;
     for path in &batch.paths {
         let Some(item) = relative_to_root(root, path) else {
             continue;
@@ -81,9 +93,17 @@ pub fn summarize_changes(root: &Path, batch: &WatchBatch, rule: &ExclusionRule) 
         if dirs.len() > MAX_CHANGED_DIRS {
             return ChangeBatch::full_reload();
         }
+        if !too_many_paths && !item.is_root() {
+            paths.insert(item);
+            if paths.len() > MAX_CHANGED_PATHS {
+                too_many_paths = true;
+                paths.clear();
+            }
+        }
     }
     ChangeBatch {
         dirs: dirs.into_iter().collect(),
+        paths: paths.into_iter().collect(),
         full_reload: false,
     }
 }

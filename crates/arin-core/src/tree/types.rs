@@ -39,6 +39,9 @@ pub struct TreeChange {
     pub project_id: ProjectId,
     /// 中身が変わったフォルダ(ルート基準。ルートは空の文字列)。`fullReload` が真なら空。
     pub dirs: Vec<RelPath>,
+    /// 変わった項目(ルート基準。ルートは含まない。最近変わった項目の目印。FR-038、T59b)。
+    /// 上限を超えたとき・`fullReload` が真のときは空。
+    pub paths: Vec<RelPath>,
     /// 全部読み直す(変更が多すぎた、OS が個々の変更を伝えきれなかった)。
     pub full_reload: bool,
 }

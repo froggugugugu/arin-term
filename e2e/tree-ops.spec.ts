@@ -806,7 +806,7 @@ test.describe("更新の保留(FR-037)", () => {
     // メニューの表示中。
     await rightClick(row(page, "a b.ts"));
     await setMockListing(page, listingKey(APP.id, ""), ADDED);
-    await emitEvent(page, "tree-changed", { projectId: APP.id, dirs: [""], fullReload: false });
+    await emitEvent(page, "tree-changed", { projectId: APP.id, dirs: [""], paths: [], fullReload: false });
     await page.waitForTimeout(300);
     expect(await rowPaths(page)).toEqual(before);
     await page.keyboard.press("Escape");
@@ -816,7 +816,7 @@ test.describe("更新の保留(FR-037)", () => {
     await chooseFromMenu(page, row(page, "a b.ts"), "名称変更…");
     const editing = await rowPaths(page);
     await setMockListing(page, listingKey(APP.id, ""), ROOT);
-    await emitEvent(page, "tree-changed", { projectId: APP.id, dirs: [""], fullReload: false });
+    await emitEvent(page, "tree-changed", { projectId: APP.id, dirs: [""], paths: [], fullReload: false });
     await page.waitForTimeout(300);
     expect(await rowPaths(page)).toEqual(editing);
     await expect(nameInput(page)).toBeFocused();
@@ -876,7 +876,7 @@ test.describe("表示だけの状態の片付け(部品が消えたとき・プ�
     const errors = collectPageErrors(page);
     await open(page, projectsSnapshot([APP]), appListings({ [listingKey(APP.id, "big")]: listed(many(500)) }));
     await setMockListing(page, listingKey(APP.id, ""), listed([["big", "directory"]]));
-    await emitEvent(page, "tree-changed", { projectId: APP.id, dirs: [""], fullReload: false });
+    await emitEvent(page, "tree-changed", { projectId: APP.id, dirs: [""], paths: [], fullReload: false });
     await toggle(page, "big").click();
     await expect(row(page, "big/file-0001.txt")).toBeVisible();
 
@@ -890,7 +890,7 @@ test.describe("表示だけの状態の片付け(部品が消えたとき・プ�
     await expect(nameInput(page)).toHaveCount(0);
     // 入力を取り消したので、保留が解けて外からの変更が出る。
     await setMockListing(page, listingKey(APP.id, ""), listed([["big", "directory"], ["zz-new.ts", "file"]]));
-    await emitEvent(page, "tree-changed", { projectId: APP.id, dirs: [""], fullReload: false });
+    await emitEvent(page, "tree-changed", { projectId: APP.id, dirs: [""], paths: [], fullReload: false });
     await scroller(page).evaluate((el) => {
       el.scrollTop = el.scrollHeight;
     });
@@ -950,7 +950,7 @@ test.describe("表示だけの状態の片付け(部品が消えたとき・プ�
   test("読めないフォルダを開くと知らせが出て_フォルダは閉じたまま", async ({ page }) => {
     await open(page, projectsSnapshot([APP]), appListings());
     await setMockListing(page, listingKey(APP.id, ""), listed([...ROOT_ENTRIES, ["secret", "directory"]]));
-    await emitEvent(page, "tree-changed", { projectId: APP.id, dirs: [""], fullReload: false });
+    await emitEvent(page, "tree-changed", { projectId: APP.id, dirs: [""], paths: [], fullReload: false });
     await expect(row(page, "secret")).toBeVisible();
     // 表に無いフォルダの問い合わせは失敗する(権限の無いフォルダなど)。
     await setMockReply(page, "list_directory", { error: "Permission denied" });

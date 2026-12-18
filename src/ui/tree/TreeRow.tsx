@@ -22,7 +22,12 @@ export interface TreeRowProps {
   onRenameEnd?: ((end: InlineEditEnd, name: string) => void) | undefined;
   /** ドラッグ中で、ここに落とせる(このフォルダへ移す・写す。T43d)。 */
   dropActive?: boolean;
+  /** 最近変わった(自身か、閉じた中の項目。T59b)。行の右端に小さな点を出す。 */
+  changed?: boolean;
 }
+
+/** 最近変わった項目の目印の読み上げの名前(色だけに頼らない。T59b)。 */
+export const RECENTLY_CHANGED_LABEL = "最近変更";
 
 /** フォルダとして描く種類(フォルダへのリンクもフォルダのアイコン。開閉はしない)。 */
 const isFolderKind = (kind: TreeRowValue["kind"]) => kind === "directory" || kind === "directoryLink";
@@ -36,6 +41,7 @@ const isLinkKind = (kind: TreeRowValue["kind"]) => kind === "directoryLink" || k
  * 右クリックとドラッグ(pointer のイベント。T43d)はツリー(FileTreeView)が data-path と data-kind で対象を引いて受ける。
  * ドラッグ中に落とせる先のフォルダの行は data-drop-active で強調する(TreeDrag.css)。
  * 名称変更の入力中は、名前の代わりに入力欄を出す(行の高さは変えない。T43c)。
+ * 最近変わった行は右端に小さな点を出す(読み上げの名前つき。T59b)。
  */
 export const TreeRow = memo(function TreeRow({
   row,
@@ -47,6 +53,7 @@ export const TreeRow = memo(function TreeRow({
   renaming = false,
   onRenameEnd,
   dropActive = false,
+  changed = false,
 }: TreeRowProps) {
   const onToggleClick = (event: MouseEvent) => {
     event.stopPropagation();
@@ -109,6 +116,14 @@ export const TreeRow = memo(function TreeRow({
           <span className="tree-row__name">{row.name}</span>
         )}
         {row.loading && <span className="tree-spinner" data-testid="tree-row-spinner" aria-hidden="true" />}
+        {changed && !renaming && (
+          <span
+            className="tree-row__changed"
+            role="img"
+            aria-label={RECENTLY_CHANGED_LABEL}
+            data-testid="tree-row-changed"
+          />
+        )}
       </span>
     </div>
   );

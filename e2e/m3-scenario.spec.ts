@@ -393,7 +393,7 @@ test.describe("M3 のシナリオ(PRD §8 UI のツリーの操作)", () => {
     await hoverDropTarget(page, row(page, "docs"));
     const added: Entries = Array.from({ length: 100 }, (_, i) => [`new-${String(i).padStart(3, "0")}.ts`, "file"] as const);
     await setMockListing(page, listingKey(APP.id, "src"), listed([["lib", "directory"], ...added, ["main.ts", "file"]]));
-    await emitEvent(page, "tree-changed", { projectId: APP.id, dirs: ["src"], fullReload: false });
+    await emitEvent(page, "tree-changed", { projectId: APP.id, dirs: ["src"], paths: [], fullReload: false });
     await settle(page);
     expect(await listedCount(page, APP.id, "src"), "ドラッグ中は読み直さない").toBe(srcLoads);
     expect(await rowPaths(page)).toEqual(beforeDrag);
@@ -422,7 +422,7 @@ test.describe("M3 のシナリオ(PRD §8 UI のツリーの操作)", () => {
     const docsLoads = await listedCount(page, APP.id, "docs");
     // 外から docs/helper.ts が消された。メニューの表示中なので読み直さない。
     await setMockListing(page, listingKey(APP.id, "docs"), "pending");
-    await emitEvent(page, "tree-changed", { projectId: APP.id, dirs: ["docs"], fullReload: false });
+    await emitEvent(page, "tree-changed", { projectId: APP.id, dirs: ["docs"], paths: [], fullReload: false });
     await settle(page);
     expect(await listedCount(page, APP.id, "docs"), "メニューの表示中は読み直さない").toBe(docsLoads);
     await setMockReply(page, "rename_entry", { ok: { kind: "notFound" } });
@@ -498,7 +498,7 @@ test.describe("M3 のシナリオ(PRD §8 UI のツリーの操作)", () => {
       listingKey(APP.id, "src"),
       listed([...SRC_ENTRIES, ["new.txt", "file"]]),
     );
-    await emitEvent(page, "tree-changed", { projectId: APP.id, dirs: ["src"], fullReload: false });
+    await emitEvent(page, "tree-changed", { projectId: APP.id, dirs: ["src"], paths: [], fullReload: false });
     await settle(page);
     expect((await listedPaths(page, APP.id)).length, "隠れたプロジェクトのフォルダは読まない").toBe(appLoads);
 
@@ -531,7 +531,7 @@ test.describe("M3 のシナリオ(PRD §8 UI のツリーの操作)", () => {
     await expect(row(page, "src/main.ts")).toHaveAttribute("aria-selected", "true");
     // B のフォルダは、戻ったあとは読まない。
     const logLoads = (await listedPaths(page, LOG.id)).length;
-    await emitEvent(page, "tree-changed", { projectId: LOG.id, dirs: [""], fullReload: false });
+    await emitEvent(page, "tree-changed", { projectId: LOG.id, dirs: [""], paths: [], fullReload: false });
     await settle(page);
     expect((await listedPaths(page, LOG.id)).length).toBe(logLoads);
     expect(errors).toEqual([]);
