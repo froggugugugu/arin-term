@@ -624,6 +624,65 @@ fn 表示名を変えると写しと状態ファイルの_custom_name_が変わ�
     );
 }
 
+fn タブ名を変えると写しの名前が変わり_空で自動に戻る(
+    handle: &AppHandle<MockRuntime>,
+    window: &WebviewWindow<MockRuntime>,
+    _ctx: &Ctx,
+) {
+    // 計画書 T57d、FR-046。
+    let before = snapshot(handle, window);
+    let tab = before.terminals[0].clone();
+    let label_of = |s: &AppSnapshot| -> (String, bool) {
+        let t = s
+            .terminals
+            .iter()
+            .find(|t| t.id == tab.id)
+            .expect("タブが無い");
+        (t.label.clone(), t.custom_label)
+    };
+    assert!(!tab.custom_label);
+
+    call_ok::<()>(
+        handle,
+        window,
+        "rename_terminal",
+        json!({ "terminalId": tab.id, "name": " ビルド " }),
+    );
+    assert_eq!(
+        label_of(&snapshot(handle, window)),
+        ("ビルド".to_owned(), true)
+    );
+
+    // 制御文字は失敗にして何も変えない。
+    let s = snapshot(handle, window);
+    let bad = call(
+        handle,
+        window,
+        "rename_terminal",
+        json!({ "terminalId": tab.id, "name": "a\tb" }),
+    );
+    assert!(bad.is_err(), "タブを含む名前を受け付けた");
+    assert_eq!(snapshot(handle, window), s);
+
+    // 閉じたタブは失敗にせず、何も変えない。
+    call_ok::<()>(
+        handle,
+        window,
+        "rename_terminal",
+        json!({ "terminalId": "terminal-999", "name": "x" }),
+    );
+    assert_eq!(snapshot(handle, window), s);
+
+    // 空にすると自動の名前に戻る。
+    call_ok::<()>(
+        handle,
+        window,
+        "rename_terminal",
+        json!({ "terminalId": tab.id, "name": "" }),
+    );
+    assert_eq!(label_of(&snapshot(handle, window)), (tab.label, false));
+}
+
 fn 絶対パスのコピーは偽のペーストボードに正規化したパスを書き選択を変えない(
     handle: &AppHandle<MockRuntime>,
     window: &WebviewWindow<MockRuntime>,
@@ -1031,6 +1090,10 @@ const CHECKS: &[(&str, Check)] = &[
     (
         "表示名を変えると写しと状態ファイルの_custom_name_が変わりフォルダ名は変わらない",
         表示名を変えると写しと状態ファイルの_custom_name_が変わりフォルダ名は変わらない,
+    ),
+    (
+        "タブ名を変えると写しの名前が変わり_空で自動に戻る",
+        タブ名を変えると写しの名前が変わり_空で自動に戻る,
     ),
     (
         "絶対パスのコピーは偽のペーストボードに正規化したパスを書き選択を変えない",

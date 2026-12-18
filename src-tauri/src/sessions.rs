@@ -843,6 +843,24 @@ impl SessionRegistry {
         Ok(moved)
     }
 
+    /// タブ名を手で変える(T57d、FR-046)。空なら自動の名前に戻す。写しを送る(保存はしない)。
+    /// 確定までのあいだにタブが閉じていたら何もしない(失敗にしない)。
+    ///
+    /// # Errors
+    ///
+    /// 名前が使えないとき(制御文字・長すぎる)。何も変えない。
+    pub fn rename_terminal(&self, id: &TerminalId, name: &str) -> Result<(), SessionError> {
+        let renamed = ignore_closed(
+            lock(&self.inner.workspace)
+                .rename_terminal(id, name)
+                .map(|()| true),
+        )?;
+        if renamed {
+            self.notify();
+        }
+        Ok(())
+    }
+
     /// エディタのタブを同じプロジェクトのエディタの中で動かす(タブのドラッグ。ADR-019)。変わったときだけ写しを送る。
     /// そのエディタが無い(ドラッグのあいだに閉じた)ときは、失敗にせず何もしない(`ignore_closed` と同じ)。
     ///

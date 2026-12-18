@@ -246,7 +246,7 @@ impl Workspace {
                 terminal_id: tab.id.clone(),
                 project_id: Some(tab.project.clone()),
                 project_name: self.projects.get(&tab.project).map(Project::name),
-                label: tab.label.clone(),
+                label: tab.display_label().to_owned(),
             })
             .collect()
     }
@@ -379,7 +379,8 @@ impl Workspace {
             .map(|tab| TerminalTabSnapshot {
                 id: tab.id.clone(),
                 project_id: Some(tab.project.clone()),
-                label: tab.label.clone(),
+                label: tab.display_label().to_owned(),
+                custom_label: tab.custom_label.is_some(),
                 status: self
                     .terminals
                     .get(&tab.id)

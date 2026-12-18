@@ -125,6 +125,17 @@
   display: block;
 }
 
+/* タブ名の入力中(T57d)。タブの形と高さはそのまま、名前の位置にツリーと同じ入力欄(.tree-name-input)を置く。 */
+.tab-bar__item--renaming {
+  cursor: text;
+}
+
+.tab-name-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--font-size-m);
+}
+
 .tab-bar__item--selected .tab-bar__tab {
   font-weight: var(--font-weight-strong);
 }

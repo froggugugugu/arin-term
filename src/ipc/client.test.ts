@@ -312,12 +312,14 @@ describe("プロジェクトの操作(T33c)", () => {
     await expect(ipc.setProjectColor(PROJECT, "teal")).resolves.toBeUndefined();
     await expect(ipc.copyProjectPath(PROJECT)).resolves.toBeUndefined();
     await expect(ipc.renameProject(PROJECT, "お仕事")).resolves.toBeUndefined();
+    await expect(ipc.renameTerminal("terminal-1", "ビルド")).resolves.toBeUndefined();
 
     expect(fake.calls).toEqual([
       { command: "select_project", args: { projectId: PROJECT } },
       { command: "set_project_color", args: { projectId: PROJECT, color: "teal" } },
       { command: "copy_project_path", args: { projectId: PROJECT } },
       { command: "rename_project", args: { projectId: PROJECT, name: "お仕事" } },
+      { command: "rename_terminal", args: { terminalId: "terminal-1", name: "ビルド" } },
     ]);
   });
 

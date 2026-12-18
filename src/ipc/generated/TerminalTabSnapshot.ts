@@ -17,9 +17,13 @@ id: TerminalId,
  */
 projectId: ProjectId | null, 
 /**
- * タブの表示名(「ターミナル N」)。
+ * タブの表示名(手で付けた名前。無ければ「ターミナル N」。T57d)。
  */
 label: string, 
+/**
+ * `label` が手で付けた名前か(T57d、FR-046)。真なら画面は前面のプロセス名より先に `label` を出す。
+ */
+customLabel: boolean, 
 /**
  * 状態。
  */

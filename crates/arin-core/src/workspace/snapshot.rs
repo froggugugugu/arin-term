@@ -242,8 +242,10 @@ pub struct TerminalTabSnapshot {
     /// 持ち主のプロジェクト。いまは必ず値がある(M1 の 9 枚の検証画面の `null` は M4 の T49d で無くなった。
     /// 写しの形を変えないため、型は `null` を取りうるままにしてある)。
     pub project_id: Option<ProjectId>,
-    /// タブの表示名(「ターミナル N」)。
+    /// タブの表示名(手で付けた名前。無ければ「ターミナル N」。T57d)。
     pub label: String,
+    /// `label` が手で付けた名前か(T57d、FR-046)。真なら画面は前面のプロセス名より先に `label` を出す。
+    pub custom_label: bool,
     /// 状態。
     pub status: TerminalStatus,
     /// アテンションの印(フォーカス中でないあいだに BEL・OSC 9・OSC 777 があった。フォーカス中になると消える。

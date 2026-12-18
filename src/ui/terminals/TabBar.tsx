@@ -10,6 +10,7 @@ import { useReorderDrag } from "../shell/useReorderDrag";
 import { ATTENTION_LABEL } from "./TileTitleBar";
 import type { EditorTab, EditorTabId, ProjectColor, TerminalTab, TerminalTabId } from "../snapshotTypes";
 import { CloseIcon, FileIcon, PlusIcon } from "../tree/icons";
+import { type InlineEditEnd, InlineNameInput } from "../tree/InlineNameInput";
 
 interface TabBarProps {
   /** 選択中のプロジェクトのタブ(タブの順)。 */
@@ -43,6 +44,8 @@ interface TabBarProps {
   onMoveEditor?: (id: EditorTabId, toIndex: number) => void;
   /** 右クリックのメニューでタブをまとめて閉じる(ADR-019)。動作中・未保存の確認は操作の側が出す。 */
   onCloseTabs?: (terminalIds: readonly TerminalTabId[], editorIds: readonly EditorTabId[]) => void;
+  /** ターミナルのタブ名を手で変えた(T57d)。空なら自動の名前に戻す(Rust)。名前が変わったときだけ呼ぶ。 */
+  onRenameTerminal?: (id: TerminalTabId, name: string) => void;
 }
 
 /** 開いている右クリックのメニュー(対象のタブと、開いた位置)。タブバーの余白で開いたなら対象は null。 */
@@ -94,7 +97,10 @@ const MOVE_KEYS: Readonly<Record<string, string>> = {
  *   (「同じ種類の中だけ」)。閉じるボタンからは始めない。並びは Rust が持ち、写しで届く
  * - 右クリック(または Shift+F10)で「新規ターミナル」「タブを閉じる」「ほかのタブを閉じる」「これより右を閉じる」
  *   (src/logic/menu/tabMenu.ts)。「右」は見えている並び(ターミナル → エディタ)での右。タブの無いところ(余白と「+」)の
- *   右クリックは「新規ターミナル」だけ
+ *   右クリックは「新規ターミナル」だけ。ターミナルのタブでは最後に「名前を変更…」(T57d)
+ * - タブ名(T57d・T57c。src/logic/terminal/tabTitle.ts): 手で付けた名前 → 前面のプロセス名 → 「ターミナル N」の順。
+ *   ダブルクリックか「名前を変更…」で、タブの位置に名前の入力欄を出す(ツリーとカードと同じ InlineNameInput。Return で確定、
+ *   Esc とフォーカスが外れたら取り消し。IME の変換中の Return では確定しない)。空で確定すると自動の名前に戻る
  */
 export function TabBar({
   tabs,
@@ -115,6 +121,7 @@ export function TabBar({
   onMoveTerminal,
   onMoveEditor,
   onCloseTabs,
+  onRenameTerminal,
 }: TabBarProps) {
   const newKey = shortcutLabel(shortcuts, "terminal.new-tab");
   const newAriaKey = ariaKeyShortcuts(shortcuts, "terminal.new-tab");
@@ -135,6 +142,15 @@ export function TabBar({
   // Tab で止まるタブ: 表示中のタブ。表示中が並びに無ければ最初のタブ。
   const focusableKey = selectedKey !== null && keys.includes(selectedKey) ? selectedKey : (keys[0] ?? null);
   const [menu, setMenu] = useState<TabMenuState | null>(null);
+  // 名前を入力しているターミナルのタブ(T57d。表示だけの状態なので部品の中に持つ)。
+  const [renamingId, setRenamingId] = useState<TerminalTabId | null>(null);
+  const endRename = (terminal: TerminalTab, end: InlineEditEnd, name: string) => {
+    setRenamingId(null);
+    // 確定は名前が変わったときだけ送る(前後の空白は Rust が除く)。取り消し(Esc・外れた)は何も呼ばない。
+    if (end === "commit" && name.trim() !== terminalTitle(terminal)) onRenameTerminal?.(terminal.id, name);
+    // Return・Esc はタブへフォーカスを戻す(外れたときは移った先のまま)。ボタンは描き直したあとにできる。
+    if (end !== "blur") requestAnimationFrame(() => tabRefs.current.get(terminalKey(terminal.id))?.focus());
+  };
   const onReorderPointerDown = useReorderDrag({
     axis: "x",
     onReorder: (group, id, toIndex) => {
@@ -173,6 +189,10 @@ export function TabBar({
       return;
     }
     if (target === null) return;
+    if (command === "rename") {
+      if (target.kind === "terminal" && onRenameTerminal !== undefined) setRenamingId(target.id);
+      return;
+    }
     const { terminalIds, editorIds } = tabsToClose(order, target, command);
     onCloseTabs?.(terminalIds, editorIds);
   };
@@ -237,6 +257,36 @@ export function TabBar({
         {tabs.map((terminal) => {
           const key = terminalKey(terminal.id);
           const selected = key === selectedKey;
+          const title = terminalTitle(terminal);
+          if (terminal.id === renamingId) {
+            return (
+              <div
+                key={terminal.id}
+                role="presentation"
+                className={
+                  selected
+                    ? "tab-bar__item tab-bar__item--selected tab-bar__item--renaming project-colored"
+                    : "tab-bar__item tab-bar__item--renaming project-colored"
+                }
+                style={projectColorStyle(color)}
+                data-testid="tab-item-renaming"
+                // 入力欄の上の押下で並べ替えのドラッグを始めない(src/ui/shell/useReorderDrag.ts)。
+                data-reorder-ignore=""
+              >
+                <span className="tab-bar__tab">
+                  <span className="project-dot tab-bar__dot" aria-hidden="true" />
+                  <InlineNameInput
+                    initialName={title}
+                    selection={{ start: 0, end: title.length }}
+                    label="タブの名前"
+                    className="tab-name-input"
+                    testId="tab-name-input"
+                    onEnd={(end, name) => endRename(terminal, end, name)}
+                  />
+                </span>
+              </div>
+            );
+          }
           return (
             <div
               key={terminal.id}
@@ -258,13 +308,16 @@ export function TabBar({
                 aria-controls={selected ? panelId : undefined}
                 aria-keyshortcuts="Delete"
                 tabIndex={key === focusableKey ? 0 : -1}
-                title={`${projectName}: ${terminalTitle(terminal)}`}
+                title={`${projectName}: ${title}`}
                 onClick={() => {
                   if (!selected) onSelect(terminal.id);
                 }}
+                onDoubleClick={() => {
+                  if (onRenameTerminal !== undefined) setRenamingId(terminal.id);
+                }}
               >
                 <span className="project-dot tab-bar__dot" aria-hidden="true" />
-                <span className="tab-bar__label">{terminalTitle(terminal)}</span>
+                <span className="tab-bar__label">{title}</span>
                 {terminal.attention && (
                   <span
                     className="attention-dot tab-bar__attention"
@@ -278,7 +331,7 @@ export function TabBar({
                 type="button"
                 className="tab-bar__close"
                 data-reorder-ignore=""
-                aria-label={`「${terminalTitle(terminal)}」を閉じる`}
+                aria-label={`「${title}」を閉じる`}
                 title={closeKey === null ? "タブを閉じる" : `タブを閉じる(${closeKey})`}
                 tabIndex={-1}
                 onClick={() => onClose(terminal.id)}

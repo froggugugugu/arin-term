@@ -170,6 +170,16 @@ impl Workspace {
         changed
     }
 
+    /// タブ名を手で変える(T57d、FR-046)。前後の空白を除き、空なら自動の名前(「ターミナル N」)に戻す。
+    /// 写しの `label`・`customLabel` と終了の確認の一覧の名前が変わる(写しを送るのは呼び出し側)。保存しない。
+    ///
+    /// # Errors
+    ///
+    /// その ID のタブが無いとき、名前に制御文字があるとき・長すぎるとき。どの場合も何も変えない。
+    pub fn rename_terminal(&mut self, id: &TerminalId, name: &str) -> Result<(), TerminalError> {
+        self.tabs.rename(id, name)
+    }
+
     /// その ID のターミナルがあるか。
     ///
     /// # Errors

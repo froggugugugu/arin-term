@@ -11,7 +11,7 @@ const ORDER = [T1, T2, E1, E2];
 /** 閉じる 3 つの項目(「新規ターミナル」と区切りのあと)。 */
 const enabled = (order: readonly TabRef[], target: TabRef) =>
   all(order, target)
-    .slice(2)
+    .slice(2, 5)
     .map((row) => (row === "-" ? row : [row[0], row[1]]));
 const all = (order: readonly TabRef[], target: TabRef | null, canAdd = true) =>
   buildTabMenu(order, target, canAdd).map((entry) =>
@@ -20,7 +20,14 @@ const all = (order: readonly TabRef[], target: TabRef | null, canAdd = true) =>
 
 describe("buildTabMenu", () => {
   it("先頭に新規ターミナル_区切りのあとに閉じる 3 つの項目", () => {
-    expect(all(ORDER, T2)).toEqual([
+    expect(all(ORDER, E1)).toEqual([
+      ["新規ターミナル", true, "new-terminal"],
+      "-",
+      ["タブを閉じる", true, "close"],
+      ["ほかのタブを閉じる", true, "close-others"],
+      ["これより右を閉じる", true, "close-right"],
+    ]);
+    expect(all(ORDER, T2).slice(0, 5)).toEqual([
       ["新規ターミナル", true, "new-terminal"],
       "-",
       ["タブを閉じる", true, "close"],
@@ -29,6 +36,12 @@ describe("buildTabMenu", () => {
     ]);
     // エディタのタブの上でも同じ(開くのはターミナル)
     expect(all(ORDER, E1)[0]).toEqual(["新規ターミナル", true, "new-terminal"]);
+  });
+
+  it("ターミナルのタブでは最後に区切りと「名前を変更…」を出す(T57d)_エディタのタブには出さない", () => {
+    expect(all(ORDER, T1).slice(5)).toEqual(["-", ["名前を変更…", true, "rename"]]);
+    expect(all(ORDER, E1)).toHaveLength(5);
+    expect(all(ORDER, E1)).not.toContainEqual(["名前を変更…", true, "rename"]);
   });
 
   it("タブバーの余白(対象のタブなし)では新規ターミナルだけ", () => {

@@ -64,6 +64,8 @@ export interface CommandMap {
   select_terminal: { args: { terminalId: TerminalId }; result: null };
   /** タブの並べ替え(ADR-019)。toIndex は同じプロジェクトの同じ種類のタブの並びで、動かしたあとの位置。 */
   move_terminal_tab: { args: { terminalId: TerminalId; toIndex: number }; result: null };
+  /** タブ名を手で変える(T57d。FR-046)。前後の空白の除去・空なら自動の名前に戻す・制御文字と長さの検査は Rust。 */
+  rename_terminal: { args: { terminalId: TerminalId; name: string }; result: null };
   move_editor_tab: { args: { editorId: EditorId; toIndex: number }; result: null };
   /**
    * タブをまとめて閉じる(タブの右クリックのメニュー。ADR-019)。dirtyEditorIds は画面が未保存と知っているエディタ。
@@ -320,6 +322,11 @@ export interface ArinIpc {
   selectTerminal(id: TerminalId): Promise<void>;
   /** ターミナルのタブを、同じプロジェクトのターミナルのタブの中で toIndex(動かしたあとの位置)へ動かす。 */
   moveTerminalTab(id: TerminalId, toIndex: number): Promise<void>;
+  /**
+   * タブ名を手で変える(T57d。FR-046)。入力をそのまま送る(前後の空白の除去・空なら自動の名前に戻すのは Rust)。
+   * 制御文字・長すぎる名前は失敗(文言)。結果は写しの label・customLabel で届く。
+   */
+  renameTerminal(id: TerminalId, name: string): Promise<void>;
   /** エディタのタブを、同じプロジェクトのエディタのタブの中で toIndex(動かしたあとの位置)へ動かす。 */
   moveEditorTab(id: EditorId, toIndex: number): Promise<void>;
   /**
@@ -617,6 +624,7 @@ export function createIpc(transport: IpcTransport): ArinIpc {
     closeTerminal: (terminalId) => done(invoke("close_terminal", { terminalId })),
     selectTerminal: (terminalId) => done(invoke("select_terminal", { terminalId })),
     moveTerminalTab: (terminalId, toIndex) => done(invoke("move_terminal_tab", { terminalId, toIndex })),
+    renameTerminal: (terminalId, name) => done(invoke("rename_terminal", { terminalId, name })),
     moveEditorTab: (editorId, toIndex) => done(invoke("move_editor_tab", { editorId, toIndex })),
     closeTabs: (projectId, request) => invoke("close_tabs", { projectId, ...request }),
     ackTerminalOutput: (terminalId, bytes) =>

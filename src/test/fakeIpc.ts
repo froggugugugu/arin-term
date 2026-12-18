@@ -105,7 +105,7 @@ export function sampleTerminal(
   status: TerminalStatus,
   overrides: Partial<TerminalTabSnapshot> = {},
 ): TerminalTabSnapshot {
-  return { id, projectId: null, label: "ターミナル 1", status, attention: false, running: false, processName: null, ...overrides };
+  return { id, projectId: null, label: "ターミナル 1", status, attention: false, running: false, processName: null, customLabel: false, ...overrides };
 }
 
 /** 外から解決・失敗させられる Promise(遅れて届く応答を作るため)。 */
@@ -143,6 +143,7 @@ export function createFakeIpc(handlers: Partial<FakeHandlers> = {}): FakeIpc {
     close_terminal: () => null,
     select_terminal: () => null,
     move_terminal_tab: () => null,
+    rename_terminal: () => null,
     move_editor_tab: () => null,
     close_tabs: () => ({ kind: "closed" }),
     add_project_by_dialog: () => ({ kind: "cancelled" }),

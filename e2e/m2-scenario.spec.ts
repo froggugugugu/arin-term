@@ -62,6 +62,7 @@ function snapshotOf(
         attention: false,
         running: false,
         processName: null,
+        customLabel: false,
       })),
     ),
     ...overrides,

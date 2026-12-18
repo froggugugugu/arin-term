@@ -57,6 +57,7 @@ export type ActionsBackend = Pick<
   | "closeTerminal"
   | "selectTerminal"
   | "moveTerminalTab"
+  | "renameTerminal"
   | "moveEditorTab"
   | "closeTabs"
   | "setPaneSizes"
@@ -129,6 +130,11 @@ export interface Actions {
   insertProjectPath(id: ProjectId, terminalId: TerminalId): Promise<void>;
   /** ターミナルのタブを同じプロジェクトのターミナルの中で動かす(タブのドラッグ。ADR-019)。 */
   moveTerminalTab(id: TerminalId, toIndex: number): Promise<void>;
+  /**
+   * タブ名を手で変える(T57d。FR-046)。空なら自動の名前に戻す(Rust)。受け付けられなかった理由(制御文字・長すぎる)は
+   * 知らせに出す(本人の入力の誤りなので、失敗の報告にしない。renameProject と同じ)。
+   */
+  renameTerminal(id: TerminalId, name: string): Promise<void>;
   /** エディタのタブを同じプロジェクトのエディタの中で動かす(タブのドラッグ。ADR-019)。 */
   moveEditorTab(id: EditorId, toIndex: number): Promise<void>;
   /**
@@ -482,6 +488,13 @@ export function createActions({ ipc, ui, app, tree, treeController, reportError,
         else if (outcome.kind !== "done") ui.getState().showTreeNotice("プロジェクトのフォルダが見つかりません");
       }),
     moveTerminalTab: (id, toIndex) => run("タブの並びを変えられなかった", () => ipc.moveTerminalTab(id, toIndex)),
+    renameTerminal: async (id, name) => {
+      try {
+        await ipc.renameTerminal(id, name);
+      } catch (cause) {
+        ui.getState().showTreeNotice(`名前を変えられませんでした: ${describeError(cause)}`);
+      }
+    },
     moveEditorTab: (id, toIndex) => run("タブの並びを変えられなかった", () => ipc.moveEditorTab(id, toIndex)),
     closeTabs: (projectId, terminalIds, editorIds) => closeTabs(projectId, terminalIds, editorIds, null),
     confirmCloseTabs: async () => {

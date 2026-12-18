@@ -113,7 +113,7 @@ export function sampleTerminal(
   status: TerminalStatus,
   overrides: Partial<TerminalTabSnapshot> = {},
 ): TerminalTabSnapshot {
-  return { id, projectId: null, label: "ターミナル 1", status, attention: false, running: false, processName: null, ...overrides };
+  return { id, projectId: null, label: "ターミナル 1", status, attention: false, running: false, processName: null, customLabel: false, ...overrides };
 }
 
 /** テスト用のプロジェクトの ID(projectSnapshot が使う)。 */
@@ -189,6 +189,7 @@ export function projectsSnapshot(projects: readonly SampleProject[], overrides: 
         attention: false,
         running: false,
         processName: null,
+        customLabel: false,
       });
     });
   }
@@ -430,6 +431,7 @@ const DEFAULT_REPLIES: TauriMockConfig = {
   close_terminal: { ok: null },
   select_terminal: { ok: null },
   move_terminal_tab: { ok: null },
+  rename_terminal: { ok: null },
   move_editor_tab: { ok: null },
   close_tabs: { ok: { kind: "closed" } },
   add_project_by_dialog: { ok: { kind: "cancelled" } },

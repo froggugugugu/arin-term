@@ -418,6 +418,7 @@ pub fn builder_with_settings_watcher<R: Runtime>(
             commands::terminal::new_terminal,
             commands::terminal::close_terminal,
             commands::terminal::select_terminal,
+            commands::terminal::rename_terminal,
             commands::terminal::move_terminal_tab,
             commands::terminal::close_tabs,
             commands::project::add_project_by_dialog,

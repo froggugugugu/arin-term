@@ -11,7 +11,7 @@
 //!
 //! 起動の仕様・状態(`TerminalStatus`)・cwd は持たない(`Workspace` が持つ。T32b)。保存もしない(§6.1)。
 
-use super::{TerminalError, TerminalId};
+use super::{TerminalError, TerminalId, custom_label_from_input};
 use crate::project::ProjectId;
 use crate::reorder::move_item;
 
@@ -24,8 +24,10 @@ pub struct TerminalTab {
     pub project: ProjectId,
     /// プロジェクト内の通し番号(1 から。閉じても使い回さない)。
     pub number: u32,
-    /// 表示名(「ターミナル N」)。
+    /// 自動の表示名(「ターミナル N」)。手で付けた名前は `custom_label`(表示は `display_label`)。
     pub label: String,
+    /// 手で付けた名前(T57d、FR-046)。`None` のあいだは自動の名前。変えるのは `rename` だけ。保存しない。
+    pub custom_label: Option<String>,
     /// アテンションの印(表示していないあいだに BEL・OSC 9・OSC 777 があった)。新しいタブでは偽。
     /// 変えるのは `set_attention`・`clear_attention` だけ。
     pub attention: bool,
@@ -35,6 +37,14 @@ pub struct TerminalTab {
     /// 前面のプロセス名(シェル以外が前面のとき。見回りが調べて当てる表示値。FR-046、計画書 T57c)。新しいタブでは `None`。
     /// 変えるのは `set_process_name` だけ。
     pub process_name: Option<String>,
+}
+
+impl TerminalTab {
+    /// 表示する名前(手で付けた名前があればそれ、無ければ「ターミナル N」)。前面のプロセス名は含めない(画面が決める)。
+    #[must_use]
+    pub fn display_label(&self) -> &str {
+        self.custom_label.as_deref().unwrap_or(&self.label)
+    }
 }
 
 /// 1 つのプロジェクトのタブの並び。
@@ -80,6 +90,7 @@ impl TerminalStore {
             attention: false,
             running: false,
             process_name: None,
+            custom_label: None,
         });
         group.active = Some(id.clone());
         id
@@ -166,6 +177,18 @@ impl TerminalStore {
         let changed = tab.running != value;
         tab.running = value;
         changed
+    }
+
+    /// タブ名を手で変える(T57d)。入力は `custom_label_from_input` で整える(空なら自動の名前に戻す)。
+    ///
+    /// # Errors
+    ///
+    /// その ID のタブが無いとき(`NotFound`)、名前が使えないとき(`NameHasControl`・`NameTooLong`)。何も変えない。
+    pub fn rename(&mut self, id: &TerminalId, input: &str) -> Result<(), TerminalError> {
+        let (g, t) = self.locate(id)?;
+        let name = custom_label_from_input(input)?;
+        self.groups[g].tabs[t].custom_label = name;
+        Ok(())
     }
 
     /// そのタブの前面のプロセス名を `value` にする。変わったら `true`。その ID のタブが無いときは `false`。

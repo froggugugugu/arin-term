@@ -1015,6 +1015,28 @@ describe("actions(並べ替えとタブをまとめて閉じる。ADR-019)", () 
     expect(errors).toEqual([]);
   });
 
+  it("タブ名の変更は入力をそのまま送り_受け付けられなかった理由を知らせに出す(T57d)", async () => {
+    let fail = false;
+    const { fake, errors, actions, ui } = setup({
+      rename_terminal: () => {
+        if (fail) throw "名前は 100 文字までです";
+        return null;
+      },
+    });
+
+    await actions.renameTerminal("terminal-1", " ビルド ");
+    expect(fake.calls).toEqual([{ command: "rename_terminal", args: { terminalId: "terminal-1", name: " ビルド " } }]);
+    expect(ui.getState().treeNotice).toBeNull();
+
+    fail = true;
+    await actions.renameTerminal("terminal-1", "あ".repeat(101));
+    expect(ui.getState().treeNotice).toMatchObject({
+      message: "名前を変えられませんでした: 名前は 100 文字までです",
+      projectId: null,
+    });
+    expect(errors).toEqual([]);
+  });
+
   it("プロジェクトのパスの挿入は_id_だけを渡し、書けなかった理由を知らせに出す(ADR-023)", async () => {
     let reply: FileOpOutcome = { kind: "done", select: null };
     const { fake, errors, actions, ui } = setup({ insert_project_path: () => reply });
