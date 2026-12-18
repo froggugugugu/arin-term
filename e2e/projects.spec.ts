@@ -717,7 +717,9 @@ test.describe("キーボード", () => {
     await page.keyboard.press("ArrowUp");
     await page.keyboard.press("ArrowUp");
     await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("ArrowUp");
     await expect(menu.getByRole("menuitem", { name: "一覧から削除" })).toBeFocused();
+    await page.keyboard.press("ArrowDown");
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("ArrowDown");
     await expect(menu.getByRole("menuitem", { name: "絶対パスをコピー" })).toBeFocused();
@@ -738,6 +740,7 @@ test.describe("キーボード", () => {
     await open(page, projectsSnapshot([APP]));
     await card(page, "app").focus();
     await page.keyboard.press("Shift+F10");
+    await page.keyboard.press("ArrowDown");
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Enter");
