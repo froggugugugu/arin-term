@@ -137,6 +137,7 @@ export function projectSnapshot(terminals: readonly TerminalTabSnapshot[], overr
         activeTerminalId: terminals[0]?.id ?? null,
         editorIds: [],
         shownEditorId: null,
+        branch: null,
       },
     ],
     selectedProjectId: SAMPLE_PROJECT_ID,
@@ -177,6 +178,7 @@ export function projectsSnapshot(projects: readonly SampleProject[], overrides: 
       activeTerminalId: ids[0] ?? null,
       editorIds: [],
       shownEditorId: null,
+      branch: null,
     });
     tabs.forEach((label, index) => {
       terminals.push({

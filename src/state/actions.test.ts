@@ -453,6 +453,7 @@ async function treeSetup(handlers: Partial<FakeHandlers> = {}) {
           activeTerminalId: null,
           editorIds: [],
           shownEditorId: null,
+          branch: null,
         },
       ],
       selectedProjectId: "p1",
@@ -849,6 +850,7 @@ describe("actions(切り替えたあとに届いた前のプロジェクトの�
     activeTerminalId: null,
     editorIds: [],
     shownEditorId: null,
+    branch: null,
   });
   const select = (t: ReturnType<typeof setup>, selectedProjectId: string) =>
     t.app.getState().replaceSnapshot(sampleSnapshot({ projects: [card("p1"), card("p2")], selectedProjectId }));

@@ -74,7 +74,7 @@ Rust から画面へ渡す状態の写し。画面は届いたもので丸ごと
 | `checkUpdates` | 真偽 | 起動時に新しい版を確かめるか(`ui.checkUpdates`。ADR-018) |
 | `middleClickPaste` | 真偽 | 選択して真ん中クリックで貼り付けるか(`ui.middleClickPaste`。ADR-020) |
 
-- `ProjectCardSnapshot`: `id`、`name`(表示名)、`color`、`displayPath`(ホームの中は `~` で始める)、`missing`、`showHidden`、`terminalIds`(タブの順)、`activeTerminalId`(0 枚なら `null`)、`editorIds`(開いた順)、`shownEditorId`(タブ表示でターミナルの代わりに出すエディタ。ターミナルのタブを選ぶ・作ると `null`)
+- `ProjectCardSnapshot`: `id`、`name`(表示名)、`color`、`displayPath`(ホームの中は `~` で始める)、`missing`、`showHidden`、`terminalIds`(タブの順)、`activeTerminalId`(0 枚なら `null`)、`editorIds`(開いた順)、`shownEditorId`(タブ表示でターミナルの代わりに出すエディタ。ターミナルのタブを選ぶ・作ると `null`)、`branch`(ルートの `.git/HEAD` のブランチ名。切り離した HEAD は先頭 7 桁。git でない・読めない・見つからないなら `null`。見回りが 1 秒ごとに読む。保存しない。T57e)
 - `EditorTabSnapshot`(タブと版の型は `crates/arin-core/src/editor/`): `id`(`"editor-<n>"`)、`projectId`、`path`(`RelPath`)、`label`(ファイル名)、`dirty`(未保存。画面が `set_document_dirty` で送る。Rust は保存でも消さない)、`readOnly`(`hard-link`・`not-owner`・`not-writable`・`folder-not-writable` / `null`)
 - 文書の版(`FileStamp`。画面には渡さない): `{ stat: { dev, ino, size, mtime_ns }, digest }`。`digest` は本文の `DefaultHasher` の 64 ビット(変更の検出用。暗号学的ではない)。stat の 4 つが同じなら中身を比べない
 - `TerminalTabSnapshot`: `id`、`projectId`(いまは必ず値がある。型は `null` を取りうるまま)、`label`(「ターミナル N」)、`status`、`attention`(フォーカス中でないあいだに BEL・OSC 9・OSC 777 があった。フォーカス中になると消える。保存しない)、`running`(前面がシェル以外。見回りが 1 秒ごとに調べ、調べられないあいだは前の値のまま。保存しない。T57b)

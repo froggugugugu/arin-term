@@ -36,7 +36,8 @@ export const RUNNING_LABEL = "実行中";
  * (Return で確定・Esc とフォーカスが外れたら取り消し。IME の変換中の Return では確定しない)。名前は全体を選んで始める。
  * どれかのタブでシェル以外が前面で動いていれば、名前の後ろに小さな輪の印を出す(FR-012。T57b)。アテンションの塗った青い点と
  * 形(輪)と色(控えめな灰色)で見分け、読み上げの名前を付ける。両方あるときは実行中を先、アテンションを後ろに並べる。
- * ブランチ名(FR-011)は M6。
+ * ルートが git のリポジトリなら、名前の横にブランチ名(切り離した HEAD は短いハッシュ)を小さく淡い文字で出す(FR-011。T57e)。
+ * 幅が足りなければブランチ名から先に縮め、省略記号で切る(全文はツールチップ)。テキストとして差し込む。
  */
 
 export function ProjectCard({
@@ -103,7 +104,14 @@ export function ProjectCard({
       onKeyDown={onKeyDown}
     >
       <span className="project-dot" aria-hidden="true" />
-      <span className="project-card__name">{project.name}</span>
+      <span className="project-card__label">
+        <span className="project-card__name">{project.name}</span>
+        {project.branch !== null && (
+          <span className="project-card__branch" title={`ブランチ: ${project.branch}`} data-testid="card-branch">
+            {project.branch}
+          </span>
+        )}
+      </span>
       {running && (
         <span className="running-ring" role="img" aria-label={RUNNING_LABEL} title={RUNNING_LABEL} data-testid="card-running" />
       )}

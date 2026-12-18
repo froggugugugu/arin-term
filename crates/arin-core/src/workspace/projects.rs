@@ -115,6 +115,30 @@ impl Workspace {
             .collect()
     }
 
+    /// 見回りが読んだブランチ名を当てる(FR-011、計画書 T57e)。`observed` は (ID, ブランチ名。git でなければ `None`)。
+    /// 無い ID は無視し、一覧に無くなったプロジェクトの値は捨てる。どれかが変わったら `true`(このときだけ写しを送る)。
+    /// 保存しない表示値。
+    pub fn apply_branches(&mut self, observed: &[(ProjectId, Option<String>)]) -> bool {
+        let projects = &self.projects;
+        self.branches.retain(|id, _| projects.get(id).is_some());
+        let mut changed = false;
+        for (id, branch) in observed {
+            if self.projects.get(id).is_none() {
+                continue;
+            }
+            let before = self.branches.get(id);
+            if before == branch.as_ref() {
+                continue;
+            }
+            match branch {
+                Some(name) => self.branches.insert(id.clone(), name.clone()),
+                None => self.branches.remove(id),
+            };
+            changed = true;
+        }
+        changed
+    }
+
     /// 見回りやブックマークの解決で分かったいまの位置に追従する(FR-007。本人の再リンクは `relink_project`)。
     /// ID・色・並び順・タブを保ち、見つからない状態を解く。ゴミ箱の中なら、ルートは変えずに見つからないにする。
     /// タブは開かない。まだシェルを起動していないタブは、新しいルートで始める。

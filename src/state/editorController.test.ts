@@ -23,6 +23,7 @@ const card = (overrides: Partial<ProjectCardSnapshot> = {}): ProjectCardSnapshot
   activeTerminalId: null,
   editorIds: [],
   shownEditorId: null,
+  branch: null,
   ...overrides,
 });
 

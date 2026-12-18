@@ -19,6 +19,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use arin_core::persistence::codec::PersistedState;
+use arin_core::ports::git::GitInfoPort;
 use arin_core::ports::{ChildExit, Foreground, PtyError, PtyPort, PtySession, PtySize, SpawnedPty};
 use arin_core::project::{Project, ProjectColor, ProjectId, RootReference};
 use arin_core::terminal::{ShellLaunchSpec, TerminalError, TerminalId, TerminalStatus};
@@ -1710,7 +1711,7 @@ fn 見回りで前面がシェル以外になったら写しの実行中が立�
     *lock(&f.controls[1].foreground) = Foreground::Shell;
     f.connect(&a, &CollectSink::new());
     f.connect(&b, &CollectSink::new());
-    let mut patrol = StatusPatrol::new();
+    let mut patrol = StatusPatrol::new(Arc::new(FakeGit::default()));
     patrol.tick(&f.registry);
     let before = lock(&f.snapshots).len();
 
@@ -1771,6 +1772,85 @@ fn 前面を調べられないあいだは実行中の印を変えない() {
 
     assert!(f.registry.refresh_running(), "ロックが取れたら消える");
     assert!(running_ids(&f.registry.snapshot()).is_empty());
+}
+
+/// HEAD の中身をルートのパスごとに返す偽物。読んだルートを記録する。
+#[derive(Default)]
+struct FakeGit {
+    heads: Mutex<Vec<(PathBuf, Vec<u8>)>>,
+    reads: Mutex<Vec<PathBuf>>,
+}
+
+impl FakeGit {
+    fn set(&self, root: &str, head: &[u8]) {
+        let mut heads = lock(&self.heads);
+        heads.retain(|(p, _)| p != Path::new(root));
+        heads.push((PathBuf::from(root), head.to_vec()));
+    }
+
+    fn clear(&self, root: &str) {
+        lock(&self.heads).retain(|(p, _)| p != Path::new(root));
+    }
+}
+
+impl GitInfoPort for FakeGit {
+    fn read_head(&self, root: &Path) -> Option<Vec<u8>> {
+        lock(&self.reads).push(root.to_path_buf());
+        lock(&self.heads)
+            .iter()
+            .find(|(p, _)| p == root)
+            .map(|(_, h)| h.clone())
+    }
+}
+
+fn branches_of(snapshot: &AppSnapshot) -> Vec<Option<String>> {
+    snapshot.projects.iter().map(|p| p.branch.clone()).collect()
+}
+
+#[test]
+fn 見回りでブランチ名が写しに載り_変わったときだけ送る() {
+    // 計画書 T57e、FR-011
+    let f = ProjectFixture::new(0);
+    let git = Arc::new(FakeGit::default());
+    git.set(ROOT_A, b"ref: refs/heads/main\n");
+    let mut patrol = StatusPatrol::new(Arc::clone(&git) as Arc<dyn GitInfoPort>);
+    let before = lock(&f.snapshots).len();
+
+    patrol.tick(&f.registry);
+    let sent = lock(&f.snapshots).clone();
+    assert_eq!(sent.len(), before + 1);
+    assert_eq!(
+        branches_of(sent.last().unwrap()),
+        vec![Some("main".to_owned()), None],
+        "B は git でない"
+    );
+    assert_eq!(
+        *lock(&git.reads),
+        vec![PathBuf::from(ROOT_A), PathBuf::from(ROOT_B)]
+    );
+
+    patrol.tick(&f.registry);
+    assert_eq!(
+        lock(&f.snapshots).len(),
+        before + 1,
+        "変わらなければ送らない"
+    );
+
+    // `git switch` のあと
+    git.set(ROOT_A, b"ref: refs/heads/feat/x\n");
+    git.set(ROOT_B, b"0123456789abcdef0123456789abcdef01234567\n");
+    patrol.tick(&f.registry);
+    assert_eq!(
+        branches_of(&f.registry.snapshot()),
+        vec![Some("feat/x".to_owned()), Some("0123456".to_owned())]
+    );
+
+    // .git が無くなった・壊れた
+    git.clear(ROOT_A);
+    git.set(ROOT_B, b"garbage");
+    patrol.tick(&f.registry);
+    assert_eq!(branches_of(&f.registry.snapshot()), vec![None, None]);
+    assert_eq!(lock(&f.snapshots).len(), before + 3);
 }
 
 #[test]

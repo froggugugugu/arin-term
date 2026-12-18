@@ -44,6 +44,7 @@ use arin_core::tree::TreeChange;
 use arin_core::workspace::{AppSnapshot, Workspace};
 use arin_platform::desktop::{MacDesktop, MacFilePasteboard};
 use arin_platform::fs::{LocalDocuments, LocalFileSystem};
+use arin_platform::git::FsGitInfo;
 use arin_platform::pty::{FALLBACK_SHELL, NativePty, default_shell, system_locale};
 use arin_platform::release::CurlReleases;
 use arin_platform::watch::FsEventsWatcher;
@@ -365,11 +366,11 @@ pub fn builder_with_settings_watcher<R: Runtime>(
             let _ = tree_watch.set(watch.clone());
             app.manage(watch);
             // ルートへの追従の見回り(1 秒ごと。T33d)。開いたフォルダは見回りのスレッドが持ち、終了時に止める(`lifecycle.rs`)。
-            // 同じスレッドでカードの状態(実行中の印。T57b)も見回る。
+            // 同じスレッドでカードの状態(実行中の印 T57b・ブランチ名 T57e。HEAD を読むだけ)も見回る。
             let patrol = PatrolThread::spawn(
                 sessions.clone(),
                 RootPatrol::new(Arc::clone(&ports.roots), Arc::clone(&ports.bookmarks)),
-                StatusPatrol::new(),
+                StatusPatrol::new(Arc::new(FsGitInfo::new())),
                 PATROL_INTERVAL,
             )?;
             app.manage(patrol);

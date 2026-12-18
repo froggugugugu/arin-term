@@ -76,10 +76,31 @@
   font-weight: var(--font-weight-strong);
 }
 
-.project-card__name {
+/* 名前とブランチ名(T57e)の行。名前のあとにブランチ名を小さく淡く並べる。ブランチ名は名前の残りの幅だけを使い(基準の幅 0)、
+   名前は自分が収まらないときだけ縮む。 */
+.project-card__label {
+  display: flex;
   flex: 1;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.project-card__name {
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-card__branch {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-muted);
+  font-size: var(--font-size-s);
+  font-weight: 400;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

@@ -34,6 +34,7 @@ const project = (id: string, terminalIds: string[], activeTerminalId: string | n
   activeTerminalId,
   editorIds: [],
   shownEditorId: null,
+  branch: null,
 });
 
 const running = { kind: "running" } as const;

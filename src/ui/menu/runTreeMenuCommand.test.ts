@@ -28,6 +28,7 @@ function project(overrides: Partial<ProjectCard> = {}): ProjectCard {
     activeTerminalId: "t1",
     editorIds: [],
     shownEditorId: null,
+    branch: null,
     ...overrides,
   };
 }

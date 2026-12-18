@@ -58,6 +58,8 @@ pub struct Workspace {
     pub(super) check_updates: bool,
     /// 選択して真ん中クリックで貼り付けるか(`state.json` の `ui.middleClickPaste`。ADR-020)。既定は真。
     pub(super) middle_click_paste: bool,
+    /// プロジェクトごとのブランチ名(見回りが読んだ表示値。保存しない。FR-011、計画書 T57e)。無ければ出さない。
+    pub(super) branches: HashMap<ProjectId, String>,
     pub(super) notice: Option<String>,
 }
 
@@ -164,6 +166,7 @@ impl Workspace {
             theme: ThemeMode::default(),
             check_updates: false,
             middle_click_paste: true,
+            branches: HashMap::new(),
             notice: None,
         }
     }
@@ -354,6 +357,7 @@ impl Workspace {
                 let show_hidden = self.projects.get(&p.id).is_some_and(Project::show_hidden);
                 let editor_ids = self.editors.tabs(&p.id).map(|t| t.id.clone()).collect();
                 let shown_editor_id = self.editors.shown(&p.id).cloned();
+                let branch = self.branches.get(&p.id).cloned();
                 ProjectCardSnapshot {
                     id: p.id,
                     name: p.name,
@@ -365,6 +369,7 @@ impl Workspace {
                     active_terminal_id,
                     editor_ids,
                     shown_editor_id,
+                    branch,
                 }
             })
             .collect();

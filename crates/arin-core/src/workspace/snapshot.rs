@@ -228,6 +228,9 @@ pub struct ProjectCardSnapshot {
     /// 表示中のエディタ。`null` でなければ、タブ表示ではこれを表示中のターミナルの代わりに出す
     /// (タイル表示ではエディタを出さない。ターミナルのタブを選ぶ・作ると `null` に戻る)。
     pub shown_editor_id: Option<EditorId>,
+    /// ルートの git のブランチ名(切り離した HEAD なら短いハッシュ)。git でない・読めない・見つからないときは `null`。
+    /// 見回りが 1 秒ごとに `.git/HEAD` を読む。保存しない(FR-011、計画書 T57e)。
+    pub branch: Option<String>,
 }
 
 /// 写しに載せるターミナル(タブ)1 枚。

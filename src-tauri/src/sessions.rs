@@ -850,6 +850,16 @@ impl SessionRegistry {
         lock(&self.inner.workspace).project_roots()
     }
 
+    /// 見回りが読んだブランチ名を当てる(FR-011、計画書 T57e。`Workspace::apply_branches`)。変わったときだけ写しを送り、
+    /// `true` を返す。読むのは呼び出し側(Workspace のロックの外)。
+    pub fn apply_branches(&self, observed: &[(ProjectId, Option<String>)]) -> bool {
+        let changed = lock(&self.inner.workspace).apply_branches(observed);
+        if changed {
+            self.notify();
+        }
+        changed
+    }
+
     /// 見回りで分かったいまの位置に追従する(FR-007。`Workspace::follow_project_root`)。変わったときだけ写しを送る。
     /// `expected` は調べたときのルートのパス(調べているあいだに再リンクされていたら何もしない)。
     ///

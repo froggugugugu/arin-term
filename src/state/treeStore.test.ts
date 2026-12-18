@@ -25,6 +25,7 @@ function project(id: string, overrides: Partial<ProjectCardSnapshot> = {}): Proj
     activeTerminalId: null,
     editorIds: [],
     shownEditorId: null,
+    branch: null,
     ...overrides,
   };
 }

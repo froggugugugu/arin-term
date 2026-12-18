@@ -67,6 +67,7 @@ fn 写しの_json_の形() {
                     "activeTerminalId": "terminal-1",
                     "editorIds": [],
                     "shownEditorId": null,
+                    "branch": null,
                 },
                 {
                     "id": id(2).as_str(),
@@ -79,6 +80,7 @@ fn 写しの_json_の形() {
                     "activeTerminalId": null,
                     "editorIds": [],
                     "shownEditorId": null,
+                    "branch": null,
                 },
             ],
             "selectedProjectId": id(1).as_str(),

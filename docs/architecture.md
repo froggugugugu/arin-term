@@ -13,8 +13,8 @@
 crates/arin-core/      # Core: 型・規則。入出力なし
 │                      #   paths/(相対パス・表示と挿入の文字列)、tree/(除外・変更の集約)、fileops/(名前・範囲・操作)、shortcuts/、project/(ID・色・パス・ProjectStore)、layout/(PaneSizes・tiles=グリッドとページ・font_sizes=文字の大きさの範囲と既定と刻み)、persistence/(state.json の codec・保存の予定)、settings/(settings.toml を読んだ結果の型・SettingsStore)、editor/(EditorId・EditorTab・EditorStore・版 FileStamp と要約・応答の型。M4.8)、
 │                      #   workspace/(Workspace・写し・イベントの中身・display=表示モードとページと拡大・font_sizes=文字の大きさの口・editors=エディタのタブ)、terminal/(起動の仕様・状態・流量制御・OSC 走査・attention=アテンションの走査器)、
-│                      #   ports/(PtyPort・状態ファイル・設定ファイル・ルート・乱数と時計・ペーストボード・fs・watch・desktop・document=文書の読み書き・release=最新版の問い合わせ)、update/(版の比較と知らせ。ADR-018)
-crates/arin-platform/  # Platform: OS への入出力(storage/ = ready_marker・state_file・settings_file(TOML の解析)、pty/、bookmark/、fs/(fd 相対のファイル操作・ゴミ箱・document=文書の読み込みと一時ファイルからの改名による保存)、watch/(F_GETPATH・fsevents)、
+│                      #   ports/(PtyPort・状態ファイル・設定ファイル・ルート・乱数と時計・ペーストボード・fs・watch・desktop・document=文書の読み書き・release=最新版の問い合わせ・git=HEAD を読む口)、git/(HEAD の解釈。T57e)、update/(版の比較と知らせ。ADR-018)
+crates/arin-platform/  # Platform: OS への入出力(git/ = HEAD を読むだけ。git は実行しない、storage/ = ready_marker・state_file・settings_file(TOML の解析)、pty/、bookmark/、fs/(fd 相対のファイル操作・ゴミ箱・document=文書の読み込みと一時ファイルからの改名による保存)、watch/(F_GETPATH・fsevents)、
 │                      #   command.rs(コマンドを上限時間付きで起動)、release/(`/usr/bin/curl` で最新版を問い合わせる。通信はここだけ。ADR-018)、system/(乱数・時計)、desktop/(ペーストボード・file_pasteboard・フォルダ選択のダイアログ・workspace(Finder・既定のアプリ)))
 src-tauri/src/         # App: Tauri の組み立て(クレート名 arin、lib は arin_lib)
 │                      #   sessions.rs(PTY ごとのスレッドと流量制御)、projects.rs、persistence.rs([arin:state])、patrol.rs(ルートの見回り。同じスレッドで status_patrol.rs=カードの状態の見回り)、tree.rs・tree_watch.rs([arin:watch])・fileops.rs、settings.rs([arin:settings]。設定の読み込みと「設定ファイルを開く…」)・settings_watch.rs(保存の検知)、update.rs(新しい版の確認。ADR-018)、commands/editor.rs([arin:editor]。文書のコマンド)、
@@ -64,7 +64,7 @@ PTY → 読み取りスレッド(未処理の量が上限を超えたら読ま�
 | ---- | -------- | ---- |
 | TS 単体 | `src/**/*.test.ts`(コロケーション) | vitest(environment: node) |
 | Rust 単体 | 各ソースの `#[cfg(test)]` | cargo test |
-| Rust 結合 | `crates/*/tests/`、`src-tauri/tests/`(模擬ランタイムを使うものは `harness = false`、補助は `support/`)。タイル表示とアテンション: `crates/arin-core/tests/`(layout_tiles・workspace_display・workspace_attention・attention_scanner)、`src-tauri/tests/`(display_commands・session_attention)。実行中の印: `crates/arin-core/tests/workspace_running.rs`、`src-tauri/tests/sessions.rs` | cargo test |
+| Rust 結合 | `crates/*/tests/`、`src-tauri/tests/`(模擬ランタイムを使うものは `harness = false`、補助は `support/`)。タイル表示とアテンション: `crates/arin-core/tests/`(layout_tiles・workspace_display・workspace_attention・attention_scanner)、`src-tauri/tests/`(display_commands・session_attention)。実行中の印とブランチ名: `crates/arin-core/tests/`(workspace_running・workspace_branch・git_head)、`crates/arin-platform/tests/git.rs`、`src-tauri/tests/sessions.rs` | cargo test |
 | 実 PTY の結合 | `crates/arin-platform/tests/pty.rs`、`src-tauri/tests/session_pty.rs` | cargo test |
 | 性能の計測 | `crates/arin-platform/tests/perf_pty.rs`、`src-tauri/tests/perf_sessions.rs`、`crates/arin-platform/tests/perf_tree.rs`(すべて `#[ignore]`)、`scripts/perf/` | `npm run perf` |
 | ツリーとファイル操作の結合 | `crates/arin-core/tests/`(rel_path・tree_rules・fileops_name・fileops_scope・fileops_service・shortcuts・path_format・shell_escape)、`crates/arin-platform/tests/`(fs・fs_race・watch・desktop・shell_roundtrip、trash は `#[ignore]`)、`src-tauri/tests/`(tree_commands・tree_watch・fileops_commands・desktop_commands・app_menu) | cargo test |
