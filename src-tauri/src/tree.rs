@@ -168,4 +168,25 @@ impl Tree {
             .set_project_show_hidden(id, show_hidden)
             .map_err(|e| e.to_string())
     }
+
+    /// ツリーの展開中のフォルダ(保存値。浅い順。FR-020、計画書 T59a)。
+    ///
+    /// # Errors
+    ///
+    /// その ID のプロジェクトが無いとき。
+    pub fn tree_expanded(&self, id: &ProjectId) -> Result<Vec<RelPath>, String> {
+        self.sessions.tree_expanded(id).map_err(|e| e.to_string())
+    }
+
+    /// ツリーの展開中のフォルダを置き換える(FR-020、計画書 T59a)。保存が予約される。
+    ///
+    /// # Errors
+    ///
+    /// その ID のプロジェクトが無いとき。
+    pub fn set_tree_expanded(&self, id: &ProjectId, paths: Vec<RelPath>) -> Result<(), String> {
+        self.sessions
+            .set_tree_expanded(id, paths)
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
 }

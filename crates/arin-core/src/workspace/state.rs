@@ -268,6 +268,7 @@ impl Workspace {
                         p.color(),
                     )
                     .with_show_hidden(p.show_hidden())
+                    .with_expanded(p.expanded().iter().cloned())
                 })
                 .collect(),
             selected_project_id: self.projects.selected().cloned(),

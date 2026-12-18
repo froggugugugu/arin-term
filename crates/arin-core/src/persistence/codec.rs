@@ -6,7 +6,8 @@
 //! `ui.terminalFontSize`・`ui.interfaceFontSize`(計画書 T68b、ADR-013 の 1)、M4.7 で足した
 //! `ui.windowTranslucency`・`ui.terminalTranslucency`(ADR-014 の 1)、M4.8 で足した `ui.editorVim`(ADR-015 の 6)を
 //! 読み書きする。
-//! `tree.expanded` は M6 まで読まず書かない。
+//! M6 で `projects[].tree.expanded`(展開中のフォルダ。計画書 T59a)を足した。空のあいだは書かない。配列でない・要素が
+//! 相対パスにできないときは退避せずにその分を捨て、件数は上限(`project::MAX_SAVED_EXPANDED`)までにする。
 //! 入出力はしない。読んだバイト列(無ければ `None`)を受けて結果を返し、書く文字列を返すだけ。
 //!
 //! - 欠けたキーは既定値で補い、未知のキーは無視する(キーの追加では版を上げない)。M2 が書いた `tree` の無いファイルもそのまま読む

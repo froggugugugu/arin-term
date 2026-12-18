@@ -918,7 +918,9 @@ describe("actions(切り替えたあとに届いた前のプロジェクトの�
     await t.actions.dropEntries("p1", ["src"], "", false);
 
     expect(t.ui.getState().moveConfirmation).toBeNull();
-    expect(t.fake.calls.filter((c) => c.command !== "list_directory")).toEqual([]);
+    // ツリーの読み込み(中身と展開状態の保存値。T59a)のほかは呼ばない
+    const reads = new Set(["list_directory", "get_tree_expanded"]);
+    expect(t.fake.calls.filter((c) => !reads.has(c.command))).toEqual([]);
   });
 
   it("表示中のプロジェクトの応答なら今までどおり確認を開く", async () => {

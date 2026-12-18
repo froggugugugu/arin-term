@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 use super::outcome::{AddProjectOutcome, ProjectRoot, WorkspaceError};
 use super::state::Workspace;
+use crate::paths::RelPath;
 use crate::project::{ProjectColor, ProjectError, ProjectId, RootReference};
 use crate::terminal::TerminalStatus;
 
@@ -82,6 +83,32 @@ impl Workspace {
         show_hidden: bool,
     ) -> Result<(), ProjectError> {
         self.projects.set_show_hidden(id, show_hidden)
+    }
+
+    /// ツリーの展開中のフォルダ(保存値。浅い順。FR-020、計画書 T59a)。画面が起動後に初めてツリーを出すときに読む。
+    ///
+    /// # Errors
+    ///
+    /// その ID のプロジェクトが無いとき(`ProjectError::NotFound`)。
+    pub fn tree_expanded(&self, id: &ProjectId) -> Result<Vec<RelPath>, ProjectError> {
+        self.projects
+            .get(id)
+            .map(|p| p.expanded().to_vec())
+            .ok_or_else(|| ProjectError::NotFound(id.clone()))
+    }
+
+    /// ツリーの展開中のフォルダを置き換える(FR-020、計画書 T59a)。ルートと重なりを除き、浅い順に並べて上限までにする
+    /// (`project::normalize_expanded`)。変わったら `true`(呼び出し側が保存を予約する)。写しには載らない。
+    ///
+    /// # Errors
+    ///
+    /// その ID のプロジェクトが無いとき(`ProjectError::NotFound`。何も変えない)。
+    pub fn set_tree_expanded(
+        &mut self,
+        id: &ProjectId,
+        expanded: Vec<RelPath>,
+    ) -> Result<bool, ProjectError> {
+        self.projects.set_expanded(id, expanded)
     }
 
     /// 本人が選んだフォルダにつなぎ直す(FR-007 の再リンク)。ID・色・並び順・表示名を保ち、見つからない状態を解く。

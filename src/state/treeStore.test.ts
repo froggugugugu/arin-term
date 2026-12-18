@@ -37,11 +37,17 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
  * 偽の通信の list_directory は fs の中身を返す(キーは「プロジェクト:パス」)。
  * hold に入れたキーは、テストが解決するまで応答を止める。
  */
-function setup() {
+function setup(saved: Record<string, string[] | Deferred<string[]>> = {}) {
   const fs = new Map<string, DirListing>();
   const held = new Map<string, Deferred<DirListing>[]>();
   const holdKeys = new Set<string>();
+  /** 展開状態を送る予約(手で流す)。 */
+  const saveRuns: Array<() => void> = [];
   const fake = createFakeIpc({
+    get_tree_expanded: ({ projectId }) => {
+      const value = saved[projectId] ?? [];
+      return Array.isArray(value) ? value : value.promise;
+    },
     list_directory: ({ projectId, path }) => {
       const key = `${projectId}:${path}`;
       if (holdKeys.has(key)) {
@@ -62,13 +68,40 @@ function setup() {
     app,
     ui,
     reportError: (m) => errors.push(m),
+    scheduleSave: (run) => {
+      saveRuns.push(run);
+      return () => {
+        const index = saveRuns.indexOf(run);
+        if (index >= 0) saveRuns.splice(index, 1);
+      };
+    },
   });
+  const flushSaves = () => {
+    for (const run of saveRuns.splice(0)) run();
+  };
+  const saveCalls = () =>
+    fake.calls.filter((c) => c.command === "set_tree_expanded").map((c) => c.args as { projectId: string; paths: string[] });
   const show = (selected: string | null, projects: ProjectCardSnapshot[] = [project("p1"), project("p2")]) =>
     app.getState().replaceSnapshot(sampleSnapshot({ projects, selectedProjectId: selected }));
   const listCalls = () =>
     fake.calls.filter((c) => c.command === "list_directory").map((c) => c.args as { projectId: string; path: string });
   const rowPaths = () => activeTreeRows(tree.getState()).map((r) => r.path);
-  return { fs, held, holdKeys, fake, app, ui, tree, errors, controller, show, listCalls, rowPaths };
+  return {
+    fs,
+    held,
+    holdKeys,
+    fake,
+    app,
+    ui,
+    tree,
+    errors,
+    controller,
+    show,
+    listCalls,
+    rowPaths,
+    flushSaves,
+    saveCalls,
+  };
 }
 
 describe("treeStore(ツリーの読み込みと保留)", () => {
@@ -531,7 +564,116 @@ describe("treeStore(ツリーの読み込みと保留)", () => {
     expect(t.tree.getState()).toBe(before);
     expect(t.listCalls()).toHaveLength(1);
   });
+});
 
+describe("展開状態の保存と復元(T59a。FR-020)", () => {
+  it("起動後に初めて出すツリーで保存値を読み_親から順に開き直す", async () => {
+    const t = setup({ p1: ["src", "src/a"] });
+    t.fs.set("p1:", listed(dir("src"), file("README.md")));
+    t.fs.set("p1:src", listed(dir("a"), file("b.ts")));
+    t.fs.set("p1:src/a", listed(file("c.ts")));
+
+    t.show("p1");
+    await settle();
+    await settle();
+
+    expect(t.rowPaths()).toEqual(["src", "src/a", "src/a/c.ts", "src/b.ts", "README.md"]);
+    expect(t.listCalls().map((c) => c.path)).toEqual(["", "src", "src/a"]);
+    expect(t.fake.calls.filter((c) => c.command === "get_tree_expanded")).toEqual([
+      { command: "get_tree_expanded", args: { projectId: "p1" } },
+    ]);
+    // 保存値と同じなので送らない
+    t.flushSaves();
+    expect(t.saveCalls()).toEqual([]);
+    expect(t.errors).toEqual([]);
+  });
+
+  it("無くなったフォルダは黙って外し_外した形を送る", async () => {
+    const t = setup({ p1: ["src", "src/a", "src/a/deep", "gone"] });
+    t.fs.set("p1:", listed(dir("src")));
+    t.fs.set("p1:src", listed(file("b.ts")));
+
+    t.show("p1");
+    await settle();
+    await settle();
+
+    expect(t.rowPaths()).toEqual(["src", "src/b.ts"]);
+    expect(t.errors).toEqual([]);
+    t.flushSaves();
+    expect(t.saveCalls()).toEqual([{ projectId: "p1", paths: ["src"] }]);
+  });
+
+  it("開閉は少し待ってまとめて送り_見えている展開だけを浅い順に送る", async () => {
+    const t = setup();
+    t.fs.set("p1:", listed(dir("src"), dir("docs")));
+    t.fs.set("p1:src", listed(dir("a")));
+    t.fs.set("p1:src/a", listed());
+    t.fs.set("p1:docs", listed());
+    t.show("p1");
+    await settle();
+
+    t.controller.expand("src");
+    await settle();
+    t.controller.expand("src/a");
+    t.controller.expand("docs");
+    await settle();
+    expect(t.saveCalls()).toEqual([]);
+    t.flushSaves();
+    expect(t.saveCalls()).toEqual([{ projectId: "p1", paths: ["docs", "src", "src/a"] }]);
+
+    // src を閉じると、その下の展開は送らない
+    t.controller.collapse("src");
+    t.flushSaves();
+    expect(t.saveCalls().at(-1)).toEqual({ projectId: "p1", paths: ["docs"] });
+
+    // 変わらなければ送らない
+    t.controller.select("docs");
+    t.flushSaves();
+    expect(t.saveCalls()).toHaveLength(2);
+  });
+
+  it("保存値を読むまでと開き直しのあいだは送らない", async () => {
+    const pending = deferred<string[]>();
+    const t = setup({ p1: pending });
+    t.fs.set("p1:", listed(dir("src"), dir("docs")));
+    t.fs.set("p1:src", listed());
+    t.fs.set("p1:docs", listed());
+    t.show("p1");
+    await settle();
+
+    t.controller.expand("docs");
+    await settle();
+    t.flushSaves();
+    expect(t.saveCalls()).toEqual([]);
+
+    pending.resolve(["src"]);
+    await settle();
+    await settle();
+    t.flushSaves();
+    expect(t.saveCalls()).toEqual([{ projectId: "p1", paths: ["docs", "src"] }]);
+  });
+
+  it("切り替えて戻っても保存値は読み直さない", async () => {
+    const t = setup({ p1: ["src"] });
+    t.fs.set("p1:", listed(dir("src")));
+    t.fs.set("p1:src", listed());
+    t.fs.set("p2:", listed());
+    t.show("p1");
+    await settle();
+    t.show("p2");
+    await settle();
+    t.show("p1");
+    await settle();
+
+    expect(t.fake.calls.filter((c) => c.command === "get_tree_expanded").map((c) => c.args)).toEqual([
+      { projectId: "p1" },
+      { projectId: "p2" },
+    ]);
+    expect(t.rowPaths()).toEqual(["src"]);
+  });
+});
+
+describe("treeStore の生成", () => {
   it("生成関数ごとに別のストアになる", () => {
     const a = createTreeStore();
     const b = createTreeStore();

@@ -354,6 +354,19 @@ describe("プロジェクトの操作(T33c)", () => {
     ]);
   });
 
+  it("展開状態の取得と保存は get_tree_expanded・set_tree_expanded に camelCase の引数で届く(T59a)", async () => {
+    const fake = createFakeIpc({ get_tree_expanded: () => ["src", "src/a"] });
+    const ipc = createIpc(fake.transport);
+
+    await expect(ipc.getTreeExpanded(PROJECT)).resolves.toEqual(["src", "src/a"]);
+    await expect(ipc.setTreeExpanded(PROJECT, ["src"])).resolves.toBeUndefined();
+
+    expect(fake.calls).toEqual([
+      { command: "get_tree_expanded", args: { projectId: PROJECT } },
+      { command: "set_tree_expanded", args: { projectId: PROJECT, paths: ["src"] } },
+    ]);
+  });
+
   it("作成・名称変更・移動・コピーはそれぞれのコマンドに ID と相対パスと名前だけを渡し、対処が無ければキーごと省く", async () => {
     const fake = createFakeIpc({ create_entry: () => ({ kind: "done", select: "src/a.ts" }) });
     const ipc = createIpc(fake.transport);

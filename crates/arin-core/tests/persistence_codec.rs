@@ -8,11 +8,12 @@ use arin_core::layout::font_sizes::{FontSizeTarget, FontSizes};
 use arin_core::layout::theme::ThemeMode;
 use arin_core::layout::tiles::DisplayMode;
 use arin_core::layout::translucency::{Translucency, TranslucencyTarget};
+use arin_core::paths::RelPath;
 use arin_core::persistence::codec::{
     EncodeError, LoadOutcome, LoadedState, PersistedLayout, PersistedState, QuarantineReason,
     STATE_FILE_NAME, STATE_SCHEMA_VERSION, broken_file_name, decode, encode,
 };
-use arin_core::project::{Project, ProjectColor, ProjectId, RootReference};
+use arin_core::project::{MAX_SAVED_EXPANDED, Project, ProjectColor, ProjectId, RootReference};
 use serde_json::{Value, json};
 
 const ID_A: &str = "0123abcd-89ab-4def-8123-456789abcdef";
@@ -292,10 +293,14 @@ fn 未知のキーは無視する() {
         "ui": { "futureUiKey": "x", "selectedProjectId": ID_A },
     })));
 
-    // `tree.showHidden` は読む(計画書 T38e)。`tree.expanded` は M6 まで読まない
+    // `tree.showHidden`(計画書 T38e)と `tree.expanded`(T59a)は読む
     assert_eq!(
         outcome.state.projects,
-        vec![project(ID_A, "/a", Some("Ym0="), None, ProjectColor::Green).with_show_hidden(true)]
+        vec![
+            project(ID_A, "/a", Some("Ym0="), None, ProjectColor::Green)
+                .with_show_hidden(true)
+                .with_expanded([rel("src")])
+        ]
     );
     assert_eq!(outcome.state.selected_project_id, Some(id(ID_A)));
 }
@@ -442,9 +447,14 @@ fn tree_の形が違えばそのプロジェクトだけ既定値で退避しな
     }
 }
 
+// ---- 展開状態(計画書 T59a、FR-020、設計書 §6.2 の `projects[].tree.expanded`) ----
+
+fn rel(text: &str) -> RelPath {
+    RelPath::parse(text).unwrap()
+}
+
 #[test]
-fn 保存する内容に展開状態を含めない() {
-    // 展開状態(`tree.expanded`)は M6(T59)まで保存しない。読んだ値も書き戻さない
+fn 展開状態を書いて読むと浅い順で同じに戻る() {
     let outcome = loaded(decode_value(&json!({
         "schemaVersion": 1,
         "projects": [{
@@ -452,14 +462,87 @@ fn 保存する内容に展開状態を含めない() {
             "bookmark": "Ym0=",
             "lastKnownPath": "/a",
             "colorId": "green",
-            "tree": { "expanded": ["src", "docs"], "showHidden": true },
+            "tree": { "expanded": ["src/a", "src", "docs"], "showHidden": true },
         }],
     })));
+    assert_eq!(
+        outcome.state.projects[0].expanded(),
+        &[rel("docs"), rel("src"), rel("src/a")]
+    );
 
     let value: Value = serde_json::from_str(&encode(&outcome.state).expect("書ける")).unwrap();
+    assert_eq!(
+        value["projects"][0]["tree"],
+        json!({ "showHidden": true, "expanded": ["docs", "src", "src/a"] })
+    );
+    let back = loaded(decode_str(&encode(&outcome.state).unwrap()));
+    assert_eq!(back.state, outcome.state);
+}
 
-    assert_eq!(value["projects"][0]["tree"], json!({ "showHidden": true }));
-    assert!(!value.to_string().contains("expanded"), "{value}");
+#[test]
+fn 展開状態が空なら書かない() {
+    let state = PersistedState {
+        projects: vec![
+            project(ID_A, "/a", Some("Ym0="), None, ProjectColor::Red).with_expanded([]),
+        ],
+        ..PersistedState::default()
+    };
+    let value: Value = serde_json::from_str(&encode(&state).expect("書ける")).unwrap();
+    assert!(value["projects"][0].get("tree").is_none(), "{value}");
+}
+
+#[test]
+fn 展開状態の読めない要素は捨て_ほかの値は残す() {
+    let outcome = loaded(decode_value(&json!({
+        "schemaVersion": 1,
+        "projects": [{
+            "id": ID_A,
+            "bookmark": "Ym0=",
+            "lastKnownPath": "/a",
+            "colorId": "green",
+            "tree": {
+                "expanded": ["/etc", "../x", "a/../b", "a//b", "", 1, null, ["src"], "src", "src", "lib/"],
+                "showHidden": true,
+            },
+        }],
+        "ui": { "selectedProjectId": ID_A },
+    })));
+    assert_eq!(outcome.state.projects[0].expanded(), &[rel("src")]);
+    assert!(outcome.state.projects[0].show_hidden());
+
+    // 配列でなければ空(隠しファイル表示は残す)
+    let outcome = loaded(decode_value(&json!({
+        "schemaVersion": 1,
+        "projects": [{
+            "id": ID_A, "bookmark": "Ym0=", "lastKnownPath": "/a", "colorId": "green",
+            "tree": { "expanded": { "src": true }, "showHidden": true },
+        }],
+    })));
+    assert!(outcome.state.projects[0].expanded().is_empty());
+    assert!(outcome.state.projects[0].show_hidden());
+}
+
+#[test]
+fn 展開状態は上限の件数まで_浅いものを残す() {
+    let mut paths: Vec<String> = (0..MAX_SAVED_EXPANDED)
+        .map(|n| format!("deep/d{n:03}"))
+        .collect();
+    paths.push("top".to_owned());
+    paths.push("deep".to_owned());
+    let outcome = loaded(decode_value(&json!({
+        "schemaVersion": 1,
+        "projects": [{
+            "id": ID_A, "bookmark": "Ym0=", "lastKnownPath": "/a", "colorId": "green",
+            "tree": { "expanded": paths },
+        }],
+    })));
+    let expanded = outcome.state.projects[0].expanded();
+    assert_eq!(expanded.len(), MAX_SAVED_EXPANDED);
+    assert_eq!(&expanded[..2], &[rel("deep"), rel("top")]);
+    assert_eq!(
+        expanded.last(),
+        Some(&rel(&format!("deep/d{:03}", MAX_SAVED_EXPANDED - 3)))
+    );
 }
 
 // ---- 表示モード(計画書 T46c、設計書 §6.2 の `ui.displayMode`、ADR-011 の 2、【仮定】16) ----

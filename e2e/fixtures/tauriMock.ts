@@ -463,6 +463,8 @@ const DEFAULT_REPLIES: TauriMockConfig = {
   list_directory: { ok: { kind: "listed", entries: [] } },
   new_terminal_at: { ok: "terminal-new" },
   set_show_hidden: { ok: null },
+  get_tree_expanded: { ok: [] },
+  set_tree_expanded: { ok: null },
   create_entry: { ok: { kind: "done", select: null } },
   rename_entry: { ok: { kind: "done", select: null } },
   move_entry: { ok: { kind: "done", select: null } },

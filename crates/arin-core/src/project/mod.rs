@@ -15,8 +15,8 @@ mod store;
 pub use color::{ColorAssigner, ProjectColor};
 pub use id::{ProjectId, ProjectIdError};
 pub use store::{
-    MAX_PROJECT_NAME_CHARS, Project, ProjectError, ProjectListSnapshot, ProjectSnapshot,
-    ProjectStore, RootReference, custom_name_from_input,
+    MAX_PROJECT_NAME_CHARS, MAX_SAVED_EXPANDED, Project, ProjectError, ProjectListSnapshot,
+    ProjectSnapshot, ProjectStore, RootReference, custom_name_from_input, normalize_expanded,
 };
 
 #[cfg(test)]

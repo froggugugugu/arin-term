@@ -2,7 +2,10 @@
 // モジュールの読み込み時には作らない。main.tsx が生成関数で作り、props で渡す(設計書 §11)。
 //
 // - プロジェクトごとに T41a の表示モデル(src/logic/tree/treeModel.ts)を持つ。切り替えても起動中はメモリに残し、
-//   戻ったら読み込み済みのフォルダを読み直す(計画【仮定】4、設計書 §7.1「プロジェクトの切替」)。保存はしない
+//   戻ったら読み込み済みのフォルダを読み直す(計画【仮定】4、設計書 §7.1「プロジェクトの切替」)
+// - 展開状態は Rust に保存する(FR-020、T59a)。起動後に初めてツリーを出すとき保存値を読み(get_tree_expanded)、親の中身が届くたびに
+//   浅い順に開き直す(無くなったフォルダは黙って外す。src/logic/tree/expandedRestore.ts)。開き直しが済んだあとは、見えている展開が
+//   変わってから少し待ってまとめて送る(set_tree_expanded)。開き直しのあいだは送らない(途中の状態で保存値を上書きしない)
 // - ツリーを出すのは、選択中で「見つからない」でないプロジェクトだけ(activeProjectId)。写しから消えたプロジェクトは忘れる
 // - 外からの変更(tree-changed)は activeProjectId の分だけ受け、更新の保留(UpdateGate)の間は積む。保留の理由は uiStore の
 //   メニュー・インライン編集・確認・ドラッグから決め(FR-037、【仮定】18)、すべて解けたら積んだフォルダをまとめて読み直す
@@ -22,7 +25,9 @@ import type { DirListing } from "../ipc/generated/DirListing";
 import type { ProjectId } from "../ipc/generated/ProjectId";
 import type { RelPath } from "../ipc/generated/RelPath";
 import type { TreeChange } from "../ipc/generated/TreeChange";
+import { type Coalescer, createCoalescer, type Schedule } from "../logic/coalesce";
 import { describeError } from "../logic/describeError";
+import { restoreExpanded, visibleExpanded } from "../logic/tree/expandedRestore";
 import {
   applyDirListing,
   collapseAll,
@@ -72,8 +77,16 @@ export function createTreeStore(): TreeStore {
   }));
 }
 
+/** 展開状態を送るまで待つ時間(最後の開閉から。T59a)。 */
+export const EXPANDED_SAVE_DELAY_MS = 400;
+
+const defaultSchedule: Schedule = (run) => {
+  const timer = setTimeout(run, EXPANDED_SAVE_DELAY_MS);
+  return () => clearTimeout(timer);
+};
+
 export interface TreeControllerDeps {
-  ipc: Pick<ArinIpc, "listDirectory">;
+  ipc: Pick<ArinIpc, "listDirectory" | "getTreeExpanded" | "setTreeExpanded">;
   tree: TreeStore;
   /** 写し。選択中のプロジェクトと「見つからない」を読む。 */
   app: AppStore;
@@ -81,6 +94,8 @@ export interface TreeControllerDeps {
   ui: UiStore;
   /** 失敗の報告先(ErrorReporter.report)。 */
   reportError: (message: string) => void;
+  /** 展開状態を送る予約(既定は EXPANDED_SAVE_DELAY_MS の setTimeout。テストは手で流す)。 */
+  scheduleSave?: Schedule;
 }
 
 /** ツリーの操作。どれも表示中のツリー(activeProjectId)だけを変え、ほかのプロジェクトの指定は何もしない。 */
@@ -147,8 +162,24 @@ function ancestorsOf(path: RelPath): RelPath[] {
   return result;
 }
 
-export function createTreeController({ ipc, tree, app, ui, reportError }: TreeControllerDeps): TreeController {
+export function createTreeController({
+  ipc,
+  tree,
+  app,
+  ui,
+  reportError,
+  scheduleSave = defaultSchedule,
+}: TreeControllerDeps): TreeController {
   let disposed = false;
+  /** 展開状態の開き直しを待っているフォルダ(プロジェクトごと。保存値を読む前は入らない)。 */
+  const restoring = new Map<ProjectId, ReadonlySet<RelPath>>();
+  /** 開き直しが済み、展開状態を送ってよいプロジェクト。 */
+  const restored = new Set<ProjectId>();
+  /** 最後に送った(または読んだ)展開状態(並びを JSON にしたもの)。同じなら送らない。 */
+  const lastSaved = new Map<ProjectId, string>();
+  /** 最後に見た展開の集合(変わったかを見る)。 */
+  const lastExpanded = new Map<ProjectId, ReadonlySet<string>>();
+  const savers = new Map<ProjectId, Coalescer>();
   let nextRequest = 0;
   /** (プロジェクト, フォルダ) → 最新の問い合わせの番号。応答を受けたら外す。 */
   const latest = new Map<string, number>();
@@ -190,6 +221,7 @@ export function createTreeController({ ipc, tree, app, ui, reportError }: TreeCo
         if (!isCurrent()) return;
         latest.delete(key);
         updateActive(projectId, (model) => applyListing(model, dir, listing));
+        continueRestore(projectId);
       },
       (cause: unknown) => {
         if (!isCurrent()) return;
@@ -203,8 +235,88 @@ export function createTreeController({ ipc, tree, app, ui, reportError }: TreeCo
           loading.delete(dir);
           return collapseDir({ ...model, loading }, dir);
         });
+        continueRestore(projectId);
       },
     );
+  };
+
+  /** 展開状態を送る(見えている展開が最後に送ったものと違うときだけ)。 */
+  const saveExpanded = (projectId: ProjectId) => {
+    if (disposed || !restored.has(projectId)) return;
+    const model = modelOf(projectId);
+    if (model === undefined) return;
+    const paths = visibleExpanded(model);
+    const key = JSON.stringify(paths);
+    if (lastSaved.get(projectId) === key) return;
+    lastSaved.set(projectId, key);
+    ipc.setTreeExpanded(projectId, paths).catch((cause: unknown) => {
+      lastSaved.delete(projectId);
+      reportError(`展開状態を保存できなかった: ${describeError(cause)}`);
+    });
+  };
+
+  const requestSave = (projectId: ProjectId) => {
+    let saver = savers.get(projectId);
+    if (saver === undefined) {
+      saver = createCoalescer(() => saveExpanded(projectId), scheduleSave);
+      savers.set(projectId, saver);
+    }
+    saver.request();
+  };
+
+  /** 開き待ちのフォルダのうち、親の中身が届いたものを開く。全部済んだら送ってよくする。 */
+  const continueRestore = (projectId: ProjectId) => {
+    const pending = restoring.get(projectId);
+    if (disposed || pending === undefined || tree.getState().activeProjectId !== projectId) return;
+    const model = modelOf(projectId);
+    if (model === undefined) return;
+    const step = restoreExpanded(model, pending);
+    if (step.pending.size === 0) {
+      restoring.delete(projectId);
+      restored.add(projectId);
+    } else {
+      restoring.set(projectId, step.pending);
+    }
+    if (step.model !== model) setModel(projectId, step.model);
+    for (const dir of step.load) load(projectId, dir);
+    if (restored.has(projectId)) requestSave(projectId);
+  };
+
+  /** 保存してある展開状態を読み、開き直しを始める(起動後に初めてツリーを出すとき)。 */
+  const beginRestore = (projectId: ProjectId) => {
+    ipc.getTreeExpanded(projectId).then(
+      (paths) => {
+        if (disposed || modelOf(projectId) === undefined) return;
+        lastSaved.set(projectId, JSON.stringify(paths));
+        restoring.set(projectId, new Set(paths));
+        continueRestore(projectId);
+      },
+      (cause: unknown) => {
+        if (disposed) return;
+        reportError(`展開状態を読めなかった: ${describeError(cause)}`);
+        restored.add(projectId);
+      },
+    );
+  };
+
+  /** 展開が変わったプロジェクトの送信を予約する(開き直しが済んだものだけ)。写しから消えたものは片付ける。 */
+  const watchExpanded = () => {
+    if (disposed) return;
+    const { trees } = tree.getState();
+    for (const id of [...lastExpanded.keys()]) {
+      if (trees.has(id)) continue;
+      lastExpanded.delete(id);
+      savers.get(id)?.cancel();
+      savers.delete(id);
+      restoring.delete(id);
+      restored.delete(id);
+      lastSaved.delete(id);
+    }
+    for (const [id, model] of trees) {
+      if (lastExpanded.get(id) === model.expanded) continue;
+      lastExpanded.set(id, model.expanded);
+      if (restored.has(id)) requestSave(id);
+    }
   };
 
   /** 保留を通して読み直す。今すぐ読むものだけを読む。 */
@@ -259,6 +371,7 @@ export function createTreeController({ ipc, tree, app, ui, reportError }: TreeCo
     // 保留の理由はこの変更の購読(syncHolds)で外れる。
     ui.getState().resetTreeUi(active);
     if (active !== null) reloadEverything(active);
+    if (isNew) beginRestore(active);
   };
 
   /** uiStore に合わせて保留の理由をそろえる。最後の理由が外れたら積んだフォルダを読み直す。 */
@@ -287,6 +400,7 @@ export function createTreeController({ ipc, tree, app, ui, reportError }: TreeCo
     if (state.snapshot !== previous.snapshot) syncActive();
   });
   const unsubscribeUi = ui.subscribe(syncHolds);
+  const unsubscribeTree = tree.subscribe(watchExpanded);
 
   /** 表示中のツリーを、読み込みの要らない変更で変える。開いて未読込なら中身を求める。 */
   const withActive = (change: (model: TreeModel) => { model: TreeModel; needsLoad: RelPath | null }) => {
@@ -351,6 +465,9 @@ export function createTreeController({ ipc, tree, app, ui, reportError }: TreeCo
       disposed = true;
       unsubscribeApp();
       unsubscribeUi();
+      unsubscribeTree();
+      for (const saver of savers.values()) saver.cancel();
+      savers.clear();
       latest.clear();
     },
   };

@@ -124,6 +124,10 @@ export interface CommandMap {
   list_directory: { args: { projectId: ProjectId; path: RelPath }; result: DirListing };
   new_terminal_at: { args: { projectId: ProjectId; path: RelPath }; result: TerminalId };
   set_show_hidden: { args: { projectId: ProjectId; showHidden: boolean }; result: null };
+  /** ツリーの展開中のフォルダの保存値(浅い順。T59a)。 */
+  get_tree_expanded: { args: { projectId: ProjectId }; result: RelPath[] };
+  /** ツリーの展開中のフォルダを保存する(T59a)。写しには載らない。 */
+  set_tree_expanded: { args: { projectId: ProjectId; paths: RelPath[] }; result: null };
   /**
    * ファイル操作。項目はルート基準の相対パス(ルートは空の文字列)で指す。resolution は衝突したあとの呼び直しでだけ付ける
    * (省略=衝突なら何も変えずに conflict を返す)。
@@ -418,6 +422,13 @@ export interface ArinIpc {
   /** ツリーの隠しファイル表示を切り替える(プロジェクトごと)。結果は写しの showHidden で届き、保存が予約される。 */
   setShowHidden(projectId: ProjectId, showHidden: boolean): Promise<void>;
   /**
+   * ツリーの展開中のフォルダの保存値(浅い順。FR-020、T59a)。起動後に初めてそのプロジェクトのツリーを出すときに読む。
+   * 無くなったフォルダが含まれうる(開くときに黙って外す)。
+   */
+  getTreeExpanded(projectId: ProjectId): Promise<RelPath[]>;
+  /** ツリーの展開中のフォルダを保存する(FR-020、T59a)。Rust が重なりを除き、浅い順に並べて上限の件数までにする。 */
+  setTreeExpanded(projectId: ProjectId, paths: readonly RelPath[]): Promise<void>;
+  /**
    * 選択中のプロジェクトのツリーで外からの変更が届くたびに listener を呼ぶ(Rust は選択中のプロジェクトのルートだけを監視する)。
    * 中身はプロジェクト ID と、中身が変わったフォルダの相対パス(ルートは空の文字列)、全部読み直しの印。絶対パスは届かない。
    * 除外(隠しファイル表示が OFF のとき)の中の変更は届かない。購読が済んだら、やめる関数で解決する。
@@ -645,6 +656,8 @@ export function createIpc(transport: IpcTransport): ArinIpc {
     listDirectory: (projectId, path) => invoke("list_directory", { projectId, path }),
     newTerminalAt: (projectId, path) => invoke("new_terminal_at", { projectId, path }),
     setShowHidden: (projectId, showHidden) => done(invoke("set_show_hidden", { projectId, showHidden })),
+    getTreeExpanded: (projectId) => invoke("get_tree_expanded", { projectId }),
+    setTreeExpanded: (projectId, paths) => done(invoke("set_tree_expanded", { projectId, paths: [...paths] })),
     onTreeChanged: (listener) => transport.listen("tree-changed", listener),
     createEntry: (projectId, parent, name, kind, resolution) =>
       invoke("create_entry", withResolution({ projectId, parent, name, kind }, resolution)),

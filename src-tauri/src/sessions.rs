@@ -718,6 +718,32 @@ impl SessionRegistry {
         Ok(())
     }
 
+    /// ツリーの展開中のフォルダ(保存値。浅い順。FR-020、計画書 T59a)。
+    ///
+    /// # Errors
+    ///
+    /// その ID のプロジェクトが無いとき。
+    pub fn tree_expanded(&self, id: &ProjectId) -> Result<Vec<RelPath>, SessionError> {
+        Ok(lock(&self.inner.workspace).tree_expanded(id)?)
+    }
+
+    /// ツリーの展開中のフォルダを置き換える(FR-020、計画書 T59a)。変わったときだけ写しを送る(保存が予約される)。
+    ///
+    /// # Errors
+    ///
+    /// その ID のプロジェクトが無いとき。何も変えない。
+    pub fn set_tree_expanded(
+        &self,
+        id: &ProjectId,
+        expanded: Vec<RelPath>,
+    ) -> Result<bool, SessionError> {
+        let changed = lock(&self.inner.workspace).set_tree_expanded(id, expanded)?;
+        if changed {
+            self.notify();
+        }
+        Ok(changed)
+    }
+
     /// 本人が選んだフォルダにつなぎ直す(FR-007)。タブは開かない。
     ///
     /// # Errors

@@ -20,6 +20,7 @@
 | `projects[].lastKnownPath` | 文字列 | 最後に分かっていた絶対パス |
 | `projects[].customName` | 文字列 / `null` | `null` はフォルダ名に追従。カードの「名前を変更…」(`rename_project`。T58a)で変わる。前後の空白(全角を含む)を除き、空なら `null`。100 文字まで(前後の空白を除いた文字数)。制御文字(C0・DEL・C1)と U+2028・U+2029 は拒む(規則は `project/store.rs` の `custom_name_from_input`)。ルートのフォルダ名は変えない |
 | `projects[].tree.showHidden` | 真偽 | 隠しファイルの表示。ON のときだけ書く。無ければ OFF |
+| `projects[].tree.expanded` | 文字列の配列 | 展開中のフォルダ(ルート基準の相対パス。見えているものだけ。T59a)。浅い順・同じ深さは名前の順、重なりなし、200 件まで(`MAX_SAVED_EXPANDED`。超えた分は深いほうから捨てる。規則は `project/store.rs` の `normalize_expanded`)。空なら書かない。配列でない・相対パスにできない要素は退避せずに捨てる。画面が開閉から 400ms 待って `set_tree_expanded` で送り、起動後に初めてツリーを出すとき `get_tree_expanded` で読んで親から開き直す(無くなったフォルダは黙って外す)。写しには載らない |
 | `projects[].colorId` | 文字列 | `red`・`orange`・`yellow`・`green`・`teal`・`blue`・`purple`・`pink`(パレット順。色の値は `src/ui/design/palette.ts`) |
 | `ui.selectedProjectId` | 文字列 / `null` | |
 | `ui.sidebarWidth` / `ui.cardAreaHeight` | 数値(CSS ピクセル) | 無ければ書かない |
