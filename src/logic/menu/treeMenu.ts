@@ -59,6 +59,8 @@ export type TreeMenuCommand =
   | { readonly type: "paste"; readonly destination: string }
   | { readonly type: "rename"; readonly path: string }
   | { readonly type: "trash"; readonly path: string }
+  /** 同じフォルダに複製する(`a のコピー.ts`。T59e。FR-034)。 */
+  | { readonly type: "duplicate"; readonly path: string }
   | { readonly type: "new-file"; readonly parent: string }
   | { readonly type: "new-folder"; readonly parent: string }
   | { readonly type: "toggle-hidden" }
@@ -104,12 +106,12 @@ export function creationParent(target: TreeMenuTarget): string {
  * ツリーの右クリックのメニューを組み立てる。
  * - ファイル・フォルダ・ルート: 開く・Finder で表示 / パスをターミナルに挿入・新規ターミナル / 相対パス・絶対パスをコピー /
  *   切り取り・コピー・ペースト / 名称変更…・ゴミ箱に入れる / 新規ファイル…・新規フォルダ…(PRD §6.4 の Must の項目と区切り)
- * - ルートでは名称変更・切り取り・ゴミ箱に入れるを無効にする(FR-035、AC-T23)
+ * - ルートでは名称変更・複製・切り取り・ゴミ箱に入れるを無効にする(FR-035、AC-T23)。複製(T59e。FR-034)はキーを持たない
  * - `.md`・`.markdown` のファイルは「開く」がエディタになるので、そのすぐ下に「既定のアプリで開く」(キーなし)を足す
  *   (M4.8。ADR-015 の 4、AC-E01)
  * - 余白: 新規ファイル…・新規フォルダ… / 新規ターミナル / ペースト / Finder で表示・ルートの絶対パスをコピー /
  *   隠しファイルを表示・すべて折りたたむ
- * - 複数の項目を選んでいるとき(`context.multiple`)は、1 つの項目が相手の操作を無効にする。切り取り・コピーと
+ * - 複数の項目を選んでいるとき(`context.multiple`)は、1 つの項目が相手の操作(複製を含む)を無効にする。切り取り・コピーと
  *   相対パス・絶対パスのコピー(改行区切り。T59d。FR-033)は選んだ項目の全部を相手にする。新規作成・ペースト・新規ターミナルは、メニューを開いた行を置き場所にして使える
  * - 「新規ターミナル」はフォルダならその中、ファイルなら同じ階層、ルートと余白ならルートで開く(新規作成と同じ決め方)。
  *   ⌘T(選択中のプロジェクトのルートで開く)とは開く場所が違うので、キーは出さない
@@ -182,6 +184,7 @@ export function buildTreeMenu(target: TreeMenuTarget, context: TreeMenuContext):
     paste,
     SEPARATOR,
     item("名称変更…", { type: "rename", path }, "tree.rename", movable),
+    item("複製", { type: "duplicate", path }, null, movable),
     item("ゴミ箱に入れる", { type: "trash", path }, "tree.trash", movable),
     SEPARATOR,
     ...newItems,

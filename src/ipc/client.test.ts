@@ -428,12 +428,14 @@ describe("プロジェクトの操作(T33c)", () => {
     await expect(ipc.copyEntries(PROJECT, ["a.md", "src"])).resolves.toEqual({ kind: "done", select: null });
     await expect(ipc.cutEntries(PROJECT, ["a.md"])).resolves.toEqual({ kind: "done", select: null });
     await expect(ipc.pasteEntries(PROJECT, "")).resolves.toEqual({ kind: "done", select: null });
+    await expect(ipc.duplicateEntry(PROJECT, "src/a.ts")).resolves.toEqual({ kind: "done", select: null });
 
     expect(fake.calls).toEqual([
       { command: "trash_entry", args: { projectId: PROJECT, path: "gone.txt" } },
       { command: "copy_entries", args: { projectId: PROJECT, paths: ["a.md", "src"] } },
       { command: "cut_entries", args: { projectId: PROJECT, paths: ["a.md"] } },
       { command: "paste_entries", args: { projectId: PROJECT, destDir: "" } },
+      { command: "duplicate_entry", args: { projectId: PROJECT, path: "src/a.ts" } },
     ]);
   });
 

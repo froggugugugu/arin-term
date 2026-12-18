@@ -513,6 +513,29 @@ describe("actions(ファイル操作の応答)", () => {
     expect(activeTreeRows(t.tree.getState()).map((r) => r.path)).toContain("src/new.ts");
   });
 
+  it("複製が済んだら親を読み直して複製を選ぶ(T59e)", async () => {
+    const t = await treeSetup({ duplicate_entry: () => ({ kind: "done", select: "src/a のコピー.ts" }) });
+    t.fs.set("p1:src", listed(file("a.ts"), file("a のコピー.ts")));
+
+    await t.actions.duplicateEntry("p1", "src/a.ts");
+    await settle();
+
+    expect(t.ops()).toEqual([{ command: "duplicate_entry", args: { projectId: "p1", path: "src/a.ts" } }]);
+    expect(t.lists()).toEqual(["src"]);
+    expect(t.selected()).toBe("src/a のコピー.ts");
+  });
+
+  it("複製の失敗はツリーの知らせに出す(T59e)", async () => {
+    const t = await treeSetup({
+      duplicate_entry: () => ({ kind: "failed", message: "複製の名前に使える番号がありません" }),
+    });
+
+    await t.actions.duplicateEntry("p1", "src/a.ts");
+    await settle();
+
+    expect(t.ui.getState().treeNotice?.message).toBe("複製の名前に使える番号がありません");
+  });
+
   it("閉じたフォルダに作ったら祖先を開いて選ぶ", async () => {
     const t = await treeSetup({ create_entry: () => ({ kind: "done", select: "docs/n" }) });
     t.fs.set("p1:docs", listed(dir("n")));

@@ -456,6 +456,7 @@ pub fn builder_with_settings_watcher<R: Runtime>(
             commands::fileops::rename_entry,
             commands::fileops::move_entry,
             commands::fileops::copy_entry,
+            commands::fileops::duplicate_entry,
             commands::fileops::trash_entry,
             commands::fileops::copy_entries,
             commands::fileops::cut_entries,

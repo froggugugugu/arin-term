@@ -215,6 +215,7 @@ test.describe("コンテキストメニュー(FR-024、FR-035)", () => {
       "コピー",
       "ペースト",
       "名称変更…",
+      "複製",
       "ゴミ箱に入れる",
       "新規ファイル…",
       "新規フォルダ…",
@@ -232,6 +233,7 @@ test.describe("コンテキストメニュー(FR-024、FR-035)", () => {
       コピー: "⌘C",
       ペースト: "⌘V",
       "名称変更…": "F2",
+      複製: "",
       ゴミ箱に入れる: "⌘⌫",
       "新規ファイル…": "⌘N",
       "新規フォルダ…": "⇧⌘N",
@@ -282,13 +284,13 @@ test.describe("コンテキストメニュー(FR-024、FR-035)", () => {
     await expect.poll(() => readCallArgs(page, "set_show_hidden")).toEqual([{ projectId: APP.id, showHidden: true }]);
   });
 
-  test("ルートでは名称変更_切り取り_ゴミ箱が無効", async ({ page }) => {
+  test("ルートでは名称変更_複製_切り取り_ゴミ箱が無効", async ({ page }) => {
     await open(page);
 
     await rightClick(header(page));
 
     await expect(header(page)).toHaveAttribute("aria-selected", "true");
-    expect(await disabledLabels(page)).toEqual(["切り取り", "名称変更…", "ゴミ箱に入れる"]);
+    expect(await disabledLabels(page)).toEqual(["切り取り", "名称変更…", "複製", "ゴミ箱に入れる"]);
     // 無効の項目は押しても何もせず、メニューも閉じない。
     await menuItem(page, "名称変更…").click({ force: true });
     await expect(menu(page)).toBeVisible();

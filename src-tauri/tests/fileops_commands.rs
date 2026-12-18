@@ -1281,6 +1281,68 @@ fn pasteboard_name() -> String {
     format!("dev.arin.test.fileops-commands.{}", std::process::id())
 }
 
+fn 複製は同じフォルダにのコピーの名前で写し既存を上書きしない(
+    handle: &AppHandle<MockRuntime>,
+    window: &WebviewWindow<MockRuntime>,
+    ctx: &Ctx,
+) {
+    let id = alpha_id(handle, window);
+    let alpha = ctx.work.join("alpha");
+    fs::write(alpha.join("src/dup.ts"), "元").expect("作れなかった");
+    // 2 つめの名前は外で先に作っておく(上書きせずに飛ばすこと)。
+    fs::write(alpha.join("src/dup のコピー 2.ts"), "既存").expect("作れなかった");
+    ctx.rec.clear();
+
+    // FR-034(T59e): 1 つめは「のコピー」、2 つめは既存を飛ばして 3。
+    let args = json!({ "projectId": id, "path": "src/dup.ts" });
+    let first = op(handle, window, ctx, "duplicate_entry", args.clone());
+    assert_eq!(first, done(Some("src/dup のコピー.ts")));
+    let second = op(handle, window, ctx, "duplicate_entry", args);
+    assert_eq!(second, done(Some("src/dup のコピー 3.ts")));
+    assert_eq!(read(&alpha.join("src/dup.ts")), "元");
+    assert_eq!(read(&alpha.join("src/dup のコピー.ts")), "元");
+    assert_eq!(read(&alpha.join("src/dup のコピー 3.ts")), "元");
+    assert_eq!(
+        read(&alpha.join("src/dup のコピー 2.ts")),
+        "既存",
+        "既存を上書きした"
+    );
+    // 変更の口はコピーだけ(ゴミ箱・移動・作成を呼ばない)。
+    let ops = ctx.rec.ops();
+    assert_eq!(ops.len(), 2, "{ops:?}");
+    assert!(ops.iter().all(|o| matches!(o, Op::Copy(..))), "{ops:?}");
+    ctx.rec.clear();
+
+    // ルートそのもの・リンクでルートの外へ出る項目は拒否し、何も変えない。
+    let before = tree_of(&alpha);
+    assert_eq!(
+        op(
+            handle,
+            window,
+            ctx,
+            "duplicate_entry",
+            json!({ "projectId": id, "path": "" })
+        ),
+        FileOpOutcome::NotAllowed {
+            reason: NotAllowedReason::RootItself
+        }
+    );
+    assert_eq!(
+        op(
+            handle,
+            window,
+            ctx,
+            "duplicate_entry",
+            json!({ "projectId": id, "path": "escape/secret.txt" })
+        ),
+        FileOpOutcome::NotAllowed {
+            reason: NotAllowedReason::OutsideRoot
+        }
+    );
+    assert!(ctx.rec.ops().is_empty(), "拒否したのに変えようとした");
+    assert_eq!(tree_of(&alpha), before);
+}
+
 const CHECKS: &[(&str, Check)] = &[
     (
         "新規ファイルで空のファイルができ作った相対パスが返る",
@@ -1333,6 +1395,10 @@ const CHECKS: &[(&str, Check)] = &[
     (
         "長いコピーのあいだも切り取りの状態のロックを持ち続けない",
         長いコピーのあいだも切り取りの状態のロックを持ち続けない,
+    ),
+    (
+        "複製は同じフォルダにのコピーの名前で写し既存を上書きしない",
+        複製は同じフォルダにのコピーの名前で写し既存を上書きしない,
     ),
     (
         "どの操作の前後でも一時フォルダの外が変わらない",

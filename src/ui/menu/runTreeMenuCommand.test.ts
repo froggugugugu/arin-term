@@ -52,6 +52,7 @@ function fakeActions() {
     copyEntries: record("copyEntries"),
     pasteEntries: record("pasteEntries"),
     trashEntry: record("trashEntry"),
+    duplicateEntry: record("duplicateEntry"),
     setShowHidden: record("setShowHidden"),
     collapseAllDirs: () => void calls.push(["collapseAllDirs"]),
   };
@@ -123,6 +124,7 @@ describe("runTreeMenuCommand(ツリーのメニューで選ばれた項目を操
     expect(run(file, { type: "copy", paths: ["a.ts"] }).calls).toEqual([["copyEntries", "p1", ["a.ts"]]]);
     expect(run(file, { type: "paste", destination: "" }).calls).toEqual([["pasteEntries", "p1", ""]]);
     expect(run(file, { type: "trash", path: "a.ts" }).calls).toEqual([["trashEntry", "p1", "a.ts"]]);
+    expect(run(file, { type: "duplicate", path: "a.ts" }).calls).toEqual([["duplicateEntry", "p1", "a.ts"]]);
   });
 
   it("名称変更と新規作成はインライン編集を始める", () => {

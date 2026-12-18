@@ -83,6 +83,7 @@ export type ActionsBackend = Pick<
   | "moveEntry"
   | "copyEntry"
   | "trashEntry"
+  | "duplicateEntry"
   | "copyEntries"
   | "cutEntries"
   | "pasteEntries"
@@ -262,6 +263,8 @@ export interface Actions {
   copyEntry(projectId: ProjectId, source: RelPath, destDir: RelPath): Promise<void>;
   /** ゴミ箱に入れる(FR-028)。選んでいたら選択を外す。 */
   trashEntry(projectId: ProjectId, path: RelPath): Promise<void>;
+  /** 同じフォルダに複製する(FR-034。T59e)。済めば親を読み直して複製を選ぶ。衝突は返らない(空いている名前に置く)。 */
+  duplicateEntry(projectId: ProjectId, path: RelPath): Promise<void>;
   /** 項目をコピーする(ペーストボードにファイルの URL。FR-027)。 */
   copyEntries(projectId: ProjectId, paths: RelPath[]): Promise<void>;
   /** 項目を切り取る(FR-027)。 */
@@ -645,6 +648,8 @@ export function createActions({ ipc, ui, app, tree, treeController, reportError,
         }
         return outcome;
       }),
+    duplicateEntry: (projectId, path) =>
+      runSimple("複製できなかった", projectId, path, [parentOf(path)], () => ipc.duplicateEntry(projectId, path)),
     copyEntries: (projectId, paths) =>
       runSimple("コピーできなかった", projectId, paths[0] ?? "", [], () => ipc.copyEntries(projectId, paths)),
     cutEntries: (projectId, paths) =>

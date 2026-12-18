@@ -36,6 +36,7 @@ export type TreeMenuActions = Pick<
   | "copyEntries"
   | "pasteEntries"
   | "trashEntry"
+  | "duplicateEntry"
   | "setShowHidden"
   | "collapseAllDirs"
 >;
@@ -113,6 +114,8 @@ export function runTreeMenuCommand(
       return Promise.resolve();
     case "trash":
       return actions.trashEntry(projectId, command.path);
+    case "duplicate":
+      return actions.duplicateEntry(projectId, command.path);
     case "new-file":
       ui.getState().startInlineEdit({ mode: "create", projectId, parent: command.parent, kind: "file" });
       return Promise.resolve();

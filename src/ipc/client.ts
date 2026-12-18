@@ -151,6 +151,7 @@ export interface CommandMap {
     result: FileOpOutcome;
   };
   trash_entry: { args: { projectId: ProjectId; path: RelPath }; result: FileOpOutcome };
+  duplicate_entry: { args: { projectId: ProjectId; path: RelPath }; result: FileOpOutcome };
   copy_entries: { args: { projectId: ProjectId; paths: RelPath[] }; result: FileOpOutcome };
   cut_entries: { args: { projectId: ProjectId; paths: RelPath[] }; result: FileOpOutcome };
   paste_entries: {
@@ -479,6 +480,8 @@ export interface ArinIpc {
   ): Promise<FileOpOutcome>;
   /** 項目 path をゴミ箱に入れる(ゴミ箱を経由しない削除は無い)。 */
   trashEntry(projectId: ProjectId, path: RelPath): Promise<FileOpOutcome>;
+  /** 項目 path を同じフォルダに複製する(`a のコピー.ts`・`a のコピー 2.ts`。既存は上書きしない。FR-034)。 */
+  duplicateEntry(projectId: ProjectId, path: RelPath): Promise<FileOpOutcome>;
   /** 項目 paths をファイルの URL としてペーストボードに書く(Finder にペーストできる)。 */
   copyEntries(projectId: ProjectId, paths: RelPath[]): Promise<FileOpOutcome>;
   /** 項目 paths を切り取る(ファイルはペーストまで動かない)。 */
@@ -676,6 +679,7 @@ export function createIpc(transport: IpcTransport): ArinIpc {
     copyEntry: (projectId, source, destDir, resolution) =>
       invoke("copy_entry", withResolution({ projectId, source, destDir }, resolution)),
     trashEntry: (projectId, path) => invoke("trash_entry", { projectId, path }),
+    duplicateEntry: (projectId, path) => invoke("duplicate_entry", { projectId, path }),
     copyEntries: (projectId, paths) => invoke("copy_entries", { projectId, paths }),
     cutEntries: (projectId, paths) => invoke("cut_entries", { projectId, paths }),
     pasteEntries: (projectId, destDir, resolution) =>

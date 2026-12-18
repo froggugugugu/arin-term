@@ -183,6 +183,7 @@ export function createFakeIpc(handlers: Partial<FakeHandlers> = {}): FakeIpc {
     move_entry: () => ({ kind: "done", select: null }),
     copy_entry: () => ({ kind: "done", select: null }),
     trash_entry: () => ({ kind: "done", select: null }),
+    duplicate_entry: () => ({ kind: "done", select: null }),
     copy_entries: () => ({ kind: "done", select: null }),
     cut_entries: () => ({ kind: "done", select: null }),
     paste_entries: () => ({ kind: "done", select: null }),

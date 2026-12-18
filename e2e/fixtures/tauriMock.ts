@@ -473,6 +473,7 @@ const DEFAULT_REPLIES: TauriMockConfig = {
   move_entry: { ok: { kind: "done", select: null } },
   copy_entry: { ok: { kind: "done", select: null } },
   trash_entry: { ok: { kind: "done", select: null } },
+  duplicate_entry: { ok: { kind: "done", select: null } },
   copy_entries: { ok: { kind: "done", select: null } },
   cut_entries: { ok: { kind: "done", select: null } },
   paste_entries: { ok: { kind: "done", select: null } },
