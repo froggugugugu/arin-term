@@ -20,7 +20,7 @@ use std::sync::Arc;
 
 use arin_core::fileops::scope::{PathScopeGuard, ScopeError};
 use arin_core::fileops::{FileOpOutcome, NotAllowedReason};
-use arin_core::paths::format::{insertion_path_kind, insertion_text, path_text};
+use arin_core::paths::format::{insertion_path_kind, insertion_text, path_text, paths_text};
 use arin_core::paths::{PathKind, RelPath};
 use arin_core::ports::desktop::{DesktopError, DesktopPort};
 use arin_core::ports::fs::{EntryKind, FileSystemPort};
@@ -133,6 +133,43 @@ impl Desktop {
                 return e.into();
             }
             let Ok(text) = path_text(root, path, kind) else {
+                return failed("パスを文字列にできませんでした");
+            };
+            match self.pasteboard.write_text(&text) {
+                Ok(()) => done(),
+                Err(_) => failed("クリップボードに書けませんでした"),
+            }
+        })
+    }
+
+    /// 複数の項目のパス(相対か絶対か)を、渡した順に改行(`\n`)でつないでペーストボードに書く(T59d。FR-033)。
+    /// 末尾に改行を付けない。どれか 1 つでもルートの外・見つからないなら何も書かない(途中まで書かない)。
+    /// ルートの相対パス(空の文字列)を含むなら書かずに `NotAllowed(RootItself)`、空の並びは書かずに `Failed`。
+    ///
+    /// # Errors
+    ///
+    /// その ID のプロジェクトが無いとき。
+    pub fn copy_paths(
+        &self,
+        id: &ProjectId,
+        paths: &[RelPath],
+        kind: PathKind,
+    ) -> Result<FileOpOutcome, String> {
+        if kind == PathKind::Relative && paths.iter().any(RelPath::is_root) {
+            return self.with_root(id, |_, _| FileOpOutcome::NotAllowed {
+                reason: NotAllowedReason::RootItself,
+            });
+        }
+        self.with_root(id, |guard, root| {
+            for path in paths {
+                if let Err(e) = scoped_any(guard, path) {
+                    return e.into();
+                }
+            }
+            if paths.is_empty() {
+                return failed("コピーするパスがありません");
+            }
+            let Ok(text) = paths_text(root, paths, kind) else {
                 return failed("パスを文字列にできませんでした");
             };
             match self.pasteboard.write_text(&text) {
@@ -401,6 +438,18 @@ pub async fn copy_entry_path<R: Runtime>(
     kind: PathKind,
 ) -> Result<FileOpOutcome, String> {
     on_blocking_thread(app, move |d| d.copy_path(&project_id, &path, kind)).await
+}
+
+/// 項目 `paths` のパス(`kind` が相対か絶対か)を、渡した順に改行区切りでクリップボードに書く(T59d。FR-033)。
+/// パスは画面に返さない。
+#[tauri::command]
+pub async fn copy_entry_paths<R: Runtime>(
+    app: AppHandle<R>,
+    project_id: ProjectId,
+    paths: Vec<RelPath>,
+    kind: PathKind,
+) -> Result<FileOpOutcome, String> {
+    on_blocking_thread(app, move |d| d.copy_paths(&project_id, &paths, kind)).await
 }
 
 /// 項目 `paths` のパスを、Rust がエスケープしてターミナル `terminal_id` の入力行に書く(FR-016・FR-024)。Enter は送らない。

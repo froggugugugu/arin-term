@@ -153,6 +153,8 @@ export interface CommandMap {
   reveal_entry: { args: { projectId: ProjectId; path: RelPath }; result: FileOpOutcome };
   open_entry: { args: { projectId: ProjectId; path: RelPath }; result: FileOpOutcome };
   copy_entry_path: { args: { projectId: ProjectId; path: RelPath; kind: PathKind }; result: FileOpOutcome };
+  /** 複数の項目のパスを改行区切りでコピー(T59d。FR-033)。 */
+  copy_entry_paths: { args: { projectId: ProjectId; paths: RelPath[]; kind: PathKind }; result: FileOpOutcome };
   insert_entry_path: {
     args: { projectId: ProjectId; paths: RelPath[]; terminalId: TerminalId };
     result: FileOpOutcome;
@@ -478,6 +480,11 @@ export interface ArinIpc {
    */
   copyEntryPath(projectId: ProjectId, path: RelPath, kind: PathKind): Promise<FileOpOutcome>;
   /**
+   * 項目 paths のパスを、渡した順に改行(`\n`)でつないで Rust がクリップボードに書く(T59d。FR-033。末尾に改行は付けない)。
+   * パスは画面に届かない。どれか 1 つでも範囲の外・見つからないなら何も書かない。
+   */
+  copyEntryPaths(projectId: ProjectId, paths: RelPath[], kind: PathKind): Promise<FileOpOutcome>;
+  /**
    * 項目 paths のパスを、Rust がエスケープして末尾に空白を 1 つ付け、ターミナル terminalId の入力行に書く。Enter は送らない。
    * 宛先が同じプロジェクトのターミナルなら相対パス、違えば絶対パス。宛先が無い・動いていなければ何も書かず failed。
    * M3 の宛先は、選択中のプロジェクトの表示中のタブ(パスをターミナルに挿入)か、ドロップ先のターミナル。
@@ -647,6 +654,7 @@ export function createIpc(transport: IpcTransport): ArinIpc {
     revealEntry: (projectId, path) => invoke("reveal_entry", { projectId, path }),
     openEntry: (projectId, path) => invoke("open_entry", { projectId, path }),
     copyEntryPath: (projectId, path, kind) => invoke("copy_entry_path", { projectId, path, kind }),
+    copyEntryPaths: (projectId, paths, kind) => invoke("copy_entry_paths", { projectId, paths, kind }),
     insertEntryPath: (projectId, paths, terminalId) =>
       invoke("insert_entry_path", { projectId, paths, terminalId }),
     insertProjectPath: (projectId, terminalId) => invoke("insert_project_path", { projectId, terminalId }),

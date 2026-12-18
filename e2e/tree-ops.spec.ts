@@ -177,6 +177,7 @@ async function fileCommands(page: Page): Promise<string[]> {
     "reveal_entry",
     "open_entry",
     "copy_entry_path",
+    "copy_entry_paths",
     "insert_entry_path",
     "set_show_hidden",
     "write_terminal",

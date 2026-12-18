@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use arin_core::paths::format::{
     PathFormatError, absolute_path, absolute_text, insertion_path_kind, insertion_text, path_text,
-    relative_text,
+    paths_text, relative_text,
 };
 use arin_core::paths::{PathKind, RelPath};
 use arin_core::project::ProjectId;
@@ -53,6 +53,48 @@ fn パスのコピーの相対パスはエスケープしない() {
     assert_eq!(
         path_text(root(), &rel("src/a b.ts"), PathKind::Relative),
         Ok("src/a b.ts".to_owned())
+    );
+}
+
+// --- 複数のパスのコピー(T59d。FR-033) ---
+
+#[test]
+fn 複数のパスのコピーは渡した順に改行でつなぎ末尾に改行を付けない() {
+    let paths = [rel("a.ts"), rel("b/c.ts")];
+    assert_eq!(
+        paths_text(root(), &paths, PathKind::Relative),
+        Ok("a.ts\nb/c.ts".to_owned())
+    );
+    assert_eq!(
+        paths_text(root(), &paths, PathKind::Absolute),
+        Ok("/Users/x/dev/app/a.ts\n/Users/x/dev/app/b/c.ts".to_owned())
+    );
+}
+
+#[test]
+fn 複数のパスのコピーは1件なら1件のコピーと同じ() {
+    let one = [rel("src/a b.ts")];
+    for kind in [PathKind::Relative, PathKind::Absolute] {
+        assert_eq!(
+            paths_text(root(), &one, kind),
+            path_text(root(), &rel("src/a b.ts"), kind)
+        );
+    }
+}
+
+#[test]
+fn 複数のパスのコピーは空の並びを拒む() {
+    assert_eq!(
+        paths_text(root(), &[], PathKind::Relative),
+        Err(PathFormatError::NoPaths)
+    );
+}
+
+#[test]
+fn 複数のパスのコピーの絶対パスはルートの誤りをそのまま返す() {
+    assert_eq!(
+        paths_text(Path::new("rel/root"), &[rel("a.ts")], PathKind::Absolute),
+        Err(PathFormatError::RootNotAbsolute(PathBuf::from("rel/root")))
     );
 }
 

@@ -26,8 +26,8 @@ pub enum PathFormatError {
     /// 絶対パスが UTF-8 でなく、文字列にできない。
     #[error("UTF-8 でないパスは文字列にできない: {0:?}")]
     NotUtf8(PathBuf),
-    /// 挿入するパスが 1 つも無い。
-    #[error("挿入するパスが無い")]
+    /// 挿入・コピーするパスが 1 つも無い。
+    #[error("挿入・コピーするパスが無い")]
     NoPaths,
 }
 
@@ -83,6 +83,27 @@ pub fn path_text(root: &Path, path: &RelPath, kind: PathKind) -> Result<String, 
         PathKind::Relative => Ok(relative_text(path)),
         PathKind::Absolute => absolute_text(root, path),
     }
+}
+
+/// 複数のパスのコピーの文字列(T59d。FR-033)。各パスを `path_text` と同じ形にし、渡した順に改行(`\n`)でつなぐ。
+/// 末尾に改行を付けない。1 件なら `path_text` と同じ。
+///
+/// # Errors
+///
+/// `paths` が空のとき(`NoPaths`)。絶対パスのとき、`absolute_text` と同じ。
+pub fn paths_text(
+    root: &Path,
+    paths: &[RelPath],
+    kind: PathKind,
+) -> Result<String, PathFormatError> {
+    if paths.is_empty() {
+        return Err(PathFormatError::NoPaths);
+    }
+    let texts = paths
+        .iter()
+        .map(|path| path_text(root, path, kind))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(texts.join("\n"))
 }
 
 /// 挿入する文字列を相対にするか絶対にするか(§15.2 #6 の A)。項目のプロジェクトと、挿入先のターミナルの

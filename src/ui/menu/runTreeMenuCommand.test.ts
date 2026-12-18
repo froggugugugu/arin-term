@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { TreeMenuTarget } from "../../logic/menu/treeMenu";
-import { applyDirListing, createTreeModel, selectPath } from "../../logic/tree/treeModel";
+import { applyDirListing, createTreeModel, selectPath, toggleSelection } from "../../logic/tree/treeModel";
 import { createAppStore } from "../../state/appStore";
 import { createTreeStore } from "../../state/treeStore";
 import { createUiStore } from "../../state/uiStore";
@@ -46,6 +46,7 @@ function fakeActions() {
     insertEntryPath: record("insertEntryPath"),
     newTerminalAt: record("newTerminalAt"),
     copyEntryPath: record("copyEntryPath"),
+    copyEntryPaths: record("copyEntryPaths"),
     cutEntries: record("cutEntries"),
     copyEntries: record("copyEntries"),
     pasteEntries: record("pasteEntries"),
@@ -95,6 +96,9 @@ describe("runTreeMenuCommand(ツリーのメニューで選ばれた項目を操
     expect(run(file, { type: "reveal", path: "a b.ts" }).calls).toEqual([["revealEntry", "p1", "a b.ts"]]);
     expect(run(file, { type: "copy-path", path: "a b.ts", style: "relative" }).calls).toEqual([
       ["copyEntryPath", "p1", "a b.ts", "relative"],
+    ]);
+    expect(run(file, { type: "copy-paths", paths: ["a b.ts", "src"], style: "absolute" }).calls).toEqual([
+      ["copyEntryPaths", "p1", ["a b.ts", "src"], "absolute"],
     ]);
     expect(run(file, { type: "insert-path", path: "a b.ts" }).calls).toEqual([
       ["insertEntryPath", "p1", ["a b.ts"], "t1"],
@@ -174,6 +178,16 @@ describe("runTreeShortcut(表のキーを選んでいる項目のメニューの
       ["trashEntry", "p1", "a.ts"],
       ["copyEntryPath", "p1", "a.ts", "relative"],
     ]);
+  });
+
+  it("複数の項目を選んでいるとパスのコピーは見えている順の全部を相手にする(T59d)", () => {
+    const { deps, calls } = setup("a.ts");
+    // a.ts を選んだまま src を足す(見えている順は src → a.ts)。
+    const model = deps.tree.getState().trees.get("p1");
+    if (model === undefined) throw new Error("ツリーが無い");
+    deps.tree.setState({ trees: new Map([["p1", toggleSelection(model, "src")]]) });
+    expect(runTreeShortcut(deps, project(), "tree.copy-absolute-path")).toBe(true);
+    expect(calls).toEqual([["copyEntryPaths", "p1", ["src", "a.ts"], "absolute"]]);
   });
 
   it("ルートでは名称変更とゴミ箱を呼ばない(FR-035)", () => {

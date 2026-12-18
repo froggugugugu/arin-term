@@ -283,8 +283,6 @@ describe("複数の項目を選んでいるときのメニュー", () => {
       "開く",
       "Finder で表示",
       "パスをターミナルに挿入",
-      "相対パスをコピー",
-      "絶対パスをコピー",
       "名称変更…",
       "ゴミ箱に入れる",
     ]);
@@ -293,6 +291,22 @@ describe("複数の項目を選んでいるときのメニュー", () => {
     expect(byLabel(menu, "コピー").command).toEqual({ type: "copy", paths: ["docs", "src/a b.ts"] });
     expect(byLabel(menu, "新規ターミナル").enabled).toBe(true);
     expect(byLabel(menu, "ペースト").enabled).toBe(true);
+    // パスのコピーは選んだ項目の全部を、見えている順に改行区切りで(T59d。FR-033)。
+    expect(byLabel(menu, "相対パスをコピー").command).toEqual({
+      type: "copy-paths",
+      paths: ["docs", "src/a b.ts"],
+      style: "relative",
+    });
+    expect(byLabel(menu, "絶対パスをコピー").command).toEqual({
+      type: "copy-paths",
+      paths: ["docs", "src/a b.ts"],
+      style: "absolute",
+    });
+  });
+
+  it("1つの項目のパスのコピーは今までと同じ", () => {
+    const menu = buildTreeMenu(file, context());
+    expect(byLabel(menu, "相対パスをコピー").command).toEqual({ type: "copy-path", path: "src/a b.ts", style: "relative" });
   });
 
   it("ショートカットでも止める", () => {
@@ -306,5 +320,8 @@ describe("複数の項目を選んでいるときのメニュー", () => {
       paths: ["a", "b"],
     });
     expect(treeShortcutCommand("tree.new-file", folder, context({ multiple: true }))).not.toBeNull();
+    expect(
+      treeShortcutCommand("tree.copy-absolute-path", file, context({ multiple: true, selectedPaths: ["a", "b"] })),
+    ).toEqual({ type: "copy-paths", paths: ["a", "b"], style: "absolute" });
   });
 });

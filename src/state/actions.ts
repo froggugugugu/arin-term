@@ -87,6 +87,7 @@ export type ActionsBackend = Pick<
   | "revealEntry"
   | "openEntry"
   | "copyEntryPath"
+  | "copyEntryPaths"
   | "insertEntryPath"
 >;
 
@@ -268,6 +269,8 @@ export interface Actions {
   openEntryExternally(projectId: ProjectId, path: RelPath): Promise<void>;
   /** パスをコピー(FR-015。Rust がクリップボードに書く)。 */
   copyEntryPath(projectId: ProjectId, path: RelPath, kind: PathKind): Promise<void>;
+  /** 複数の項目のパスを、渡した順に改行区切りでコピー(T59d。FR-033。Rust がクリップボードに書く)。 */
+  copyEntryPaths(projectId: ProjectId, paths: RelPath[], kind: PathKind): Promise<void>;
   /** パスをターミナル terminalId に挿入する(FR-016・FR-024。Enter は送らない)。 */
   insertEntryPath(projectId: ProjectId, paths: RelPath[], terminalId: TerminalId): Promise<void>;
 }
@@ -639,6 +642,10 @@ export function createActions({ ipc, ui, app, tree, treeController, reportError,
       runSimple("開けなかった", projectId, path, [], () => ipc.openEntry(projectId, path)),
     copyEntryPath: (projectId, path, kind) =>
       runSimple("パスをコピーできなかった", projectId, path, [], () => ipc.copyEntryPath(projectId, path, kind)),
+    copyEntryPaths: (projectId, paths, kind) =>
+      runSimple("パスをコピーできなかった", projectId, paths[0] ?? "", [], () =>
+        ipc.copyEntryPaths(projectId, paths, kind),
+      ),
     insertEntryPath: (projectId, paths, terminalId) =>
       runSimple("パスを挿入できなかった", projectId, paths[0] ?? "", [], () =>
         ipc.insertEntryPath(projectId, paths, terminalId),

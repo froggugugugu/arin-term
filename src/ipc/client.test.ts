@@ -451,6 +451,20 @@ describe("プロジェクトの操作(T33c)", () => {
     ]);
   });
 
+  it("複数のパスのコピーは_copy_entry_paths_に相対パスの並びと相対か絶対かを渡す", async () => {
+    const fake = createFakeIpc();
+    const ipc = createIpc(fake.transport);
+
+    await expect(ipc.copyEntryPaths(PROJECT, ["a.ts", "b/c.ts"], "relative")).resolves.toEqual({
+      kind: "done",
+      select: null,
+    });
+
+    expect(fake.calls).toEqual([
+      { command: "copy_entry_paths", args: { projectId: PROJECT, paths: ["a.ts", "b/c.ts"], kind: "relative" } },
+    ]);
+  });
+
   it("ターミナルへの挿入は_insert_entry_path_に相対パスと宛先の_id_だけを渡し、挿入する文字列を送らない", async () => {
     const fake = createFakeIpc({
       insert_entry_path: ({ terminalId }) =>

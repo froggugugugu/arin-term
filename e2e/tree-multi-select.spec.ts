@@ -267,6 +267,26 @@ test.describe("複数の選択のメニューとキー", () => {
     expect(await selectedPaths(page)).toEqual(["docs", "a.md", "c.md"]);
   });
 
+  test("メニューの相対パス・絶対パスのコピーは_選んだ項目の全部を見えている順に送る(T59d)", async ({ page }) => {
+    await open(page);
+    await row(page, "c.md").click();
+    await row(page, "a.md").click({ modifiers: ["Meta"] });
+
+    await row(page, "c.md").click({ button: "right" });
+    await menu(page).getByRole("menuitem", { name: "相対パスをコピー" }).click();
+    await row(page, "a.md").click({ button: "right" });
+    await menu(page).getByRole("menuitem", { name: "絶対パスをコピー" }).click();
+    // 改行でつなぐのは Rust(画面はパスの並びだけを送る。文字列は src-tauri/tests/desktop_commands.rs)。
+    await expect
+      .poll(() => readCallArgs(page, "copy_entry_paths"))
+      .toEqual([
+        { projectId: APP.id, paths: ["a.md", "c.md"], kind: "relative" },
+        { projectId: APP.id, paths: ["a.md", "c.md"], kind: "absolute" },
+      ]);
+    expect(await readCallArgs(page, "copy_entry_path")).toEqual([]);
+    expect(await selectedPaths(page)).toEqual(["a.md", "c.md"]);
+  });
+
   test("複数を選んでいるあいだは_enter_で開かない", async ({ page }) => {
     await open(page);
     await row(page, "docs").click();

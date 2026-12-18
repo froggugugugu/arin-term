@@ -588,6 +588,94 @@ fn ルートの絶対パスをコピーできる(
     ctx.assert_untouched("ルートの相対パスのコピー");
 }
 
+fn 複数のパスのコピーは渡した順に改行でつないで入る(
+    handle: &AppHandle<MockRuntime>,
+    window: &WebviewWindow<MockRuntime>,
+    ctx: &Ctx,
+) {
+    let alpha = alpha_root(ctx);
+    let id = project_id_by_name(&snapshot(handle, window), "alpha");
+
+    // T59d(FR-033): 渡した順(画面の見えている順)に改行区切り。末尾に改行を付けない。
+    ctx.reset();
+    let outcome = op(
+        handle,
+        window,
+        ctx,
+        "copy_entry_paths",
+        json!({ "projectId": id, "paths": ["a.md", "src/a b.ts"], "kind": "relative" }),
+    );
+    assert_eq!(outcome, done());
+    assert_eq!(
+        ctx.pasteboard.read_text().as_deref(),
+        Some("a.md\nsrc/a b.ts")
+    );
+
+    // 絶対パスも同じ(応答には載らない。`op` が確かめる)。
+    ctx.reset();
+    let outcome = op(
+        handle,
+        window,
+        ctx,
+        "copy_entry_paths",
+        json!({ "projectId": id, "paths": ["a.md", "src/a b.ts"], "kind": "absolute" }),
+    );
+    assert_eq!(outcome, done());
+    let expected = format!(
+        "{}\n{}",
+        alpha.join("a.md").display(),
+        alpha.join("src/a b.ts").display()
+    );
+    assert_eq!(
+        ctx.pasteboard.read_text().as_deref(),
+        Some(expected.as_str())
+    );
+    assert!(ctx.control.nothing_written(), "PTY に書かれた");
+    assert!(ctx.desktop.calls().is_empty(), "Finder かアプリに渡った");
+
+    // 空の並びは何も書かずに失敗。ルートの相対パス(空の文字列)を含むなら何も書かずに拒否する。
+    ctx.reset();
+    let outcome = op(
+        handle,
+        window,
+        ctx,
+        "copy_entry_paths",
+        json!({ "projectId": id, "paths": [], "kind": "relative" }),
+    );
+    assert!(
+        matches!(outcome, FileOpOutcome::Failed { .. }),
+        "{outcome:?}"
+    );
+    ctx.assert_untouched("空の並びのコピー");
+    ctx.reset();
+    let outcome = op(
+        handle,
+        window,
+        ctx,
+        "copy_entry_paths",
+        json!({ "projectId": id, "paths": ["a.md", ""], "kind": "relative" }),
+    );
+    assert_eq!(
+        outcome,
+        FileOpOutcome::NotAllowed {
+            reason: NotAllowedReason::RootItself
+        }
+    );
+    ctx.assert_untouched("ルートの相対パスを含むコピー");
+
+    // ひとつでも見つからない項目があれば、何も書かない(途中まで書かない)。
+    ctx.reset();
+    let outcome = op(
+        handle,
+        window,
+        ctx,
+        "copy_entry_paths",
+        json!({ "projectId": id, "paths": ["a.md", "no-such.txt"], "kind": "relative" }),
+    );
+    assert_ne!(outcome, done());
+    ctx.assert_untouched("見つからない項目を含むコピー");
+}
+
 fn 挿入で偽_pty_に_src_a_b_ts_と空白が書かれ改行が書かれない(
     handle: &AppHandle<MockRuntime>,
     window: &WebviewWindow<MockRuntime>,
@@ -1025,6 +1113,10 @@ fn ルートの外とドットドットは拒否する(
                 "insert_entry_path",
                 json!({ "projectId": id, "paths": [path], "terminalId": terminal }),
             ),
+            (
+                "copy_entry_paths",
+                json!({ "projectId": id, "paths": ["a.md", path], "kind": "relative" }),
+            ),
         ]
     };
 
@@ -1284,6 +1376,10 @@ const CHECKS: &[(&str, Check)] = &[
     (
         "ルートの絶対パスをコピーできる",
         ルートの絶対パスをコピーできる,
+    ),
+    (
+        "複数のパスのコピーは渡した順に改行でつないで入る",
+        複数のパスのコピーは渡した順に改行でつないで入る,
     ),
     (
         "挿入で偽_pty_に_src/a\\_b.ts_と空白が書かれ改行が書かれない",

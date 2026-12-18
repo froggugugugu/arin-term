@@ -791,6 +791,7 @@ describe("actions(ファイル操作の応答)", () => {
     await t.actions.revealEntry("p1", "src");
     await t.actions.openEntry("p1", "a.md");
     await t.actions.copyEntryPath("p1", "src/a.ts", "relative");
+    await t.actions.copyEntryPaths("p1", ["a.md", "src/a.ts"], "absolute");
     await t.actions.insertEntryPath("p1", ["src/a.ts"], "t1");
     await t.actions.copyEntries("p1", ["a.md"]);
     await t.actions.cutEntries("p1", ["a.md"]);
@@ -799,6 +800,7 @@ describe("actions(ファイル操作の応答)", () => {
       { command: "reveal_entry", args: { projectId: "p1", path: "src" } },
       { command: "open_entry", args: { projectId: "p1", path: "a.md" } },
       { command: "copy_entry_path", args: { projectId: "p1", path: "src/a.ts", kind: "relative" } },
+      { command: "copy_entry_paths", args: { projectId: "p1", paths: ["a.md", "src/a.ts"], kind: "absolute" } },
       { command: "insert_entry_path", args: { projectId: "p1", paths: ["src/a.ts"], terminalId: "t1" } },
       { command: "copy_entries", args: { projectId: "p1", paths: ["a.md"] } },
       { command: "cut_entries", args: { projectId: "p1", paths: ["a.md"] } },
