@@ -145,6 +145,17 @@ impl Workspace {
         }
     }
 
+    /// 見回りが調べた前面の結果を当てる(FR-012、計画書 T57b)。`observed` は (ID, シェル以外が前面か) の並びで、
+    /// 調べられなかったターミナルは含めない(印はそのまま)。無い ID は無視する。どれかが変わったら `true`
+    /// (このときだけ写しを送る)。保存しない表示値。
+    pub fn apply_running(&mut self, observed: &[(TerminalId, bool)]) -> bool {
+        let mut changed = false;
+        for (id, running) in observed {
+            changed |= self.tabs.set_running(id, *running);
+        }
+        changed
+    }
+
     /// その ID のターミナルがあるか。
     ///
     /// # Errors

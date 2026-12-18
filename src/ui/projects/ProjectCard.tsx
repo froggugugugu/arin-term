@@ -10,6 +10,8 @@ interface ProjectCardProps {
   selected: boolean;
   /** どれかのタブにアテンションの印があるか(T57a。FR-045)。 */
   attention?: boolean;
+  /** どれかのタブで、シェル以外のプログラムが前面で動いているか(T57b。FR-012)。 */
+  running?: boolean;
   /** クリック・Enter・Space。 */
   onSelect: () => void;
   /** 右クリック・Shift+F10 で、メニューを開く位置(画面の CSS ピクセル)。 */
@@ -21,6 +23,9 @@ interface ProjectCardProps {
   onRenameEnd?: (end: InlineEditEnd, name: string) => void;
 }
 
+/** 実行中の印の読み上げの名前(T57b)。 */
+export const RUNNING_LABEL = "実行中";
+
 /**
  * プロジェクトのカード 1 枚(FR-008。1 行)。macOS のサイドバーの項目にならい、プロジェクト色の小さな丸い印と名前を並べる
  * (FR-060。印の色はツリーのヘッダ・タブの印と同じ)。
@@ -29,12 +34,16 @@ interface ProjectCardProps {
  * どれかのタブにアテンションの印があれば、名前の後ろにタイルと同じ小さな丸い印を出す(FR-045。読み上げの名前つき)。
  * 表示名の入力中(T58a。FR-005)は、ボタンの代わりに同じ形の行を出し、名前の位置にツリーと同じ入力欄を置く
  * (Return で確定・Esc とフォーカスが外れたら取り消し。IME の変換中の Return では確定しない)。名前は全体を選んで始める。
- * 実行中の印(FR-012)とブランチ名(FR-011)は M6。
+ * どれかのタブでシェル以外が前面で動いていれば、名前の後ろに小さな輪の印を出す(FR-012。T57b)。アテンションの塗った青い点と
+ * 形(輪)と色(控えめな灰色)で見分け、読み上げの名前を付ける。両方あるときは実行中を先、アテンションを後ろに並べる。
+ * ブランチ名(FR-011)は M6。
  */
+
 export function ProjectCard({
   project,
   selected,
   attention = false,
+  running = false,
   onSelect,
   onOpenMenu,
   buttonRef,
@@ -95,6 +104,9 @@ export function ProjectCard({
     >
       <span className="project-dot" aria-hidden="true" />
       <span className="project-card__name">{project.name}</span>
+      {running && (
+        <span className="running-ring" role="img" aria-label={RUNNING_LABEL} title={RUNNING_LABEL} data-testid="card-running" />
+      )}
       {attention && (
         <span
           className="attention-dot project-card__attention"

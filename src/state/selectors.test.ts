@@ -10,6 +10,7 @@ import {
   editorParentDirs,
   presentation,
   projectAttentionIds,
+  projectRunningIds,
   projectEditorTabs,
   projectTabs,
   selectedProject,
@@ -104,6 +105,29 @@ describe("プロジェクトのアテンション(T57a。FR-045)", () => {
       terminals: [...snapshot.terminals, sampleTerminal("z1", running, { projectId: "C", attention: true })],
     };
     expect(projectAttentionIds(orphan).size).toBe(0);
+  });
+});
+
+describe("プロジェクトの実行中(T57b。FR-012)", () => {
+  it("どれかのタブが実行中のプロジェクトの ID を返す", () => {
+    const busy = {
+      ...snapshot,
+      terminals: snapshot.terminals.map((t) => (t.id === "b1" ? { ...t, running: true } : t)),
+    };
+    expect([...projectRunningIds(busy)]).toEqual(["B"]);
+  });
+
+  it("実行中が無ければ空。写しが無くても空", () => {
+    expect(projectRunningIds(snapshot).size).toBe(0);
+    expect(projectRunningIds(null).size).toBe(0);
+  });
+
+  it("プロジェクトのタブに無いターミナルは数えない", () => {
+    const orphan = {
+      ...snapshot,
+      terminals: [...snapshot.terminals, sampleTerminal("z1", running, { projectId: "C", running: true })],
+    };
+    expect(projectRunningIds(orphan).size).toBe(0);
   });
 });
 

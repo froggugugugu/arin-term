@@ -11,6 +11,8 @@
 //!    それでも見つからなければ見つからないにする。カードとタブは残す(C-06)
 //! 4. 見つからないプロジェクトも毎回開き直しを試み、見つかれば追従して見つからないを解く(タブは開かない)
 //!
+//! 同じスレッドで、カードの状態の見回り(`status_patrol.rs`。実行中の印)も続けて呼ぶ(スレッドを増やさない)。
+//!
 //! `OpenRoot` は `Send` だが `Sync` ではないので、開いたフォルダは見回りのスレッドだけが持つ。
 //! 入出力(フォルダを開く・調べる・ブックマーク)は `Workspace` のロックの外で行う。
 
@@ -27,6 +29,7 @@ use arin_core::project::{ProjectId, RootReference};
 use arin_core::workspace::ProjectRoot;
 
 use crate::sessions::SessionRegistry;
+use crate::status_patrol::StatusPatrol;
 
 /// 見回りの間隔(設計書 §7.1「スレッドの分担」)。
 pub const PATROL_INTERVAL: Duration = Duration::from_secs(1);
@@ -211,7 +214,7 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 
 impl PatrolThread {
-    /// 見回りのスレッドを起動する。`interval` ごとに `patrol.tick` を呼ぶ(本物は [`PATROL_INTERVAL`])。
+    /// 見回りのスレッドを起動する。`interval` ごとに `patrol.tick` と `status.tick` を呼ぶ(本物は [`PATROL_INTERVAL`])。
     ///
     /// # Errors
     ///
@@ -219,6 +222,7 @@ impl PatrolThread {
     pub fn spawn(
         sessions: SessionRegistry,
         mut patrol: RootPatrol,
+        mut status: StatusPatrol,
         interval: Duration,
     ) -> io::Result<Self> {
         let (stop, stopped) = mpsc::channel::<()>();
@@ -228,6 +232,7 @@ impl PatrolThread {
                 // 止める知らせ(または送り手が落ちたこと)が来るまで、間隔ごとに見回る。
                 while let Err(RecvTimeoutError::Timeout) = stopped.recv_timeout(interval) {
                     patrol.tick(&sessions);
+                    status.tick(&sessions);
                 }
             })?;
         Ok(Self {

@@ -39,9 +39,24 @@ export function projectTabs(snapshot: AppSnapshot | null, projectId: ProjectId):
  * ここは写しの `attention` を集めるだけ。プロジェクトのタブ(`terminalIds`)に無いターミナルは数えない。
  */
 export function projectAttentionIds(snapshot: AppSnapshot | null): ReadonlySet<ProjectId> {
+  return projectsWithTerminal(snapshot, (t) => t.attention);
+}
+
+/**
+ * どれかのタブが実行中(前面がシェル以外)のプロジェクトの ID(T57b。FR-012。カードの印)。調べるのは Rust の見回りで、
+ * ここは写しの `running` を集めるだけ。プロジェクトのタブに無いターミナルは数えない。
+ */
+export function projectRunningIds(snapshot: AppSnapshot | null): ReadonlySet<ProjectId> {
+  return projectsWithTerminal(snapshot, (t) => t.running);
+}
+
+function projectsWithTerminal(
+  snapshot: AppSnapshot | null,
+  matches: (terminal: TerminalTabSnapshot) => boolean,
+): ReadonlySet<ProjectId> {
   const ids = new Set<ProjectId>();
   if (snapshot === null) return ids;
-  const marked = new Set(snapshot.terminals.filter((t) => t.attention).map((t) => t.id));
+  const marked = new Set(snapshot.terminals.filter(matches).map((t) => t.id));
   if (marked.size === 0) return ids;
   for (const project of snapshot.projects) {
     if (project.terminalIds.some((id) => marked.has(id))) ids.add(project.id);

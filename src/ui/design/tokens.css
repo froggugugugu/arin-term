@@ -147,6 +147,8 @@
   /* アテンションの印の大きさ(タイトルバー)と、ページ送りのボタンに重ねる小さな印の大きさ。 */
   --attention-dot-size: 6px;
   --attention-dot-size-s: 5px;
+  /* 実行中の印(カードの細い輪。T57b)。アテンションの点より少しだけ大きく、輪の線で形を見分ける。 */
+  --running-ring-size: 7px;
   /* 小さなアイコンのボタン(サイドバーの開閉、フォルダを追加、ツリーの下端の帯。Xcode の帯のボタンにならう)。 */
   --icon-button-width: 24px;
   --icon-button-height: 20px;

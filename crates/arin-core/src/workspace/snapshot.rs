@@ -246,4 +246,6 @@ pub struct TerminalTabSnapshot {
     /// アテンションの印(フォーカス中でないあいだに BEL・OSC 9・OSC 777 があった。フォーカス中になると消える。
     /// タイル表示では見えているタイルにも立つ。FR-055、計画書 T48b)。
     pub attention: bool,
+    /// 実行中の印(前面がシェル以外。見回りが 1 秒ごとに調べる。調べられないあいだは前の値のまま。FR-012、計画書 T57b)。
+    pub running: bool,
 }

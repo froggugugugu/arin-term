@@ -59,6 +59,7 @@ function snapshotOf(
         label: t.label,
         status: { kind: "running" as const },
         attention: false,
+        running: false,
       })),
     ),
     ...overrides,

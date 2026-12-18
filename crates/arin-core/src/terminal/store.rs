@@ -29,6 +29,9 @@ pub struct TerminalTab {
     /// アテンションの印(表示していないあいだに BEL・OSC 9・OSC 777 があった)。新しいタブでは偽。
     /// 変えるのは `set_attention`・`clear_attention` だけ。
     pub attention: bool,
+    /// 実行中の印(前面がシェル以外。見回りが調べて当てる表示値。FR-012、計画書 T57b)。新しいタブでは偽。
+    /// 変えるのは `set_running` だけ。
+    pub running: bool,
 }
 
 /// 1 つのプロジェクトのタブの並び。
@@ -72,6 +75,7 @@ impl TerminalStore {
             number: group.last_number,
             label: format!("ターミナル {}", group.last_number),
             attention: false,
+            running: false,
         });
         group.active = Some(id.clone());
         id
@@ -147,6 +151,17 @@ impl TerminalStore {
     /// そのタブのアテンションの印を消す。消えたら `true`。立っていない・その ID のタブが無いときは `false`。
     pub fn clear_attention(&mut self, id: &TerminalId) -> bool {
         self.set_attention_to(id, false)
+    }
+
+    /// そのタブの実行中の印を `value` にする。変わったら `true`。その ID のタブが無いときは `false`。
+    pub fn set_running(&mut self, id: &TerminalId, value: bool) -> bool {
+        let Ok((g, t)) = self.locate(id) else {
+            return false;
+        };
+        let tab = &mut self.groups[g].tabs[t];
+        let changed = tab.running != value;
+        tab.running = value;
+        changed
     }
 
     fn set_attention_to(&mut self, id: &TerminalId, value: bool) -> bool {

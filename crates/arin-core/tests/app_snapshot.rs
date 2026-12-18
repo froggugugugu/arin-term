@@ -89,6 +89,8 @@ fn 写しの_json_の形() {
                     "label": "ターミナル 1",
                     "status": { "kind": "notStarted" },
                     "attention": false,
+                    // T57b(項目の追加なので写しの版は上げない)
+                    "running": false,
                 },
             ],
             "layout": { "sidebarWidth": 260.0, "sidebarCollapsed": false, "cardAreaHeight": 200.0 },
@@ -319,6 +321,7 @@ fn 写しのターミナルはすべて持ち主のプロジェクトを持つ()
             "label": "ターミナル 1",
             "status": { "kind": "notStarted" },
             "attention": false,
+            "running": false,
         })
     );
 }

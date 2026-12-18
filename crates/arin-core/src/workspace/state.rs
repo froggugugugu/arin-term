@@ -379,6 +379,7 @@ impl Workspace {
                     .get(&tab.id)
                     .map_or(TerminalStatus::NotStarted, |entry| entry.status.clone()),
                 attention: tab.attention,
+                running: tab.running,
             })
             .collect();
         let editors = self

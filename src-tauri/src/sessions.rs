@@ -623,6 +623,33 @@ impl SessionRegistry {
         lock(&self.inner.workspace).running_terminals(&running)
     }
 
+    /// 全ターミナルの前面を調べ、実行中の印に当てる(FR-012、計画書 T57b。見回りが 1 秒ごとに呼ぶ)。
+    /// 印が変わったときだけ写しを送り、`true` を返す。
+    ///
+    /// 待たない(`running_terminals` と同じ読み方)。前面を調べられないもの(`Foreground::Unknown`)と、書き込みが
+    /// 止まっていて PTY のロックが取れないものは、印を変えない。Workspace のロックは結果を当てるあいだだけ取る。
+    pub fn refresh_running(&self) -> bool {
+        let sessions: Vec<(TerminalId, Arc<Session>)> = lock(&self.inner.sessions)
+            .iter()
+            .map(|(id, session)| (id.clone(), Arc::clone(session)))
+            .collect();
+        let observed: Vec<(TerminalId, bool)> = sessions
+            .into_iter()
+            .filter_map(
+                |(id, session)| match session.pty.try_with(|pty| pty.foreground()) {
+                    Ok(Some(Foreground::Other)) => Some((id, true)),
+                    Ok(Some(Foreground::Shell)) => Some((id, false)),
+                    _ => None,
+                },
+            )
+            .collect();
+        let changed = lock(&self.inner.workspace).apply_running(&observed);
+        if changed {
+            self.notify();
+        }
+        changed
+    }
+
     /// フォルダをプロジェクトとして登録し、選んでタブを 1 枚開く(FR-001。T33c)。同じフォルダが登録済みなら増やさず
     /// それを選ぶ(FR-010)。`root` のパスは正規化したもの、`id` は乱数から作ったものを渡す。
     ///

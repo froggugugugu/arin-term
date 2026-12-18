@@ -24,6 +24,7 @@ pub mod projects;
 pub mod sessions;
 pub mod settings;
 pub mod settings_watch;
+pub mod status_patrol;
 pub mod tree;
 pub mod tree_watch;
 pub mod update;
@@ -62,6 +63,7 @@ use crate::projects::{FolderPicker, NativeFolderPicker, ProjectPorts, Projects};
 use crate::sessions::{SessionConfig, SessionRegistry, ShellDefaults, ShellProbe};
 use crate::settings::AppSettings;
 use crate::settings_watch::SettingsWatch;
+use crate::status_patrol::StatusPatrol;
 use crate::tree::Tree;
 use crate::tree_watch::{TreeChangeSink, TreeWatch};
 
@@ -363,9 +365,11 @@ pub fn builder_with_settings_watcher<R: Runtime>(
             let _ = tree_watch.set(watch.clone());
             app.manage(watch);
             // ルートへの追従の見回り(1 秒ごと。T33d)。開いたフォルダは見回りのスレッドが持ち、終了時に止める(`lifecycle.rs`)。
+            // 同じスレッドでカードの状態(実行中の印。T57b)も見回る。
             let patrol = PatrolThread::spawn(
                 sessions.clone(),
                 RootPatrol::new(Arc::clone(&ports.roots), Arc::clone(&ports.bookmarks)),
+                StatusPatrol::new(),
                 PATROL_INTERVAL,
             )?;
             app.manage(patrol);

@@ -26,6 +26,7 @@ use arin_core::workspace::{
     AppSnapshot, ConnectOutcome, RootResolution, Startup, Workspace, WorkspaceError,
 };
 use arin_lib::sessions::{OutputSink, SessionConfig, SessionError, SessionRegistry, ShellDefaults};
+use arin_lib::status_patrol::StatusPatrol;
 use arin_lib::verify_log::{FlowSummary, VerifyConfig, VerifyRecord, VerifySink};
 
 const WAIT: Duration = Duration::from_secs(10);
@@ -1688,6 +1689,88 @@ fn 動作中の一覧は前面がシェル以外のものだけ() {
         .map(|t| t.terminal_id)
         .collect();
     assert_eq!(ids, vec![a2, b], "プロジェクトの並び順・タブの順");
+}
+
+fn running_ids(snapshot: &AppSnapshot) -> Vec<TerminalId> {
+    snapshot
+        .terminals
+        .iter()
+        .filter(|t| t.running)
+        .map(|t| t.id.clone())
+        .collect()
+}
+
+#[test]
+fn 見回りで前面がシェル以外になったら写しの実行中が立ち_戻ると消える() {
+    // 計画書 T57b、FR-012。見回りの 1 回分(`StatusPatrol::tick`)を直接呼ぶ
+    let f = ProjectFixture::new(2);
+    let a = f.tabs(0)[0].clone();
+    let b = f.tabs(1)[0].clone();
+    *lock(&f.controls[0].foreground) = Foreground::Shell;
+    *lock(&f.controls[1].foreground) = Foreground::Shell;
+    f.connect(&a, &CollectSink::new());
+    f.connect(&b, &CollectSink::new());
+    let mut patrol = StatusPatrol::new();
+    patrol.tick(&f.registry);
+    let before = lock(&f.snapshots).len();
+
+    *lock(&f.controls[1].foreground) = Foreground::Other;
+    patrol.tick(&f.registry);
+
+    let sent = lock(&f.snapshots).clone();
+    assert_eq!(sent.len(), before + 1, "変わったので 1 回だけ送る");
+    assert_eq!(running_ids(sent.last().unwrap()), vec![b.clone()]);
+
+    patrol.tick(&f.registry);
+    assert_eq!(
+        lock(&f.snapshots).len(),
+        before + 1,
+        "変わらない見回りでは送らない"
+    );
+
+    *lock(&f.controls[1].foreground) = Foreground::Shell;
+    patrol.tick(&f.registry);
+    let sent = lock(&f.snapshots).clone();
+    assert_eq!(sent.len(), before + 2);
+    assert!(running_ids(sent.last().unwrap()).is_empty());
+}
+
+#[test]
+fn 前面を調べられないあいだは実行中の印を変えない() {
+    let f = ProjectFixture::new(1);
+    let a = f.tabs(0)[0].clone();
+    *lock(&f.controls[0].foreground) = Foreground::Other;
+    f.connect(&a, &CollectSink::new());
+    assert!(f.registry.refresh_running(), "立った");
+
+    // 調べられない(シェルの終了の前後など)
+    *lock(&f.controls[0].foreground) = Foreground::Unknown;
+    assert!(!f.registry.refresh_running());
+    assert_eq!(running_ids(&f.registry.snapshot()), vec![a.clone()]);
+
+    // 書き込みが止まって PTY のロックが取れない(待たずに飛ばす)
+    *lock(&f.controls[0].foreground) = Foreground::Shell;
+    f.controls[0].set_hold_writes(true);
+    let writer = {
+        let registry = f.registry.clone();
+        let id = a.clone();
+        thread::spawn(move || registry.write(&id, b"x"))
+    };
+    assert!(
+        wait_until(|| f.controls[0].held.load(Ordering::SeqCst) == 1),
+        "書き込みが止まらなかった"
+    );
+    let refreshed = within_wait({
+        let registry = f.registry.clone();
+        move || registry.refresh_running()
+    });
+    assert_eq!(refreshed, Some(false), "待たずに戻り、印を変えない");
+    assert_eq!(running_ids(&f.registry.snapshot()), vec![a.clone()]);
+    f.controls[0].set_hold_writes(false);
+    writer.join().unwrap().unwrap();
+
+    assert!(f.registry.refresh_running(), "ロックが取れたら消える");
+    assert!(running_ids(&f.registry.snapshot()).is_empty());
 }
 
 #[test]

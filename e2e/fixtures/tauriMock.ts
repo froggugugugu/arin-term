@@ -113,7 +113,7 @@ export function sampleTerminal(
   status: TerminalStatus,
   overrides: Partial<TerminalTabSnapshot> = {},
 ): TerminalTabSnapshot {
-  return { id, projectId: null, label: "ターミナル 1", status, attention: false, ...overrides };
+  return { id, projectId: null, label: "ターミナル 1", status, attention: false, running: false, ...overrides };
 }
 
 /** テスト用のプロジェクトの ID(projectSnapshot が使う)。 */
@@ -185,6 +185,7 @@ export function projectsSnapshot(projects: readonly SampleProject[], overrides: 
         label,
         status: { kind: "running" },
         attention: false,
+        running: false,
       });
     });
   }

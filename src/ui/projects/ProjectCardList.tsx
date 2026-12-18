@@ -6,7 +6,7 @@ import { useStore } from "zustand";
 
 import { buildCardMenu } from "../../logic/menu/cardMenu";
 import type { Actions } from "../../state/actions";
-import { projectAttentionIds } from "../../state/selectors";
+import { projectAttentionIds, projectRunningIds } from "../../state/selectors";
 import type { AppStore } from "../../state/appStore";
 import type { UiStore } from "../../state/uiStore";
 import { ContextMenu, type ContextMenuEntry } from "../menu/ContextMenu";
@@ -51,6 +51,7 @@ export function ProjectCardList({ store, ui, actions }: ProjectCardListProps) {
   // 写しは届くたびに丸ごと替わるので、写しが替わったときだけ数え直す。
   const snapshot = useStore(store, (s) => s.snapshot);
   const attentionIds = useMemo(() => projectAttentionIds(snapshot), [snapshot]);
+  const runningIds = useMemo(() => projectRunningIds(snapshot), [snapshot]);
   const cardMenu = useStore(ui, (s) => s.cardMenu);
   const renamingId = useStore(ui, (s) => s.cardRename);
   const cardRefs = useRef(new Map<ProjectId, HTMLButtonElement>());
@@ -170,6 +171,7 @@ export function ProjectCardList({ store, ui, actions }: ProjectCardListProps) {
                   project={project}
                   selected={selected}
                   attention={attentionIds.has(project.id)}
+                  running={runningIds.has(project.id)}
                   renaming={project.id === renamingId}
                   onRenameEnd={(end, name) => {
                     ui.getState().closeCardRename();
