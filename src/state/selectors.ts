@@ -34,6 +34,21 @@ export function projectTabs(snapshot: AppSnapshot | null, projectId: ProjectId):
   return project.terminalIds.flatMap((id) => byId.get(id) ?? []);
 }
 
+/**
+ * どれかのタブにアテンションの印があるプロジェクトの ID(T57a。FR-045。カードの印)。印を付ける・消す規則は Rust が持ち、
+ * ここは写しの `attention` を集めるだけ。プロジェクトのタブ(`terminalIds`)に無いターミナルは数えない。
+ */
+export function projectAttentionIds(snapshot: AppSnapshot | null): ReadonlySet<ProjectId> {
+  const ids = new Set<ProjectId>();
+  if (snapshot === null) return ids;
+  const marked = new Set(snapshot.terminals.filter((t) => t.attention).map((t) => t.id));
+  if (marked.size === 0) return ids;
+  for (const project of snapshot.projects) {
+    if (project.terminalIds.some((id) => marked.has(id))) ids.add(project.id);
+  }
+  return ids;
+}
+
 /** 表示中のターミナル(選択中のプロジェクトの表示中のタブ)。タブが 0 枚・写しに無いなら null。 */
 export function shownTerminal(snapshot: AppSnapshot | null): TerminalTabSnapshot | null {
   const activeId = selectedProject(snapshot)?.activeTerminalId ?? null;

@@ -9,6 +9,7 @@ import {
   activeTreeRows,
   editorParentDirs,
   presentation,
+  projectAttentionIds,
   projectEditorTabs,
   projectTabs,
   selectedProject,
@@ -80,6 +81,29 @@ describe("写しから表示用の値を取り出す関数", () => {
       background: ["a1", "a2", "b1"],
     });
     expect(presentation(null)).toEqual({ shown: [], background: [] });
+  });
+});
+
+describe("プロジェクトのアテンション(T57a。FR-045)", () => {
+  it("どれかのタブに印のあるプロジェクトの ID を返す", () => {
+    const marked = {
+      ...snapshot,
+      terminals: snapshot.terminals.map((t) => (t.id === "a1" || t.id === "b1" ? { ...t, attention: true } : t)),
+    };
+    expect([...projectAttentionIds(marked)].sort()).toEqual(["A", "B"]);
+  });
+
+  it("印が無ければ空。写しが無くても空", () => {
+    expect(projectAttentionIds(snapshot).size).toBe(0);
+    expect(projectAttentionIds(null).size).toBe(0);
+  });
+
+  it("プロジェクトのタブに無いターミナルの印は数えない", () => {
+    const orphan = {
+      ...snapshot,
+      terminals: [...snapshot.terminals, sampleTerminal("z1", running, { projectId: "C", attention: true })],
+    };
+    expect(projectAttentionIds(orphan).size).toBe(0);
   });
 });
 

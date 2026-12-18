@@ -6,6 +6,7 @@ import { buildTabMenu, type TabMenuCommand, type TabRef, tabsToClose } from "../
 import { projectColorStyle } from "../design/palette";
 import { ContextMenu } from "../menu/ContextMenu";
 import { useReorderDrag } from "../shell/useReorderDrag";
+import { ATTENTION_LABEL } from "./TileTitleBar";
 import type { EditorTab, EditorTabId, ProjectColor, TerminalTab, TerminalTabId } from "../snapshotTypes";
 import { CloseIcon, FileIcon, PlusIcon } from "../tree/icons";
 
@@ -86,6 +87,8 @@ const MOVE_KEYS: Readonly<Record<string, string>> = {
  * - エディタのタブ(M4.8。ADR-015 の 3・8)はターミナルのタブの後ろに開いた順で並ぶ。プロジェクト色の丸の代わりに文書の印を出し、
  *   未保存なら閉じるボタンの位置に「●」(マウスを載せると ×。macOS と同じ)。読み上げはタブの名前に「未保存」を足す。
  *   キーボードの移動・Delete はターミナルのタブと 1 つの並びとして扱う
+ * - ターミナルのタブにアテンションの印があれば、名前の後ろにタイルと同じ小さな丸い印(バッジ)を出す(T57a。FR-045。
+ *   読み上げの名前つき。付ける・消すのは Rust)
  * - ドラッグで並べ替える(ADR-019。src/ui/shell/useReorderDrag.ts)。ターミナルはターミナルの中、エディタはエディタの中だけ
  *   (「同じ種類の中だけ」)。閉じるボタンからは始めない。並びは Rust が持ち、写しで届く
  * - 右クリック(または Shift+F10)で「新規ターミナル」「タブを閉じる」「ほかのタブを閉じる」「これより右を閉じる」
@@ -261,6 +264,14 @@ export function TabBar({
               >
                 <span className="project-dot tab-bar__dot" aria-hidden="true" />
                 <span className="tab-bar__label">{terminal.label}</span>
+                {terminal.attention && (
+                  <span
+                    className="attention-dot tab-bar__attention"
+                    role="img"
+                    aria-label={ATTENTION_LABEL}
+                    data-testid="tab-attention"
+                  />
+                )}
               </button>
               <button
                 type="button"

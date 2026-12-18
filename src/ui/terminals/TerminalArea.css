@@ -137,6 +137,14 @@
   white-space: nowrap;
 }
 
+/* アテンションの印(T57a。名前の後ろ。タイトルの行より小さい印。輪が切れないよう右に少し余白)。 */
+.tab-bar__attention {
+  width: var(--attention-dot-size-s);
+  height: var(--attention-dot-size-s);
+  margin-right: 2px;
+  box-shadow: 0 0 0 1.5px var(--color-attention-halo);
+}
+
 .tab-bar__close,
 .tab-bar__new {
   display: flex;

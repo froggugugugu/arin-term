@@ -84,6 +84,11 @@
   white-space: nowrap;
 }
 
+/* アテンションの印(T57a。名前の後ろ。輪が右端で切れないよう少し余白を取る)。 */
+.project-card__attention {
+  margin-right: 2px;
+}
+
 /* 見つからない: 名前を斜体の控えめな色にし、印を薄くし、「見つかりません」の小さな文字を出す。 */
 .project-card--missing .project-card__name {
   color: var(--color-muted);

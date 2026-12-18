@@ -1,11 +1,14 @@
 import type { KeyboardEvent, MouseEvent, Ref } from "react";
 
 import { projectColorStyle } from "../design/palette";
+import { ATTENTION_LABEL } from "../terminals/TileTitleBar";
 import type { ProjectCard as ProjectCardValue } from "../snapshotTypes";
 
 interface ProjectCardProps {
   project: ProjectCardValue;
   selected: boolean;
+  /** どれかのタブにアテンションの印があるか(T57a。FR-045)。 */
+  attention?: boolean;
   /** クリック・Enter・Space。 */
   onSelect: () => void;
   /** 右クリック・Shift+F10 で、メニューを開く位置(画面の CSS ピクセル)。 */
@@ -18,9 +21,10 @@ interface ProjectCardProps {
  * (FR-060。印の色はツリーのヘッダ・タブの印と同じ)。
  * 表示用のパス(`~` 省略)はツールチップに出し、カードには常時出さない(C-03・C-25)。
  * 選択中は aria-current と角の丸い淡い塗り・太字で、見つからないは「見つかりません」の文字で示す(色だけに頼らない)。
+ * どれかのタブにアテンションの印があれば、名前の後ろにタイルと同じ小さな丸い印を出す(FR-045。読み上げの名前つき)。
  * 実行中の印(FR-012)とブランチ名(FR-011)は M6。
  */
-export function ProjectCard({ project, selected, onSelect, onOpenMenu, buttonRef }: ProjectCardProps) {
+export function ProjectCard({ project, selected, attention = false, onSelect, onOpenMenu, buttonRef }: ProjectCardProps) {
   const onContextMenu = (event: MouseEvent<HTMLButtonElement>) => {
     event.preventDefault();
     onOpenMenu({ x: event.clientX, y: event.clientY });
@@ -52,6 +56,14 @@ export function ProjectCard({ project, selected, onSelect, onOpenMenu, buttonRef
     >
       <span className="project-dot" aria-hidden="true" />
       <span className="project-card__name">{project.name}</span>
+      {attention && (
+        <span
+          className="attention-dot project-card__attention"
+          role="img"
+          aria-label={ATTENTION_LABEL}
+          data-testid="card-attention"
+        />
+      )}
       {project.missing && <span className="project-card__badge">見つかりません</span>}
     </button>
   );

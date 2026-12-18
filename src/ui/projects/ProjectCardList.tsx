@@ -6,6 +6,7 @@ import { useStore } from "zustand";
 
 import { buildCardMenu } from "../../logic/menu/cardMenu";
 import type { Actions } from "../../state/actions";
+import { projectAttentionIds } from "../../state/selectors";
 import type { AppStore } from "../../state/appStore";
 import type { UiStore } from "../../state/uiStore";
 import { ContextMenu, type ContextMenuEntry } from "../menu/ContextMenu";
@@ -46,6 +47,9 @@ interface ProjectCardListProps {
 export function ProjectCardList({ store, ui, actions }: ProjectCardListProps) {
   const projects = useStore(store, (s) => s.snapshot?.projects ?? null);
   const selectedId = useStore(store, (s) => s.snapshot?.selectedProjectId ?? null);
+  // 写しは届くたびに丸ごと替わるので、写しが替わったときだけ数え直す。
+  const snapshot = useStore(store, (s) => s.snapshot);
+  const attentionIds = useMemo(() => projectAttentionIds(snapshot), [snapshot]);
   const cardMenu = useStore(ui, (s) => s.cardMenu);
   const cardRefs = useRef(new Map<ProjectId, HTMLButtonElement>());
   // カード以外の場所の右クリックのメニュー(開いた位置)。表示だけの状態なので部品の中に持つ。
@@ -163,6 +167,7 @@ export function ProjectCardList({ store, ui, actions }: ProjectCardListProps) {
                 <ProjectCard
                   project={project}
                   selected={selected}
+                  attention={attentionIds.has(project.id)}
                   buttonRef={(el) => {
                     if (el === null) cardRefs.current.delete(project.id);
                     else cardRefs.current.set(project.id, el);
