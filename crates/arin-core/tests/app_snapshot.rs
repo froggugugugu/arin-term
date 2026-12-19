@@ -93,6 +93,9 @@ fn 写しの_json_の形() {
                     "attention": false,
                     // T57b(項目の追加なので写しの版は上げない)
                     "running": false,
+                    // T57c・T57d(同じく項目の追加)
+                    "processName": null,
+                    "customLabel": false,
                 },
             ],
             "layout": { "sidebarWidth": 260.0, "sidebarCollapsed": false, "cardAreaHeight": 200.0 },
@@ -324,6 +327,8 @@ fn 写しのターミナルはすべて持ち主のプロジェクトを持つ()
             "status": { "kind": "notStarted" },
             "attention": false,
             "running": false,
+            "processName": null,
+            "customLabel": false,
         })
     );
 }
