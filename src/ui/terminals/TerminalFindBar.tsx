@@ -27,6 +27,10 @@ export function TerminalFindBar({ manager, terminalId, focusToken, onClose }: Te
 
   useEffect(() => manager.onFindResults(terminalId, setResults), [manager, terminalId]);
 
+  // 帯が消えるとき(閉じるほか、開いたままタブを替えた・タイルを離れたなど)は、閉じるのと同じく強調を消す。
+  // 消さないと、ターミナルに戻ったときに帯の無いまま強調だけが残る。
+  useEffect(() => () => manager.clearFind(terminalId), [manager, terminalId]);
+
   // 開いたとき・もう一度検索のキーを押したときに、入力欄へ移って全体を選ぶ。
   // biome-ignore lint/correctness/useExhaustiveDependencies: focusToken が変わるたびに選び直すための依存
   useEffect(() => {

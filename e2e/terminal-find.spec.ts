@@ -18,6 +18,7 @@ import {
   type SampleProject,
   sampleTerminal,
   sendChannelBytes,
+  emitEvent,
   withTileDisplay,
 } from "./fixtures/tauriMock";
 
@@ -114,6 +115,35 @@ test("一致が無ければ見つかりません_開いたまま ⌘F を押す�
   await page.keyboard.type("warn");
   await expect(findInput(page)).toHaveValue("warn");
   await expect(findCount(page)).toHaveText("1 / 1");
+});
+
+test("帯を開いたままタブを替えると帯が消え_前のターミナルの強調も消える", async ({ page }) => {
+  const second = "t-e2e-2";
+  const terminals = [sampleTerminal(TERMINAL_ID, { kind: "running" }), sampleTerminal(second, { kind: "running" })];
+  const snapshot = projectSnapshot(terminals);
+  await installTauriMock(page, { get_app_snapshot: { ok: snapshot } });
+  await page.goto("/");
+  await expect.poll(async () => (await readCallArgs(page, "connect_terminal")).length).toBeGreaterThanOrEqual(1);
+  await sendAndWait(page, await channelOf(page, TERMINAL_ID), OUTPUT);
+  await page.locator(".xterm-helper-textarea").focus();
+
+  await page.keyboard.press("Meta+f");
+  await page.keyboard.type("error");
+  await expect(findCount(page)).toHaveText("1 / 3");
+  await expect.poll(() => page.locator(".xterm-find-result-decoration").count()).toBeGreaterThanOrEqual(3);
+
+  // 2 枚目のタブへ替える(帯は消える)
+  const project = snapshot.projects[0];
+  if (project === undefined) throw new Error("プロジェクトが無い");
+  await emitEvent(page, "app-snapshot", { ...snapshot, projects: [{ ...project, activeTerminalId: second }] });
+  await expect(findBar(page)).toHaveCount(0);
+
+  // 1 枚目に戻ると、強調は残っていない
+  await emitEvent(page, "app-snapshot", snapshot);
+  await expect(page.locator(".xterm-rows > div").nth(1)).toHaveText("error: one");
+  await expect(findBar(page)).toHaveCount(0);
+  await page.waitForTimeout(200);
+  await expect(page.locator(".xterm-find-result-decoration")).toHaveCount(0);
 });
 
 test("タイル表示ではフォーカスのあるタイルにだけ帯が開き_そのタイルの中を探す", async ({ page }) => {
