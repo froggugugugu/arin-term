@@ -168,3 +168,35 @@ fn 理由の文言は短く_url_を含まない() {
         assert!(!text.contains("://"), "{text}");
     }
 }
+
+#[test]
+fn ホストの長さとラベルの長さと空のラベルを制限する() {
+    // ホストは 253 バイトまで、点で区切った各ラベルは 63 バイトまで(札でホストを切らずに見せるため)
+    let label63 = "a".repeat(63);
+    assert_eq!(check_web_url(&format!("https://{label63}.com/")), Ok(()));
+    let label64 = "a".repeat(64);
+    assert_eq!(
+        check_web_url(&format!("https://{label64}.com/")),
+        Err(WebUrlRejection::Malformed)
+    );
+    // 63 + 1 + 63 + 1 + 63 + 1 + 61 = 253
+    let host253 = format!("{label63}.{label63}.{label63}.{}", "b".repeat(61));
+    assert_eq!(host253.len(), 253);
+    assert_eq!(check_web_url(&format!("https://{host253}/")), Ok(()));
+    assert_eq!(check_web_url(&format!("https://{host253}:8080/")), Ok(()));
+    let host254 = format!("{label63}.{label63}.{label63}.{}", "b".repeat(62));
+    assert_eq!(
+        check_web_url(&format!("https://{host254}/")),
+        Err(WebUrlRejection::Malformed)
+    );
+    for bad in [
+        "https://example..com/",
+        "https://.example.com/",
+        "https://example.com./",
+        "https://./",
+    ] {
+        assert_eq!(check_web_url(bad), Err(WebUrlRejection::Malformed), "{bad}");
+    }
+    // IPv6 はラベルの規則の外
+    assert_eq!(check_web_url("http://[::1]:8080/"), Ok(()));
+}

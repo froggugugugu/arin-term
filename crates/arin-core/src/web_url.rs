@@ -8,11 +8,18 @@
 //! - スキームが `http` か `https`(大文字・小文字は問わない)で、続けて `//`
 //! - ホストがある。ユーザー名・パスワード(`user:pass@`)を含まない
 //! - URL に使えない記号(`<>"\`{}|^` と `\`)を含まない。ポートは数字(65535 まで)
+//! - ホスト名は 253 バイトまで、点で区切った各ラベルは 63 バイトまでで空のラベルが無い(IPv6 の `[…]` は除く)
 //!
 //! 解析は最小限の自前のもの(依存を足さない)。正規化はしない(通した文字列をそのまま OS に渡す)。
 
 /// 開いてよい URL の長さの上限(バイト)【仮定】。
 pub const MAX_WEB_URL_BYTES: usize = 2048;
+
+/// ホスト名の長さの上限(バイト。DNS の名前の上限)。
+pub const MAX_HOST_BYTES: usize = 253;
+
+/// ホスト名のラベル(点で区切った各部分)の長さの上限(バイト。DNS のラベルの上限)。
+pub const MAX_LABEL_BYTES: usize = 63;
 
 /// 開かなかった理由。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -93,6 +100,15 @@ fn strip_scheme(url: &str) -> Option<&str> {
         .then(|| &url[colon + 1..])
 }
 
+/// ホスト名の長さ([`MAX_HOST_BYTES`] まで)とラベル(点で区切った各部分。[`MAX_LABEL_BYTES`] まで、空は不可)。
+/// ホバーの札はホストを切らずに見せるので、見せきれないほど長いホストを通さない(ADR-025)。
+fn host_labels_ok(host: &str) -> bool {
+    host.len() <= MAX_HOST_BYTES
+        && host
+            .split('.')
+            .all(|label| !label.is_empty() && label.len() <= MAX_LABEL_BYTES)
+}
+
 /// ホストとポート(`host`、`host:port`、`[v6]`、`[v6]:port`)。
 fn check_authority(authority: &str) -> Result<(), WebUrlRejection> {
     let (host, port) = if let Some(inner) = authority.strip_prefix('[') {
@@ -128,6 +144,9 @@ fn check_authority(authority: &str) -> Result<(), WebUrlRejection> {
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.'))
     {
+        return Err(WebUrlRejection::Malformed);
+    }
+    if !authority.starts_with('[') && !host_labels_ok(host) {
         return Err(WebUrlRejection::Malformed);
     }
     if let Some(port) = port {

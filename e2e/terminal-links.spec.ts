@@ -104,6 +104,29 @@ test("OSC 8 のリンクは表示の文字ではなく行き先を札に出し_�
   await expect.poll(() => openedUrls(page)).toEqual(["https://example.org/real"]);
 });
 
+test("OSC 8 の行き先のホストが長くても札はホストを切らずに全部見せ_切るのはパス以降だけ", async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 600 });
+  const channelId = await openTerminal(page);
+  const host = `github.com.${"a".repeat(60)}.${"b".repeat(60)}.evil.com`;
+  const target = `https://${host}/${"p".repeat(300)}`;
+  await sendAndWait(page, channelId, [`\x1b]8;;${target}\x1b\\github.com\x1b]8;;\x1b\\\r\n`, "$ "]);
+
+  await hoverRow(page, 0, 12);
+  const hostPart = hint(page).locator(".arin-link-hint__host");
+  await expect(hostPart).toHaveText(`https://${host}`);
+  await expect(hint(page).locator(".arin-link-hint__path")).toHaveText(`/${"p".repeat(300)}`);
+  // ホストの要素ははみ出して隠れていない(右端まで札の中に見えている)
+  const box = await hostPart.evaluate((el) => {
+    const hostRect = el.getBoundingClientRect();
+    const hintRect = (el.closest(".arin-link-hint") as HTMLElement).getBoundingClientRect();
+    return {
+      clipped: el.scrollWidth > el.clientWidth + 1,
+      inside: hostRect.right <= hintRect.right + 0.5 && hostRect.left >= hintRect.left - 0.5,
+    };
+  });
+  expect(box).toEqual({ clipped: false, inside: true });
+});
+
 test("Rust が拒んだら何も開かず_理由を知らせに出す", async ({ page }) => {
   const channelId = await openTerminal(page);
   await setMockReply(page, "open_url", { error: "ユーザー名やパスワードを含む URL は開きません" });

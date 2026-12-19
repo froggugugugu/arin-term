@@ -16,6 +16,7 @@ import { terminalKeyOwner } from "../../logic/keys/keyOwner";
 import { isShiftEnter, newlineInput } from "../../logic/keys/newline";
 import type { ShortcutTable } from "../../logic/keys/shortcutTable";
 import { findDecorations } from "../../logic/terminal/findDecorations";
+import { splitLinkTarget } from "../../logic/terminal/linkHint";
 import { type CellText, findUrlRanges } from "../../logic/terminal/urlRanges";
 import type {
   FindResults,
@@ -194,9 +195,17 @@ class XtermSurface implements TerminalSurface {
 
   #showLinkHint(url: string): void {
     if (this.#disposed) return;
+    // ホストは切らずに全部見せ、切るのはパス以降だけ(OSC 8 の長いサブドメインで本当のドメインを隠されない。ADR-025)
+    const { origin, rest } = splitLinkTarget(url);
+    const host = document.createElement("span");
+    host.className = "arin-link-hint__host";
+    host.textContent = origin;
+    const path = document.createElement("span");
+    path.className = "arin-link-hint__path";
+    path.textContent = rest;
     const target = document.createElement("span");
     target.className = "arin-link-hint__url";
-    target.textContent = url;
+    target.replaceChildren(host, path);
     const how = document.createElement("span");
     how.className = "arin-link-hint__how";
     how.textContent = "⌘クリックで開く";
