@@ -102,10 +102,15 @@ fn 制御文字と長すぎる名前は拒み何も変えない() {
         ws.rename_terminal(&tid(1), "a\nb"),
         Err(TerminalError::NameHasControl)
     ));
-    assert!(matches!(
-        ws.rename_terminal(&tid(1), "a\u{2028}b"),
-        Err(TerminalError::NameHasControl)
-    ));
+    for bad in ["a\u{2028}b", "a\u{202e}b", "a\u{200b}b", "a\u{2066}b", "a\u{feff}b"] {
+        assert!(
+            matches!(
+                ws.rename_terminal(&tid(1), bad),
+                Err(TerminalError::NameHasControl)
+            ),
+            "{bad:?}"
+        );
+    }
     let long = "あ".repeat(MAX_TERMINAL_NAME_CHARS + 1);
     assert!(matches!(
         ws.rename_terminal(&tid(1), &long),

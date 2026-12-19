@@ -10,6 +10,8 @@
 
 use std::path::PathBuf;
 
+use crate::text::is_displayable;
+
 /// 読む HEAD の大きさの上限(バイト)。ふつうは 50 バイトに満たない。
 pub const MAX_HEAD_BYTES: usize = 1024;
 
@@ -66,10 +68,3 @@ fn single_line(content: &[u8]) -> Option<&str> {
     (!line.is_empty() && !line.contains(['\n', '\r'])).then_some(line)
 }
 
-/// 制御文字と、見た目を変える書式の文字(書字方向の制御・幅の無い文字)を含まない。
-fn is_displayable(text: &str) -> bool {
-    !text.chars().any(|c| {
-        c.is_control()
-            || matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{feff}')
-    })
-}

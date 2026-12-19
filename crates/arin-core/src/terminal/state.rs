@@ -98,17 +98,15 @@ pub enum TerminalError {
 pub const MAX_TERMINAL_NAME_CHARS: usize = 100;
 
 /// 入力されたタブ名を保存値にする(T57d、FR-046)。前後の空白(全角の空白を含む)を除き、空なら自動の名前に戻す `None`。
-/// 制御文字(C0・DEL・C1)と行・段落の区切り(U+2028・U+2029)は拒む(プロジェクトの表示名と同じ規則)。
+/// 表示できない文字(制御文字・行や段落の区切り・書字方向の制御・幅の無い文字。`text::is_displayable`)は拒む
+/// (プロジェクトの表示名・ブランチ名と同じ判定)。
 ///
 /// # Errors
 ///
 /// 制御文字があるとき(`NameHasControl`)、長すぎるとき(`NameTooLong`)。
 pub fn custom_label_from_input(input: &str) -> Result<Option<String>, TerminalError> {
     let name = input.trim();
-    if name
-        .chars()
-        .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
-    {
+    if !crate::text::is_displayable(name) {
         return Err(TerminalError::NameHasControl);
     }
     if name.is_empty() {

@@ -117,6 +117,12 @@ fn 名前の整え方() {
     assert_eq!(sanitize_process_name("a\u{0}b\u{7f}c\u{9b}d"), name("abcd"));
     assert_eq!(sanitize_process_name(""), None);
     assert_eq!(sanitize_process_name("\n\r"), None);
+    // 書字方向の制御と幅の無い文字も除く(ブランチ名と同じ判定。見た目の並びを変えさせない)。
+    assert_eq!(
+        sanitize_process_name("a\u{202e}b\u{200b}c\u{2066}d\u{feff}e\u{2028}f"),
+        name("abcdef")
+    );
+    assert_eq!(sanitize_process_name("\u{202e}\u{200f}"), None);
     // HTML の形の文字はそのまま(画面は文字として出すだけ)。
     assert_eq!(sanitize_process_name("<b>x</b>"), name("<b>x</b>"));
 

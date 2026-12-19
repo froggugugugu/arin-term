@@ -716,7 +716,18 @@ fn 制御文字を含む表示名は拒み何も変えない() {
     ws.rename_project(&id(1), "お仕事").unwrap();
     let before = ws.snapshot();
 
-    for bad in ["a\nb", "a\tb", "a\u{7f}b", "a\u{1b}[31mb", "a\u{85}b"] {
+    for bad in [
+        "a\nb",
+        "a\tb",
+        "a\u{7f}b",
+        "a\u{1b}[31mb",
+        "a\u{85}b",
+        "a\u{2028}b",
+        "a\u{202e}b",
+        "a\u{200b}b",
+        "a\u{2066}b",
+        "a\u{feff}b",
+    ] {
         assert_eq!(
             ws.rename_project(&id(1), bad),
             Err(ProjectError::NameHasControl),

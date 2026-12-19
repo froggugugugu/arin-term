@@ -74,17 +74,15 @@ fn depth(path: &RelPath) -> usize {
 pub const MAX_PROJECT_NAME_CHARS: usize = 100;
 
 /// 入力された表示名を保存値にする(T58a、FR-005)。前後の空白(全角の空白を含む)を除き、空ならフォルダ名に
-/// 追従する `None`。制御文字(C0・DEL・C1)と行・段落の区切り(U+2028・U+2029)は拒む。
+/// 追従する `None`。表示できない文字(制御文字・行や段落の区切り・書字方向の制御・幅の無い文字。
+/// `text::is_displayable`。タブ名・ブランチ名と同じ判定)は拒む。
 ///
 /// # Errors
 ///
 /// 制御文字があるとき(`NameHasControl`)、長すぎるとき(`NameTooLong`)。
 pub fn custom_name_from_input(input: &str) -> Result<Option<String>, ProjectError> {
     let name = input.trim();
-    if name
-        .chars()
-        .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
-    {
+    if !crate::text::is_displayable(name) {
         return Err(ProjectError::NameHasControl);
     }
     if name.is_empty() {
