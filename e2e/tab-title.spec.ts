@@ -160,6 +160,29 @@ test.describe("タブ名を手で変える(T57d)", () => {
     await expect.poll(() => tabLabels(page)).toEqual(["ターミナル 1", "ターミナル 2"]);
   });
 
+  test("プロセス名のまま確定しても送らず_入力中にプロセス名が替わっても自動の名前を手の名前にしない", async ({ page }) => {
+    const base = projectsSnapshot([APP]);
+    const vim = withProcessNames(base, { "p-app-t2": "vim" });
+    await open(page, vim);
+    await expect.poll(() => tabLabels(page)).toEqual(["ターミナル 1", "vim"]);
+
+    // 開いたときのプロセス名のまま Return。
+    await startRenameByKeyboard(page, "p-app-t2");
+    await expect(nameInput(page)).toHaveValue("vim");
+    await page.keyboard.press("Enter");
+    await expect(nameInput(page)).toHaveCount(0);
+    expect(await readCallArgs(page, "rename_terminal")).toEqual([]);
+
+    // 入力欄を開いているあいだに vim が終わり、シェルに戻った(自動の名前は「ターミナル 2」になる)。
+    await startRenameByKeyboard(page, "p-app-t2");
+    await emitEvent(page, "app-snapshot", base);
+    await expect(nameInput(page)).toHaveValue("vim");
+    await page.keyboard.press("Enter");
+    await expect(nameInput(page)).toHaveCount(0);
+    expect(await readCallArgs(page, "rename_terminal")).toEqual([]);
+    await expect.poll(() => tabLabels(page)).toEqual(["ターミナル 1", "ターミナル 2"]);
+  });
+
   test("タブのダブルクリックで名前の入力欄が出る", async ({ page }) => {
     await open(page, projectsSnapshot([APP]));
     await tab(page, "p-app-t2").dblclick();

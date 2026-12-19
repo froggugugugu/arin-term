@@ -143,11 +143,20 @@ export function TabBar({
   const focusableKey = selectedKey !== null && keys.includes(selectedKey) ? selectedKey : (keys[0] ?? null);
   const [menu, setMenu] = useState<TabMenuState | null>(null);
   // 名前を入力しているターミナルのタブ(T57d。表示だけの状態なので部品の中に持つ)。
-  const [renamingId, setRenamingId] = useState<TerminalTabId | null>(null);
+  // initial は入力欄を開いたときに出ていた名前(入力欄の初めの値)。
+  const [renaming, setRenaming] = useState<{ id: TerminalTabId; initial: string } | null>(null);
+  const startRename = (id: TerminalTabId) => {
+    if (onRenameTerminal === undefined) return;
+    const terminal = tabs.find((t) => t.id === id);
+    if (terminal !== undefined) setRenaming({ id, initial: terminalTitle(terminal) });
+  };
   const endRename = (terminal: TerminalTab, end: InlineEditEnd, name: string) => {
-    setRenamingId(null);
-    // 確定は名前が変わったときだけ送る(前後の空白は Rust が除く)。取り消し(Esc・外れた)は何も呼ばない。
-    if (end === "commit" && name.trim() !== terminalTitle(terminal)) onRenameTerminal?.(terminal.id, name);
+    const initial = renaming?.id === terminal.id ? renaming.initial : terminalTitle(terminal);
+    setRenaming(null);
+    // 確定は、開いたときの名前から変えたときだけ送る(前後の空白は Rust が除く)。変えずに Return を押しても、そのとき
+    // 出ていた自動の名前(プロセス名)を手で付けた名前にしない(入力中にプロセス名が替わっても同じ)。
+    // 取り消し(Esc・外れた)は何も呼ばない。
+    if (end === "commit" && name.trim() !== initial) onRenameTerminal?.(terminal.id, name);
     // Return・Esc はタブへフォーカスを戻す(外れたときは移った先のまま)。ボタンは描き直したあとにできる。
     if (end !== "blur") requestAnimationFrame(() => tabRefs.current.get(terminalKey(terminal.id))?.focus());
   };
@@ -190,7 +199,7 @@ export function TabBar({
     }
     if (target === null) return;
     if (command === "rename") {
-      if (target.kind === "terminal" && onRenameTerminal !== undefined) setRenamingId(target.id);
+      if (target.kind === "terminal") startRename(target.id);
       return;
     }
     const { terminalIds, editorIds } = tabsToClose(order, target, command);
@@ -258,7 +267,8 @@ export function TabBar({
           const key = terminalKey(terminal.id);
           const selected = key === selectedKey;
           const title = terminalTitle(terminal);
-          if (terminal.id === renamingId) {
+          if (renaming !== null && terminal.id === renaming.id) {
+            const initial = renaming.initial;
             return (
               <div
                 key={terminal.id}
@@ -276,8 +286,8 @@ export function TabBar({
                 <span className="tab-bar__tab">
                   <span className="project-dot tab-bar__dot" aria-hidden="true" />
                   <InlineNameInput
-                    initialName={title}
-                    selection={{ start: 0, end: title.length }}
+                    initialName={initial}
+                    selection={{ start: 0, end: initial.length }}
                     label="タブの名前"
                     className="tab-name-input"
                     testId="tab-name-input"
@@ -313,7 +323,7 @@ export function TabBar({
                   if (!selected) onSelect(terminal.id);
                 }}
                 onDoubleClick={() => {
-                  if (onRenameTerminal !== undefined) setRenamingId(terminal.id);
+                  startRename(terminal.id);
                 }}
               >
                 <span className="project-dot tab-bar__dot" aria-hidden="true" />
