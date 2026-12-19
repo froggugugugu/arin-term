@@ -9,6 +9,8 @@ import {
   activeTreeRows,
   editorParentDirs,
   presentation,
+  projectAttentionIds,
+  projectRunningIds,
   projectEditorTabs,
   projectTabs,
   selectedProject,
@@ -32,6 +34,7 @@ const project = (id: string, terminalIds: string[], activeTerminalId: string | n
   activeTerminalId,
   editorIds: [],
   shownEditorId: null,
+  branch: null,
 });
 
 const running = { kind: "running" } as const;
@@ -80,6 +83,52 @@ describe("写しから表示用の値を取り出す関数", () => {
       background: ["a1", "a2", "b1"],
     });
     expect(presentation(null)).toEqual({ shown: [], background: [] });
+  });
+});
+
+describe("プロジェクトのアテンション(T57a。FR-045)", () => {
+  it("どれかのタブに印のあるプロジェクトの ID を返す", () => {
+    const marked = {
+      ...snapshot,
+      terminals: snapshot.terminals.map((t) => (t.id === "a1" || t.id === "b1" ? { ...t, attention: true } : t)),
+    };
+    expect([...projectAttentionIds(marked)].sort()).toEqual(["A", "B"]);
+  });
+
+  it("印が無ければ空。写しが無くても空", () => {
+    expect(projectAttentionIds(snapshot).size).toBe(0);
+    expect(projectAttentionIds(null).size).toBe(0);
+  });
+
+  it("プロジェクトのタブに無いターミナルの印は数えない", () => {
+    const orphan = {
+      ...snapshot,
+      terminals: [...snapshot.terminals, sampleTerminal("z1", running, { projectId: "C", attention: true })],
+    };
+    expect(projectAttentionIds(orphan).size).toBe(0);
+  });
+});
+
+describe("プロジェクトの実行中(T57b。FR-012)", () => {
+  it("どれかのタブが実行中のプロジェクトの ID を返す", () => {
+    const busy = {
+      ...snapshot,
+      terminals: snapshot.terminals.map((t) => (t.id === "b1" ? { ...t, running: true } : t)),
+    };
+    expect([...projectRunningIds(busy)]).toEqual(["B"]);
+  });
+
+  it("実行中が無ければ空。写しが無くても空", () => {
+    expect(projectRunningIds(snapshot).size).toBe(0);
+    expect(projectRunningIds(null).size).toBe(0);
+  });
+
+  it("プロジェクトのタブに無いターミナルは数えない", () => {
+    const orphan = {
+      ...snapshot,
+      terminals: [...snapshot.terminals, sampleTerminal("z1", running, { projectId: "C", running: true })],
+    };
+    expect(projectRunningIds(orphan).size).toBe(0);
   });
 });
 
@@ -187,6 +236,14 @@ describe("タイルの写しの読み取り(T47e)", () => {
       display: { ...ten.display, pageCount: 1, grid: { cols: 1, rows: 1 }, tileIds: ["v1"], focusedTerminalId: null },
     });
     expect(tileView(orphan).tiles.map((t) => [t.title, t.projectId, t.color])).toEqual([["ターミナル 1", null, null]]);
+  });
+
+  it("前面のプロセス名があればタイルの見出しのタブ名の代わりに出す(T57c)", () => {
+    const withVim = {
+      ...ten,
+      terminals: ten.terminals.map((t) => (t.id === "a2" ? { ...t, processName: "vim" } : t)),
+    };
+    expect(tileView(withVim).tiles.map((t) => t.title).slice(0, 2)).toEqual(["app: ターミナル 1", "app: vim"]);
   });
 
   it("新しいターミナルを開けるのは_見つかっているプロジェクトのタイルだけ", () => {

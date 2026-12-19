@@ -17,7 +17,10 @@ import { dragSources } from "../logic/dnd/dropTarget";
 import type { TreeSelectionKind } from "../logic/keys/clipboard";
 import type { ShortcutTable } from "../logic/keys/shortcutTable";
 import type { TreeMenuContext, TreeMenuTarget } from "../logic/menu/treeMenu";
-import { flattenRows, type TreeModel, type TreeRow } from "../logic/tree/treeModel";
+import { markedRows, type RecentChanges } from "../logic/tree/recentChanges";
+import { terminalTitle } from "../logic/terminal/tabTitle";
+import { filterTreeRows } from "../logic/tree/treeFilter";
+import { flattenRows, pruneSelection, type TreeModel, type TreeRow } from "../logic/tree/treeModel";
 import { nameOf, parentPath } from "../logic/tree/treePath";
 
 /** 選択中のプロジェクト。選択が無い・一覧に無い・写しが無いなら null。 */
@@ -32,6 +35,36 @@ export function projectTabs(snapshot: AppSnapshot | null, projectId: ProjectId):
   if (snapshot === null || project === undefined) return [];
   const byId = new Map(snapshot.terminals.map((t) => [t.id, t]));
   return project.terminalIds.flatMap((id) => byId.get(id) ?? []);
+}
+
+/**
+ * どれかのタブにアテンションの印があるプロジェクトの ID(T57a。FR-045。カードの印)。印を付ける・消す規則は Rust が持ち、
+ * ここは写しの `attention` を集めるだけ。プロジェクトのタブ(`terminalIds`)に無いターミナルは数えない。
+ */
+export function projectAttentionIds(snapshot: AppSnapshot | null): ReadonlySet<ProjectId> {
+  return projectsWithTerminal(snapshot, (t) => t.attention);
+}
+
+/**
+ * どれかのタブが実行中(前面がシェル以外)のプロジェクトの ID(T57b。FR-012。カードの印)。調べるのは Rust の見回りで、
+ * ここは写しの `running` を集めるだけ。プロジェクトのタブに無いターミナルは数えない。
+ */
+export function projectRunningIds(snapshot: AppSnapshot | null): ReadonlySet<ProjectId> {
+  return projectsWithTerminal(snapshot, (t) => t.running);
+}
+
+function projectsWithTerminal(
+  snapshot: AppSnapshot | null,
+  matches: (terminal: TerminalTabSnapshot) => boolean,
+): ReadonlySet<ProjectId> {
+  const ids = new Set<ProjectId>();
+  if (snapshot === null) return ids;
+  const marked = new Set(snapshot.terminals.filter(matches).map((t) => t.id));
+  if (marked.size === 0) return ids;
+  for (const project of snapshot.projects) {
+    if (project.terminalIds.some((id) => marked.has(id))) ids.add(project.id);
+  }
+  return ids;
 }
 
 /** 表示中のターミナル(選択中のプロジェクトの表示中のタブ)。タブが 0 枚・写しに無いなら null。 */
@@ -208,7 +241,7 @@ function buildTileView(snapshot: AppSnapshot, previous: TileView): TileView {
     const project = terminal.projectId === null ? undefined : projects.get(terminal.projectId);
     const item: TileItem = {
       id,
-      title: project === undefined ? terminal.label : `${project.name}: ${terminal.label}`,
+      title: project === undefined ? terminalTitle(terminal) : `${project.name}: ${terminalTitle(terminal)}`,
       projectId: terminal.projectId,
       color: project?.color ?? null,
       status: terminal.status,
@@ -282,6 +315,8 @@ export function tileView(snapshot: AppSnapshot | null): TileView {
 export interface TreeView {
   readonly activeProjectId: ProjectId | null;
   readonly trees: ReadonlyMap<ProjectId, TreeModel>;
+  /** プロジェクトごとのファイル名の絞り込みの文字列(T59c)。無ければ絞り込まない。 */
+  readonly filters?: ReadonlyMap<ProjectId, string>;
 }
 
 /** 表示中のツリーのモデル。ツリーを出していなければ null。 */
@@ -292,14 +327,16 @@ export function activeTreeModel(tree: TreeView): TreeModel | null {
 
 const EMPTY_ROWS: readonly TreeRow[] = [];
 const rowsCache = new WeakMap<TreeModel, TreeRow[]>();
+const filteredCache = new WeakMap<readonly TreeRow[], { readonly query: string; readonly rows: readonly TreeRow[] }>();
 
-/**
- * 表示中のツリーの行(T41a の flattenRows)。同じモデルには同じ配列を返す(zustand の購読で描き直しを増やさないため)。
- * ツリーを出していなければ空の配列。
- */
-export function activeTreeRows(tree: TreeView): readonly TreeRow[] {
-  const model = activeTreeModel(tree);
-  if (model === null) return EMPTY_ROWS;
+/** 表示中のツリーの絞り込みの文字列(T59c)。無ければ空の文字列。 */
+export function activeTreeFilter(tree: TreeView): string {
+  if (tree.activeProjectId === null) return "";
+  return tree.filters?.get(tree.activeProjectId) ?? "";
+}
+
+/** 表示中のツリーの、絞り込む前の行(T41a の flattenRows)。同じモデルには同じ配列を返す。 */
+function allTreeRows(model: TreeModel): readonly TreeRow[] {
   const cached = rowsCache.get(model);
   if (cached !== undefined) return cached;
   const rows = flattenRows(model);
@@ -308,11 +345,64 @@ export function activeTreeRows(tree: TreeView): readonly TreeRow[] {
 }
 
 /**
+ * 表示中のツリーの見えている行(T41a の flattenRows を、ファイル名の絞り込みがあれば T59c の filterTreeRows で絞ったもの)。
+ * 同じモデルと絞り込みには同じ配列を返す(zustand の購読で描き直しを増やさないため)。ツリーを出していなければ空の配列。
+ */
+export function activeTreeRows(tree: TreeView): readonly TreeRow[] {
+  const model = activeTreeModel(tree);
+  if (model === null) return EMPTY_ROWS;
+  const rows = allTreeRows(model);
+  const query = activeTreeFilter(tree);
+  if (query === "") return rows;
+  const cached = filteredCache.get(rows);
+  if (cached !== undefined && cached.query === query) return cached.rows;
+  const filtered = filterTreeRows(rows, query);
+  filteredCache.set(rows, { query, rows: filtered });
+  return filtered;
+}
+
+const NO_MARKS: ReadonlySet<string> = new Set();
+const marksCache = new WeakMap<RecentChanges, WeakMap<TreeModel, ReadonlySet<string>>>();
+
+/**
+ * 表示中のツリーで、最近変わった項目の目印を出す行(T59b。閉じたフォルダの中の変更はそのフォルダ)。
+ * 同じ表とモデルには同じ集合を返す。目印が無ければ空の集合。
+ */
+export function activeRecentRows(
+  tree: TreeView & { readonly recentChanges: ReadonlyMap<ProjectId, RecentChanges> },
+): ReadonlySet<string> {
+  const model = activeTreeModel(tree);
+  const marks = tree.activeProjectId === null ? undefined : tree.recentChanges.get(tree.activeProjectId);
+  if (model === null || marks === undefined || marks.size === 0) return NO_MARKS;
+  let byModel = marksCache.get(marks);
+  if (byModel === undefined) {
+    byModel = new WeakMap();
+    marksCache.set(marks, byModel);
+  }
+  const cached = byModel.get(model);
+  if (cached !== undefined) return cached;
+  const rows = markedRows(marks, model);
+  byModel.set(model, rows);
+  return rows;
+}
+
+/**
+ * 表示中のツリーのモデル。絞り込み中は、見えていない行を選択から外した形にする(treeStore も外すが、読み直しが
+ * 届くまでのあいだも、隠れた項目にショートカットが効かないように)。
+ */
+function visibleSelectionModel(tree: TreeView): TreeModel | null {
+  const model = activeTreeModel(tree);
+  if (model === null || activeTreeFilter(tree) === "") return model;
+  const visible = new Set(activeTreeRows(tree).map((row) => row.path));
+  return pruneSelection(model, (path) => visible.has(path));
+}
+
+/**
  * 選んでいる項目を、メニューの場所(T41b の TreeMenuTarget)にする。ショートカットの振り分け(treeShortcutCommand)に使う。
  * 選択が無い・項目が親の中身に無いなら null。ルートは root、フォルダは folder、それ以外(リンクを含む)は file。
  */
 export function selectedTreeTarget(tree: TreeView): TreeMenuTarget | null {
-  const model = activeTreeModel(tree);
+  const model = visibleSelectionModel(tree);
   const selected = model?.selected ?? null;
   if (model === null || selected === null) return null;
   if (selected === "") return { kind: "root" };
@@ -327,7 +417,7 @@ export function selectedTreeTarget(tree: TreeView): TreeMenuTarget | null {
  * 選んでいるのが 1 つ以下なら null。
  */
 export function multiSelectionPaths(tree: TreeView): string[] | null {
-  const model = activeTreeModel(tree);
+  const model = visibleSelectionModel(tree);
   if (model === null || model.selection.size < 2) return null;
   const [first] = model.selection;
   if (first === undefined) return null;

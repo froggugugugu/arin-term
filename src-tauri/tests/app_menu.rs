@@ -586,6 +586,8 @@ fn メニューの項目のアクセラレータが表の既定のキーと同�
             ("view.focus-tile-9", Some("Cmd+9".to_owned())),
             // M4.8 のエディタの保存(ADR-015 の 6)。受け口は画面なのでメニューに載せない(「ファイル」メニューを足さない)。
             ("editor.save", None),
+            // M6 のターミナルの検索(T61a)。受け口は画面なのでメニューに載せない。
+            ("terminal.find", None),
         ]
     );
     for binding in table.by_receiver(ShortcutReceiver::MenuItem) {

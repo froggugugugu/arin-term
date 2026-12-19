@@ -113,6 +113,19 @@ pub async fn close_terminal(
     blocking(move || sessions.close_terminal(&terminal_id)).await
 }
 
+/// タブ名を手で変える(T57d、FR-046)。前後の空白を除き、空なら自動の名前(「ターミナル N」)に戻す。
+/// 制御文字・長すぎる名前は失敗(文言)にして何も変えない。タブが閉じていたら何もしない。結果は写しで届く。
+#[tauri::command]
+pub fn rename_terminal(
+    sessions: State<'_, SessionRegistry>,
+    terminal_id: TerminalId,
+    name: String,
+) -> Result<(), String> {
+    sessions
+        .rename_terminal(&terminal_id, &name)
+        .map_err(|e| e.to_string())
+}
+
 /// ターミナルのタブを、同じプロジェクトのターミナルのタブの中で動かす(タブのドラッグ。ADR-019)。`to_index` は動かした
 /// あとの位置(0 から。末尾より大きければ末尾)。変わったら写しが届く。
 #[tauri::command]

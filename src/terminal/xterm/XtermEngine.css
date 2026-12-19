@@ -6,3 +6,63 @@
 .xterm .xterm-viewport {
   background-color: transparent;
 }
+
+/*
+ * URL の上にいるあいだの札(T61b。ADR-025)。行き先と「⌘クリックで開く」を左下に小さく出す(ブラウザの下端の表示にならう)。
+ * 色はメニューと同じトークンで、ライト・ダークに追従する。
+ */
+.xterm .arin-link-hint {
+  position: absolute;
+  left: var(--space-2);
+  bottom: var(--space-2);
+  z-index: 10;
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+  max-width: calc(100% - 2 * var(--space-2));
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-m);
+  background: var(--color-menu-bg);
+  box-shadow: var(--shadow-menu);
+  color: var(--color-fg);
+  font-family: var(--font-family);
+  font-size: var(--font-size-s);
+  line-height: 1.5;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.xterm .arin-link-hint[hidden] {
+  display: none;
+}
+
+/*
+ * 行き先はホスト(スキーム・ホスト・ポート)とパス以降の 2 つに分ける(ADR-025)。ホストは切らずに全部見せ、
+ * 入りきらなければ折り返す。縮めるのはパス以降が先(flex-shrink の重みで、パスが 0 まで縮んでからホストが折り返す)。
+ * パス以降は少し薄くし、末尾を「…」で切る。
+ */
+.xterm .arin-link-hint__url {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+}
+
+.xterm .arin-link-hint__host {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.xterm .arin-link-hint__path {
+  flex: 0 1000 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0.7;
+}
+
+.xterm .arin-link-hint__how {
+  flex: none;
+  color: var(--color-muted);
+}

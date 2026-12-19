@@ -74,6 +74,11 @@
   font-size: var(--font-size-s);
 }
 
+/* 切り替えられなかった理由(通知の許可が取れなかったとき。T57f)。 */
+.settings-row__hint--error {
+  color: var(--color-danger);
+}
+
 /* 組の本文として出す説明(行の名前が無い行)。 */
 .settings-row__hint--body {
   font-size: var(--font-size-m);

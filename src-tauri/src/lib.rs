@@ -18,12 +18,14 @@ pub mod fileops;
 pub mod launch;
 pub mod lifecycle;
 pub mod menu;
+pub mod notifications;
 pub mod patrol;
 pub mod persistence;
 pub mod projects;
 pub mod sessions;
 pub mod settings;
 pub mod settings_watch;
+pub mod status_patrol;
 pub mod tree;
 pub mod tree_watch;
 pub mod update;
@@ -43,6 +45,8 @@ use arin_core::tree::TreeChange;
 use arin_core::workspace::{AppSnapshot, Workspace};
 use arin_platform::desktop::{MacDesktop, MacFilePasteboard};
 use arin_platform::fs::{LocalDocuments, LocalFileSystem};
+use arin_platform::git::FsGitInfo;
+use arin_platform::notification::MacNotifications;
 use arin_platform::pty::{FALLBACK_SHELL, NativePty, default_shell, system_locale};
 use arin_platform::release::CurlReleases;
 use arin_platform::watch::FsEventsWatcher;
@@ -62,6 +66,7 @@ use crate::projects::{FolderPicker, NativeFolderPicker, ProjectPorts, Projects};
 use crate::sessions::{SessionConfig, SessionRegistry, ShellDefaults, ShellProbe};
 use crate::settings::AppSettings;
 use crate::settings_watch::SettingsWatch;
+use crate::status_patrol::StatusPatrol;
 use crate::tree::Tree;
 use crate::tree_watch::{TreeChangeSink, TreeWatch};
 
@@ -268,6 +273,8 @@ pub fn builder_with_settings_watcher<R: Runtime>(
             Arc::new(CurlReleases::new()),
             Arc::clone(&desktop),
         ))
+        // アテンションの macOS 通知(T57f、ADR-026)。許可を求めるのは設定画面で ON にしたときだけ。
+        .manage(notifications::Notifier::new(Arc::new(MacNotifications::new())))
         .menu(menu::build)
         .on_menu_event(|app, event| menu::on_menu_event(app, event.id().as_ref()))
         .setup(move |app| {
@@ -307,6 +314,14 @@ pub fn builder_with_settings_watcher<R: Runtime>(
                 SessionConfig::default(),
                 verify_log::default_verify(),
             );
+            // 写しに載らない値(ツリーの展開状態)は、写しを送らずに保存だけを予約する。
+            let save_only = persistence.clone();
+            sessions.set_save_listener(Arc::new(move || save_only.mark_changed()));
+            // アテンションの通知の出し口(T57f)。出すかは Workspace が決め、ここは口に渡すだけ。
+            let notifier = app.handle().clone();
+            sessions.set_notification_sink(Arc::new(move |content| {
+                notifications::post(&notifier, &content);
+            }));
             // 保存してあるテーマをアプリの外観に当てる(画面が描かれる前。ADR-016)。
             app.state::<ThemeApplier>().apply(sessions.theme());
             let source = sessions.clone();
@@ -363,9 +378,11 @@ pub fn builder_with_settings_watcher<R: Runtime>(
             let _ = tree_watch.set(watch.clone());
             app.manage(watch);
             // ルートへの追従の見回り(1 秒ごと。T33d)。開いたフォルダは見回りのスレッドが持ち、終了時に止める(`lifecycle.rs`)。
+            // 同じスレッドでカードの状態(実行中の印 T57b・ブランチ名 T57e。HEAD を読むだけ)も見回る。
             let patrol = PatrolThread::spawn(
                 sessions.clone(),
                 RootPatrol::new(Arc::clone(&ports.roots), Arc::clone(&ports.bookmarks)),
+                StatusPatrol::new(Arc::new(FsGitInfo::new())),
                 PATROL_INTERVAL,
             )?;
             app.manage(patrol);
@@ -413,6 +430,7 @@ pub fn builder_with_settings_watcher<R: Runtime>(
             commands::terminal::new_terminal,
             commands::terminal::close_terminal,
             commands::terminal::select_terminal,
+            commands::terminal::rename_terminal,
             commands::terminal::move_terminal_tab,
             commands::terminal::close_tabs,
             commands::project::add_project_by_dialog,
@@ -420,6 +438,7 @@ pub fn builder_with_settings_watcher<R: Runtime>(
             commands::project::remove_project,
             commands::project::relink_project,
             commands::project::set_project_color,
+            commands::project::rename_project,
             commands::project::copy_project_path,
             commands::project::move_project,
             commands::layout::set_pane_sizes,
@@ -434,6 +453,7 @@ pub fn builder_with_settings_watcher<R: Runtime>(
             commands::layout::reset_appearance,
             commands::layout::set_theme,
             commands::layout::set_middle_click_paste,
+            commands::notification::set_notifications,
             commands::clipboard::write_clipboard_text,
             commands::clipboard::read_clipboard_text,
             commands::update::get_update_notice,
@@ -443,10 +463,13 @@ pub fn builder_with_settings_watcher<R: Runtime>(
             commands::tree::list_directory,
             commands::tree::new_terminal_at,
             commands::tree::set_show_hidden,
+            commands::tree::get_tree_expanded,
+            commands::tree::set_tree_expanded,
             commands::fileops::create_entry,
             commands::fileops::rename_entry,
             commands::fileops::move_entry,
             commands::fileops::copy_entry,
+            commands::fileops::duplicate_entry,
             commands::fileops::trash_entry,
             commands::fileops::copy_entries,
             commands::fileops::cut_entries,
@@ -454,8 +477,10 @@ pub fn builder_with_settings_watcher<R: Runtime>(
             commands::desktop::reveal_entry,
             commands::desktop::open_entry,
             commands::desktop::copy_entry_path,
+            commands::desktop::copy_entry_paths,
             commands::desktop::insert_entry_path,
             commands::desktop::insert_project_path,
+            commands::desktop::open_url,
             commands::editor::open_document,
             commands::editor::save_document,
             commands::editor::check_document,

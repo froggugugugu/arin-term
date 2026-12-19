@@ -8,11 +8,12 @@ use arin_core::layout::font_sizes::{FontSizeTarget, FontSizes};
 use arin_core::layout::theme::ThemeMode;
 use arin_core::layout::tiles::DisplayMode;
 use arin_core::layout::translucency::{Translucency, TranslucencyTarget};
+use arin_core::paths::RelPath;
 use arin_core::persistence::codec::{
     EncodeError, LoadOutcome, LoadedState, PersistedLayout, PersistedState, QuarantineReason,
     STATE_FILE_NAME, STATE_SCHEMA_VERSION, broken_file_name, decode, encode,
 };
-use arin_core::project::{Project, ProjectColor, ProjectId, RootReference};
+use arin_core::project::{MAX_SAVED_EXPANDED, Project, ProjectColor, ProjectId, RootReference};
 use serde_json::{Value, json};
 
 const ID_A: &str = "0123abcd-89ab-4def-8123-456789abcdef";
@@ -70,6 +71,7 @@ fn sample_state() -> PersistedState {
             theme: ThemeMode::System,
             check_updates: false,
             middle_click_paste: true,
+            notifications: false,
         },
     }
 }
@@ -225,6 +227,34 @@ fn ブックマークの文字列の往復() {
 // ---- 欠けたキー・未知のキー ----
 
 #[test]
+fn 入力の規則に合わない表示名は退避せずに名前なしで読む() {
+    // 手で書き換えた state.json でも、入力のときに拒む名前(制御文字・書字方向の制御・幅の無い文字・長すぎる)を
+    // 表示名にしない(SECURITY_m6-polish の LOW)。
+    let long = "あ".repeat(101);
+    for bad in [
+        json!("a\nb"),
+        json!("a\u{1b}[31mb"),
+        json!("a\u{202e}b"),
+        json!("a\u{200b}b"),
+        json!("a\u{2028}b"),
+        json!(long),
+        json!(42),
+        json!({ "name": "x" }),
+    ] {
+        let state = loaded(decode_value(&json!({
+            "schemaVersion": 1,
+            "projects": [
+                { "id": ID_A, "lastKnownPath": "/a", "customName": bad, "colorId": "yellow" },
+                { "id": ID_B, "lastKnownPath": "/b", "customName": " メモ ", "colorId": "red" },
+            ],
+        })));
+        assert_eq!(state.state.projects[0].custom_name(), None, "{bad}");
+        // 規則に合う名前は入力と同じ形(前後の空白を除く)で読む。
+        assert_eq!(state.state.projects[1].custom_name(), Some("メモ"), "{bad}");
+    }
+}
+
+#[test]
 fn 欠けたキーは既定値で補う() {
     // projects も ui も無い
     let empty = loaded(decode_value(&json!({ "schemaVersion": 1 })));
@@ -252,6 +282,7 @@ fn 欠けたキーは既定値で補う() {
                 theme: ThemeMode::System,
                 check_updates: false,
                 middle_click_paste: true,
+                notifications: false,
             },
         }
     );
@@ -292,10 +323,14 @@ fn 未知のキーは無視する() {
         "ui": { "futureUiKey": "x", "selectedProjectId": ID_A },
     })));
 
-    // `tree.showHidden` は読む(計画書 T38e)。`tree.expanded` は M6 まで読まない
+    // `tree.showHidden`(計画書 T38e)と `tree.expanded`(T59a)は読む
     assert_eq!(
         outcome.state.projects,
-        vec![project(ID_A, "/a", Some("Ym0="), None, ProjectColor::Green).with_show_hidden(true)]
+        vec![
+            project(ID_A, "/a", Some("Ym0="), None, ProjectColor::Green)
+                .with_show_hidden(true)
+                .with_expanded([rel("src")])
+        ]
     );
     assert_eq!(outcome.state.selected_project_id, Some(id(ID_A)));
 }
@@ -394,6 +429,7 @@ fn tree_キーの無い状態ファイルも読める() {
                 theme: ThemeMode::System,
                 check_updates: false,
                 middle_click_paste: true,
+                notifications: false,
             },
         }
     );
@@ -442,9 +478,14 @@ fn tree_の形が違えばそのプロジェクトだけ既定値で退避しな
     }
 }
 
+// ---- 展開状態(計画書 T59a、FR-020、設計書 §6.2 の `projects[].tree.expanded`) ----
+
+fn rel(text: &str) -> RelPath {
+    RelPath::parse(text).unwrap()
+}
+
 #[test]
-fn 保存する内容に展開状態を含めない() {
-    // 展開状態(`tree.expanded`)は M6(T59)まで保存しない。読んだ値も書き戻さない
+fn 展開状態を書いて読むと浅い順で同じに戻る() {
     let outcome = loaded(decode_value(&json!({
         "schemaVersion": 1,
         "projects": [{
@@ -452,14 +493,87 @@ fn 保存する内容に展開状態を含めない() {
             "bookmark": "Ym0=",
             "lastKnownPath": "/a",
             "colorId": "green",
-            "tree": { "expanded": ["src", "docs"], "showHidden": true },
+            "tree": { "expanded": ["src/a", "src", "docs"], "showHidden": true },
         }],
     })));
+    assert_eq!(
+        outcome.state.projects[0].expanded(),
+        &[rel("docs"), rel("src"), rel("src/a")]
+    );
 
     let value: Value = serde_json::from_str(&encode(&outcome.state).expect("書ける")).unwrap();
+    assert_eq!(
+        value["projects"][0]["tree"],
+        json!({ "showHidden": true, "expanded": ["docs", "src", "src/a"] })
+    );
+    let back = loaded(decode_str(&encode(&outcome.state).unwrap()));
+    assert_eq!(back.state, outcome.state);
+}
 
-    assert_eq!(value["projects"][0]["tree"], json!({ "showHidden": true }));
-    assert!(!value.to_string().contains("expanded"), "{value}");
+#[test]
+fn 展開状態が空なら書かない() {
+    let state = PersistedState {
+        projects: vec![
+            project(ID_A, "/a", Some("Ym0="), None, ProjectColor::Red).with_expanded([]),
+        ],
+        ..PersistedState::default()
+    };
+    let value: Value = serde_json::from_str(&encode(&state).expect("書ける")).unwrap();
+    assert!(value["projects"][0].get("tree").is_none(), "{value}");
+}
+
+#[test]
+fn 展開状態の読めない要素は捨て_ほかの値は残す() {
+    let outcome = loaded(decode_value(&json!({
+        "schemaVersion": 1,
+        "projects": [{
+            "id": ID_A,
+            "bookmark": "Ym0=",
+            "lastKnownPath": "/a",
+            "colorId": "green",
+            "tree": {
+                "expanded": ["/etc", "../x", "a/../b", "a//b", "", 1, null, ["src"], "src", "src", "lib/"],
+                "showHidden": true,
+            },
+        }],
+        "ui": { "selectedProjectId": ID_A },
+    })));
+    assert_eq!(outcome.state.projects[0].expanded(), &[rel("src")]);
+    assert!(outcome.state.projects[0].show_hidden());
+
+    // 配列でなければ空(隠しファイル表示は残す)
+    let outcome = loaded(decode_value(&json!({
+        "schemaVersion": 1,
+        "projects": [{
+            "id": ID_A, "bookmark": "Ym0=", "lastKnownPath": "/a", "colorId": "green",
+            "tree": { "expanded": { "src": true }, "showHidden": true },
+        }],
+    })));
+    assert!(outcome.state.projects[0].expanded().is_empty());
+    assert!(outcome.state.projects[0].show_hidden());
+}
+
+#[test]
+fn 展開状態は上限の件数まで_浅いものを残す() {
+    let mut paths: Vec<String> = (0..MAX_SAVED_EXPANDED)
+        .map(|n| format!("deep/d{n:03}"))
+        .collect();
+    paths.push("top".to_owned());
+    paths.push("deep".to_owned());
+    let outcome = loaded(decode_value(&json!({
+        "schemaVersion": 1,
+        "projects": [{
+            "id": ID_A, "bookmark": "Ym0=", "lastKnownPath": "/a", "colorId": "green",
+            "tree": { "expanded": paths },
+        }],
+    })));
+    let expanded = outcome.state.projects[0].expanded();
+    assert_eq!(expanded.len(), MAX_SAVED_EXPANDED);
+    assert_eq!(&expanded[..2], &[rel("deep"), rel("top")]);
+    assert_eq!(
+        expanded.last(),
+        Some(&rel(&format!("deep/d{:03}", MAX_SAVED_EXPANDED - 3)))
+    );
 }
 
 // ---- 表示モード(計画書 T46c、設計書 §6.2 の `ui.displayMode`、ADR-011 の 2、【仮定】16) ----
@@ -526,6 +640,7 @@ fn m3_state() -> PersistedState {
             theme: ThemeMode::System,
             check_updates: false,
             middle_click_paste: true,
+            notifications: false,
         },
     }
 }
@@ -1245,5 +1360,32 @@ fn middle_click_paste_が真偽値でなければ退避せずに真() {
         value["ui"]["middleClickPaste"] = bad;
         let back = loaded(decode_str(&value.to_string()));
         assert!(back.state.layout.middle_click_paste);
+    }
+}
+
+// ── ui.notifications(T57f、ADR-026) ──
+
+#[test]
+fn notifications_は無ければ偽で_偽は書かず_真を書いて読み戻せる() {
+    let m3 = loaded(decode_str(M3_STATE_JSON));
+    assert!(!m3.state.layout.notifications);
+    let value: Value = serde_json::from_str(&encode(&m3.state).expect("書ける")).unwrap();
+    assert!(value["ui"].get("notifications").is_none(), "{value}");
+
+    let mut state = m3_state();
+    state.layout.notifications = true;
+    let text = encode(&state).expect("書ける");
+    let value: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(value["ui"]["notifications"], json!(true));
+    assert_eq!(loaded(decode_str(&text)).state, state);
+}
+
+#[test]
+fn notifications_が真偽値でなければ退避せずに偽() {
+    for bad in [json!("yes"), json!(null), json!(1)] {
+        let mut value: Value = serde_json::from_str(M3_STATE_JSON).unwrap();
+        value["ui"]["notifications"] = bad;
+        let back = loaded(decode_str(&value.to_string()));
+        assert!(!back.state.layout.notifications);
     }
 }

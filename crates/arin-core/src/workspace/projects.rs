@@ -1,4 +1,4 @@
-//! `Workspace` のプロジェクトのコマンドの口(計画書 T33c): 登録・色の変更・再リンク・ルートのパス・隠しファイル表示(T38e)。
+//! `Workspace` のプロジェクトのコマンドの口(計画書 T33c): 登録・色の変更・表示名の変更(T58a)・再リンク・ルートのパス・隠しファイル表示(T38e)。
 //! と、ルートへの追従の見回りの口(計画書 T33d): 対象の一覧・追従・見つからない。
 //!
 //! 入出力はしない。フォルダの正規化・ブックマーク・ID の乱数・ダイアログ・ペーストボード・開いたフォルダの現在位置は
@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 use super::outcome::{AddProjectOutcome, ProjectRoot, WorkspaceError};
 use super::state::Workspace;
+use crate::paths::RelPath;
 use crate::project::{ProjectColor, ProjectError, ProjectId, RootReference};
 use crate::terminal::TerminalStatus;
 
@@ -58,6 +59,18 @@ impl Workspace {
         self.projects.set_color(id, color)
     }
 
+    /// 表示名を変える(T58a、FR-005)。前後の空白を除き、空ならフォルダ名に戻す(`customName` を `null`)。
+    /// 写しの `name` と保存する内容(`customName`)が変わる(写しを送り保存を予約するのは呼び出し側)。
+    /// ルートのフォルダ名は変えない。見つからないプロジェクトでも変えられる。
+    ///
+    /// # Errors
+    ///
+    /// その ID のプロジェクトが無いとき(`ProjectError::NotFound`)、名前に制御文字があるとき・長すぎるとき。
+    /// どの場合も何も変えない。
+    pub fn rename_project(&mut self, id: &ProjectId, name: &str) -> Result<(), ProjectError> {
+        self.projects.rename(id, name)
+    }
+
     /// 隠しファイル表示を切り替える(FR-017、計画書 T38e)。写しの `showHidden` と保存する内容が変わる
     /// (写しを送り保存を予約するのは呼び出し側)。見つからないプロジェクトでも変えられる。
     ///
@@ -70,6 +83,32 @@ impl Workspace {
         show_hidden: bool,
     ) -> Result<(), ProjectError> {
         self.projects.set_show_hidden(id, show_hidden)
+    }
+
+    /// ツリーの展開中のフォルダ(保存値。浅い順。FR-020、計画書 T59a)。画面が起動後に初めてツリーを出すときに読む。
+    ///
+    /// # Errors
+    ///
+    /// その ID のプロジェクトが無いとき(`ProjectError::NotFound`)。
+    pub fn tree_expanded(&self, id: &ProjectId) -> Result<Vec<RelPath>, ProjectError> {
+        self.projects
+            .get(id)
+            .map(|p| p.expanded().to_vec())
+            .ok_or_else(|| ProjectError::NotFound(id.clone()))
+    }
+
+    /// ツリーの展開中のフォルダを置き換える(FR-020、計画書 T59a)。ルートと重なりを除き、浅い順に並べて上限までにする
+    /// (`project::normalize_expanded`)。変わったら `true`(呼び出し側が保存を予約する)。写しには載らない。
+    ///
+    /// # Errors
+    ///
+    /// その ID のプロジェクトが無いとき(`ProjectError::NotFound`。何も変えない)。
+    pub fn set_tree_expanded(
+        &mut self,
+        id: &ProjectId,
+        expanded: Vec<RelPath>,
+    ) -> Result<bool, ProjectError> {
+        self.projects.set_expanded(id, expanded)
     }
 
     /// 本人が選んだフォルダにつなぎ直す(FR-007 の再リンク)。ID・色・並び順・表示名を保ち、見つからない状態を解く。
@@ -101,6 +140,30 @@ impl Workspace {
                 missing: p.is_missing(),
             })
             .collect()
+    }
+
+    /// 見回りが読んだブランチ名を当てる(FR-011、計画書 T57e)。`observed` は (ID, ブランチ名。git でなければ `None`)。
+    /// 無い ID は無視し、一覧に無くなったプロジェクトの値は捨てる。どれかが変わったら `true`(このときだけ写しを送る)。
+    /// 保存しない表示値。
+    pub fn apply_branches(&mut self, observed: &[(ProjectId, Option<String>)]) -> bool {
+        let projects = &self.projects;
+        self.branches.retain(|id, _| projects.get(id).is_some());
+        let mut changed = false;
+        for (id, branch) in observed {
+            if self.projects.get(id).is_none() {
+                continue;
+            }
+            let before = self.branches.get(id);
+            if before == branch.as_ref() {
+                continue;
+            }
+            match branch {
+                Some(name) => self.branches.insert(id.clone(), name.clone()),
+                None => self.branches.remove(id),
+            };
+            changed = true;
+        }
+        changed
     }
 
     /// 見回りやブックマークの解決で分かったいまの位置に追従する(FR-007。本人の再リンクは `relink_project`)。

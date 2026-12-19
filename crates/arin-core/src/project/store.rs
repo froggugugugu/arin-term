@@ -11,6 +11,7 @@ use ts_rs::TS;
 
 use super::path::{display_path, folder_name, is_in_trash, normalize_root};
 use super::{ColorAssigner, ProjectColor, ProjectId};
+use crate::paths::RelPath;
 use crate::reorder::move_item;
 
 /// プロジェクトの操作を受け付けられない理由。
@@ -37,6 +38,62 @@ pub enum ProjectError {
     /// ゴミ箱の中のフォルダ。
     #[error("ゴミ箱の中のフォルダは登録できない: {0}")]
     InTrash(String),
+    /// 表示名が長すぎる(前後の空白を除いた文字数。T58a)。
+    #[error("名前は {max} 文字までです")]
+    NameTooLong {
+        /// 上限の文字数。
+        max: usize,
+    },
+    /// 表示名に改行などの制御文字がある(T58a)。
+    #[error("名前に改行やタブなどの制御文字は使えません")]
+    NameHasControl,
+}
+
+/// 保存するツリーの展開中のフォルダの数の上限(FR-020、計画書 T59a。【仮定】)。超えた分は浅い順・名前の順で後ろから捨てる。
+pub const MAX_SAVED_EXPANDED: usize = 200;
+
+/// 展開中のフォルダの一覧を保存値にする(T59a)。ルート(空)と重なりを除き、浅い順・同じ深さは名前の順に並べ、
+/// [`MAX_SAVED_EXPANDED`] 件までにする。浅い順にするのは、起動時に親から順に開けるようにするため。
+#[must_use]
+pub fn normalize_expanded(paths: impl IntoIterator<Item = RelPath>) -> Vec<RelPath> {
+    let mut list: Vec<RelPath> = paths
+        .into_iter()
+        .filter(|p| !p.as_str().is_empty())
+        .collect();
+    list.sort_by(|a, b| depth(a).cmp(&depth(b)).then_with(|| a.cmp(b)));
+    list.dedup();
+    list.truncate(MAX_SAVED_EXPANDED);
+    list
+}
+
+fn depth(path: &RelPath) -> usize {
+    path.as_str().matches('/').count()
+}
+
+/// 表示名の上限の文字数(前後の空白を除いた Unicode のスカラー値の数。T58a。【仮定】)。
+pub const MAX_PROJECT_NAME_CHARS: usize = 100;
+
+/// 入力された表示名を保存値にする(T58a、FR-005)。前後の空白(全角の空白を含む)を除き、空ならフォルダ名に
+/// 追従する `None`。表示できない文字(制御文字・行や段落の区切り・書字方向の制御・幅の無い文字。
+/// `text::is_displayable`。タブ名・ブランチ名と同じ判定)は拒む。
+///
+/// # Errors
+///
+/// 制御文字があるとき(`NameHasControl`)、長すぎるとき(`NameTooLong`)。
+pub fn custom_name_from_input(input: &str) -> Result<Option<String>, ProjectError> {
+    let name = input.trim();
+    if !crate::text::is_displayable(name) {
+        return Err(ProjectError::NameHasControl);
+    }
+    if name.is_empty() {
+        return Ok(None);
+    }
+    if name.chars().count() > MAX_PROJECT_NAME_CHARS {
+        return Err(ProjectError::NameTooLong {
+            max: MAX_PROJECT_NAME_CHARS,
+        });
+    }
+    Ok(Some(name.to_owned()))
 }
 
 /// ルートフォルダの参照。ブックマーク(実体)と、最後に分かっていたパス(設計書 §6.2、FR-007)。
@@ -82,19 +139,42 @@ impl RootReference {
 
 /// ツリーの保存設定(`state.json` の `projects[].tree`。設計書 §6.2、計画書 T38e)。
 ///
-/// M3 は隠しファイル表示だけを持つ。展開状態(`expanded`)は M6(T59)で足すまで読まず書かない。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+/// 隠しファイル表示(M3)と展開中のフォルダ(M6 の T59a)を持つ。
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct TreePrefs {
     /// 隠しファイル表示(FR-017)。無ければ偽。
     #[serde(default)]
     show_hidden: bool,
+    /// 展開中のフォルダ(FR-020、計画書 T59a。[`normalize_expanded`] を通した形)。空のあいだは書かない。
+    /// 配列でない・要素が相対パスにできないときは、退避せずにその分を捨てる(隠しファイル表示は残す)。
+    #[serde(
+        default,
+        deserialize_with = "lenient_expanded",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    expanded: Vec<RelPath>,
 }
 
 impl TreePrefs {
     fn is_default(&self) -> bool {
         *self == Self::default()
     }
+}
+
+/// `tree.expanded` を読む。配列でなければ空、要素は文字列で相対パスにできるものだけを残す(上限と並びは
+/// [`normalize_expanded`])。
+fn lenient_expanded<'de, D>(deserializer: D) -> Result<Vec<RelPath>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    let serde_json::Value::Array(items) = value else {
+        return Ok(Vec::new());
+    };
+    Ok(normalize_expanded(items.iter().filter_map(|item| {
+        item.as_str().and_then(|text| RelPath::parse(text).ok())
+    })))
 }
 
 /// `tree` を読む。形が違う(オブジェクトでない・`showHidden` が真偽でないなど)ときは、
@@ -107,6 +187,19 @@ where
     Ok(serde_json::from_value(value).unwrap_or_default())
 }
 
+/// `customName` を読む。入力のときと同じ規則(制御文字・書字方向の制御・幅の無い文字・長さ。前後の空白を除く)に
+/// 合う文字列だけを表示名にし、合わない・文字列でない(null を含む)ときは、状態ファイルを退避せずに名前なしにする
+/// (手で書き換えた `state.json` から、入力では拒む名前を画面に出さない)。
+fn lenient_custom_name<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(value
+        .as_str()
+        .and_then(|text| custom_name_from_input(text).ok().flatten()))
+}
+
 /// 登録したプロジェクト 1 件。JSON の形は `state.json` の `projects[]` の 1 件。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -114,7 +207,9 @@ pub struct Project {
     id: ProjectId,
     #[serde(flatten)]
     root: RootReference,
-    /// 変更した表示名(FR-005。M6 で変更の操作を足す)。`None` のあいだはフォルダ名に追従する(§15.2 #5)。
+    /// 変更した表示名(FR-005。変更は `ProjectStore::rename`)。`None` のあいだはフォルダ名に追従する(§15.2 #5)。
+    /// 読み込みでは入力と同じ規則(`custom_name_from_input`)で検査し、合わなければ退避せずに `None` にする。
+    #[serde(default, deserialize_with = "lenient_custom_name")]
     custom_name: Option<String>,
     #[serde(rename = "colorId")]
     color: ProjectColor,
@@ -154,6 +249,13 @@ impl Project {
     #[must_use]
     pub fn with_show_hidden(mut self, show_hidden: bool) -> Self {
         self.tree.show_hidden = show_hidden;
+        self
+    }
+
+    /// 展開中のフォルダを付けたもの(`state.json` の読み込みとテスト用。[`normalize_expanded`] を通す)。
+    #[must_use]
+    pub fn with_expanded(mut self, expanded: impl IntoIterator<Item = RelPath>) -> Self {
+        self.tree.expanded = normalize_expanded(expanded);
         self
     }
 
@@ -200,6 +302,12 @@ impl Project {
     #[must_use]
     pub fn show_hidden(&self) -> bool {
         self.tree.show_hidden
+    }
+
+    /// 保存してある展開中のフォルダ(FR-020。浅い順)。
+    #[must_use]
+    pub fn expanded(&self) -> &[RelPath] {
+        &self.tree.expanded
     }
 
     /// ルートが見つからない状態か(FR-007)。
@@ -391,7 +499,38 @@ impl ProjectStore {
         Ok(())
     }
 
-    /// 隠しファイル表示を切り替える(FR-017)。展開状態などツリーのほかの値は持たない。
+    /// 表示名を変える(T58a、FR-005)。入力は `custom_name_from_input` で保存値にする(空ならフォルダ名に戻す)。
+    /// ルート・色・選択・並びは変えない。
+    ///
+    /// # Errors
+    ///
+    /// その ID が無いとき(`NotFound`)、名前が使えないとき(`NameHasControl`・`NameTooLong`)。どの場合も何も変えない。
+    pub fn rename(&mut self, id: &ProjectId, input: &str) -> Result<(), ProjectError> {
+        let index = self.require(id)?;
+        let name = custom_name_from_input(input)?;
+        self.projects[index].custom_name = name;
+        Ok(())
+    }
+
+    /// 展開中のフォルダを置き換える(FR-020、計画書 T59a)。[`normalize_expanded`] を通す。変わったら `true`。
+    ///
+    /// # Errors
+    ///
+    /// その ID が無いとき(`NotFound`)。
+    pub fn set_expanded(
+        &mut self,
+        id: &ProjectId,
+        expanded: impl IntoIterator<Item = RelPath>,
+    ) -> Result<bool, ProjectError> {
+        let index = self.require(id)?;
+        let next = normalize_expanded(expanded);
+        let tree = &mut self.projects[index].tree;
+        let changed = tree.expanded != next;
+        tree.expanded = next;
+        Ok(changed)
+    }
+
+    /// 隠しファイル表示を切り替える(FR-017)。展開状態は変えない。
     ///
     /// # Errors
     ///

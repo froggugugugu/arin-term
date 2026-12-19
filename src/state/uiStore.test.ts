@@ -67,6 +67,22 @@ describe("uiStore(表示だけの状態)", () => {
     expect(ui.getState().cardMenu).toBeNull();
   });
 
+  it("カードの名前の入力はプロジェクトを 1 つだけ持ち_閉じると消える(T58a)", () => {
+    const ui = createUiStore();
+    expect(ui.getState().cardRename).toBeNull();
+
+    ui.getState().openCardMenu("p1", { x: 10, y: 20 });
+    ui.getState().startCardRename("p1");
+    expect(ui.getState().cardRename).toBe("p1");
+    // メニューは閉じる(入力欄と重ねない)。
+    expect(ui.getState().cardMenu).toBeNull();
+    ui.getState().startCardRename("p2");
+    expect(ui.getState().cardRename).toBe("p2");
+
+    ui.getState().closeCardRename();
+    expect(ui.getState().cardRename).toBeNull();
+  });
+
   it("閉じた知らせの文を覚える(最初は無い)", () => {
     const ui = createUiStore();
     expect(ui.getState().dismissedNotice).toBeNull();

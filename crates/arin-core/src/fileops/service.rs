@@ -24,7 +24,7 @@ use super::clipboard::{FileClipboard, PastePlan, PasteReport, PasteSource};
 use super::name::validate_name;
 use super::scope::{PathScopeGuard, ScopedEntry, ScopedFolder};
 use super::types::{ConflictResolution, FileOpOutcome, NewEntryKind, NotAllowedReason};
-use super::unique::keep_both_name;
+use super::unique::{MAX_DUPLICATE_NUMBER, duplicate_name, fold_case, keep_both_name};
 use crate::paths::RelPath;
 use crate::ports::fs::{EntryKind, FileSystemPort, FsError};
 use crate::ports::pasteboard::FilePasteboardPort;
@@ -169,6 +169,62 @@ impl<'a> FileOperationService<'a> {
         resolution: Option<ConflictResolution>,
     ) -> FileOpOutcome {
         self.transfer_in_root(root, source, dest_dir, Transfer::Copy, resolution)
+    }
+
+    /// `root` の中の既存の項目 `target` を、同じフォルダに複製する(FR-034、計画 T59e)。
+    /// 名前は `duplicate_name` の 1 番目から、フォルダの中に無い最初のもの。済めば複製を選ぶ相対パスを返す。
+    ///
+    /// 写すのはコピー(⌥ のドロップ)と同じ検査と口(`FileSystemPort::copy_entry`。置く先に同じ名前があれば何も変えずに
+    /// 失敗する)。調べたあとに同じ名前ができていれば、置き換えずに次の番号へ進む。番号が `MAX_DUPLICATE_NUMBER` まで
+    /// 埋まっていれば何も変えずに失敗を返す。上書き・削除・ゴミ箱は使わない。
+    #[must_use]
+    pub fn duplicate(&self, root: &Path, target: &RelPath) -> FileOpOutcome {
+        let Some((parent, _)) = target.split_parent() else {
+            return FileOpOutcome::NotAllowed {
+                reason: NotAllowedReason::RootItself,
+            };
+        };
+        let guard = PathScopeGuard::new(self.fs, root);
+        let (entry, folder) = match guard.transfer(target, &parent) {
+            Ok(pair) => pair,
+            Err(error) => return error.into(),
+        };
+        let source = Source::from(entry);
+        if let Some(outcome) = refuse_uncopyable(&source) {
+            return outcome;
+        }
+        let Some(name) = source.path.file_name().and_then(OsStr::to_str) else {
+            return failed("ファイルを扱えませんでした");
+        };
+        let mut taken: Vec<String> = match self.fs.read_dir(&folder.real) {
+            Ok(entries) => entries.into_iter().map(|e| fold_case(&e.name)).collect(),
+            Err(error) => return fs_failure(error),
+        };
+        for number in 1..=MAX_DUPLICATE_NUMBER {
+            let candidate = match duplicate_name(name, source.kind, number) {
+                Ok(candidate) => candidate,
+                Err(reason) => return FileOpOutcome::InvalidName { reason },
+            };
+            let folded = fold_case(&candidate);
+            if taken.contains(&folded) {
+                continue;
+            }
+            let child = match folder.child(&candidate) {
+                Ok(child) => child,
+                Err(reason) => return FileOpOutcome::InvalidName { reason },
+            };
+            match self.fs.copy_entry(&source.path, &child.path) {
+                Ok(()) => {
+                    return FileOpOutcome::Done {
+                        select: Some(child.rel),
+                    };
+                }
+                // 調べたあとに同じ名前ができた。置き換えずに次の番号へ。
+                Err(FsError::AlreadyExists(_)) => taken.push(folded),
+                Err(error) => return fs_failure(error),
+            }
+        }
+        failed("複製の名前に使える番号がありません(同じ名前の複製が多すぎます)")
     }
 
     /// `root` の中の既存の項目 `target` をゴミ箱に入れる(FR-028)。ほかの方式や削除に切り替えない。

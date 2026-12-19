@@ -23,6 +23,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use arin_core::ports::pasteboard::PasteboardPort;
 use arin_core::ports::{ChildExit, Foreground, PtyError, PtyPort, PtySession, PtySize, SpawnedPty};
 use arin_core::project::ProjectColor;
 use arin_core::terminal::ShellLaunchSpec;
@@ -556,6 +557,133 @@ fn 色を変えられる(
     assert!(bad.is_err(), "パレットに無い色を受け付けた");
 }
 
+fn 表示名を変えると写しと状態ファイルの_custom_name_が変わりフォルダ名は変わらない(
+    handle: &AppHandle<MockRuntime>,
+    window: &WebviewWindow<MockRuntime>,
+    ctx: &Ctx,
+) {
+    let before = snapshot(handle, window);
+    let beta_id = project_id_by_name(&before, "beta");
+    let (_, canonical) = ctx.folder("beta");
+    let state = ctx.state_dir.join("state.json");
+    let saved_custom_name = || -> Option<serde_json::Value> {
+        let text = fs::read_to_string(&state).ok()?;
+        let saved: serde_json::Value = serde_json::from_str(&text).ok()?;
+        saved["projects"]
+            .as_array()?
+            .iter()
+            .find(|p| p["id"].as_str() == Some(beta_id.as_str()))
+            .map(|p| p["customName"].clone())
+    };
+
+    call_ok::<()>(
+        handle,
+        window,
+        "rename_project",
+        json!({ "projectId": beta_id, "name": " お仕事 " }),
+    );
+    let s = snapshot(handle, window);
+    let beta = s
+        .projects
+        .iter()
+        .find(|p| p.id.as_str() == beta_id)
+        .expect("beta が無い");
+    assert_eq!(beta.name, "お仕事");
+    assert_eq!(selected(&s), selected(&before), "選択が変わった");
+    assert!(canonical.is_dir(), "ルートのフォルダが無くなった");
+    arin_lib::lifecycle::on_window_focus_changed(handle, false);
+    assert!(
+        wait_until(|| saved_custom_name() == Some(json!("お仕事"))),
+        "状態ファイルの customName が変わらなかった: {:?}",
+        saved_custom_name()
+    );
+
+    // 制御文字は失敗にして何も変えない。
+    let s = snapshot(handle, window);
+    let bad = call(
+        handle,
+        window,
+        "rename_project",
+        json!({ "projectId": beta_id, "name": "a\nb" }),
+    );
+    assert!(bad.is_err(), "改行を含む名前を受け付けた");
+    assert_eq!(snapshot(handle, window), s);
+
+    // 空にするとフォルダ名に戻り、customName は null。
+    call_ok::<()>(
+        handle,
+        window,
+        "rename_project",
+        json!({ "projectId": beta_id, "name": "" }),
+    );
+    assert!(names(&snapshot(handle, window)).contains(&"beta".to_owned()));
+    arin_lib::lifecycle::on_window_focus_changed(handle, false);
+    assert!(
+        wait_until(|| saved_custom_name() == Some(serde_json::Value::Null)),
+        "状態ファイルの customName が null に戻らなかった: {:?}",
+        saved_custom_name()
+    );
+}
+
+fn タブ名を変えると写しの名前が変わり_空で自動に戻る(
+    handle: &AppHandle<MockRuntime>,
+    window: &WebviewWindow<MockRuntime>,
+    _ctx: &Ctx,
+) {
+    // 計画書 T57d、FR-046。
+    let before = snapshot(handle, window);
+    let tab = before.terminals[0].clone();
+    let label_of = |s: &AppSnapshot| -> (String, bool) {
+        let t = s
+            .terminals
+            .iter()
+            .find(|t| t.id == tab.id)
+            .expect("タブが無い");
+        (t.label.clone(), t.custom_label)
+    };
+    assert!(!tab.custom_label);
+
+    call_ok::<()>(
+        handle,
+        window,
+        "rename_terminal",
+        json!({ "terminalId": tab.id, "name": " ビルド " }),
+    );
+    assert_eq!(
+        label_of(&snapshot(handle, window)),
+        ("ビルド".to_owned(), true)
+    );
+
+    // 制御文字は失敗にして何も変えない。
+    let s = snapshot(handle, window);
+    let bad = call(
+        handle,
+        window,
+        "rename_terminal",
+        json!({ "terminalId": tab.id, "name": "a\tb" }),
+    );
+    assert!(bad.is_err(), "タブを含む名前を受け付けた");
+    assert_eq!(snapshot(handle, window), s);
+
+    // 閉じたタブは失敗にせず、何も変えない。
+    call_ok::<()>(
+        handle,
+        window,
+        "rename_terminal",
+        json!({ "terminalId": "terminal-999", "name": "x" }),
+    );
+    assert_eq!(snapshot(handle, window), s);
+
+    // 空にすると自動の名前に戻る。
+    call_ok::<()>(
+        handle,
+        window,
+        "rename_terminal",
+        json!({ "terminalId": tab.id, "name": "" }),
+    );
+    assert_eq!(label_of(&snapshot(handle, window)), (tab.label, false));
+}
+
 fn 絶対パスのコピーは偽のペーストボードに正規化したパスを書き選択を変えない(
     handle: &AppHandle<MockRuntime>,
     window: &WebviewWindow<MockRuntime>,
@@ -926,6 +1054,32 @@ fn 動作中が無ければ確認なしで削除できる(
     );
 }
 
+fn 改行を含む名前のフォルダのパスはコピーせず理由を返す(
+    handle: &AppHandle<MockRuntime>,
+    window: &WebviewWindow<MockRuntime>,
+    ctx: &Ctx,
+) {
+    let (folder, _) = ctx.folder("bad\nname");
+    ctx.picker.answer(Some(&folder));
+    let outcome: AddProjectOutcome = call_ok(handle, window, "add_project_by_dialog", json!({}));
+    let AddProjectOutcome::Added { project_id } = outcome else {
+        panic!("登録されなかった: {outcome:?}");
+    };
+    ctx.pasteboard
+        .write_text("番兵")
+        .expect("ペーストボードに書けなかった");
+
+    // 貼り付けた先のシェルで改行がコマンドの確定にならないよう、何も書かずに理由を返す。
+    let message = error_text(call(
+        handle,
+        window,
+        "copy_project_path",
+        json!({ "projectId": project_id.as_str() }),
+    ));
+    assert_eq!(message, "改行などの制御文字を含むパスはコピーできません");
+    assert_eq!(ctx.pasteboard.read_text().as_deref(), Some("番兵"));
+}
+
 const CHECKS: &[(&str, Check)] = &[
     (
         "ダイアログで選んだフォルダが登録され_1_タブ開き選択される",
@@ -961,6 +1115,14 @@ const CHECKS: &[(&str, Check)] = &[
     ),
     ("色を変えられる", 色を変えられる),
     (
+        "表示名を変えると写しと状態ファイルの_custom_name_が変わりフォルダ名は変わらない",
+        表示名を変えると写しと状態ファイルの_custom_name_が変わりフォルダ名は変わらない,
+    ),
+    (
+        "タブ名を変えると写しの名前が変わり_空で自動に戻る",
+        タブ名を変えると写しの名前が変わり_空で自動に戻る,
+    ),
+    (
         "絶対パスのコピーは偽のペーストボードに正規化したパスを書き選択を変えない",
         絶対パスのコピーは偽のペーストボードに正規化したパスを書き選択を変えない,
     ),
@@ -987,6 +1149,10 @@ const CHECKS: &[(&str, Check)] = &[
     (
         "動作中が無ければ確認なしで削除できる",
         動作中が無ければ確認なしで削除できる,
+    ),
+    (
+        "改行を含む名前のフォルダのパスはコピーせず理由を返す",
+        改行を含む名前のフォルダのパスはコピーせず理由を返す,
     ),
 ];
 

@@ -13,13 +13,20 @@
 
 use std::fmt::Write as _;
 
+/// 制御文字(C0・DEL・C1。`char::is_control`)を含むか。ターミナルへの挿入(エスケープの切り替え)と、
+/// パスのコピー(含むなら拒む。`format::path_text`)で同じ判定を使う。
+#[must_use]
+pub fn has_control_char(text: &str) -> bool {
+    text.chars().any(char::is_control)
+}
+
 /// 1 つの引数としてシェルに読ませる形にエスケープする。結果は制御文字のバイト(C0・DEL)を含まない。
 #[must_use]
 pub fn escape_shell_word(text: &str) -> String {
     if text.is_empty() {
         return "''".to_owned();
     }
-    if text.chars().any(char::is_control) {
+    if has_control_char(text) {
         dollar_quote(text)
     } else {
         backslash_escape(text)

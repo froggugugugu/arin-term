@@ -170,6 +170,8 @@ test.describe("開閉とキーボード(AC-F01・AC-F12)", () => {
       page.getByRole("spinbutton", { name: "ターミナルの背景の透過" }),
       // ターミナルの組(真ん中クリックの貼り付け)が外観の下に入った(ADR-020)
       dialog(page).getByRole("switch", { name: "選択して真ん中クリックで貼り付け" }),
+      // アテンションの macOS 通知の切替が同じ組に入った(T57f、ADR-026)
+      dialog(page).getByRole("switch", { name: "macOS の通知を出す" }),
       // M4.8 で Vim のキー操作の切替が透過の下に入った(ADR-015 の 6)
       dialog(page).getByRole("switch", { name: "Vim のキー操作" }),
       // 新しい版の確認の切替がエディタの組の下に入った(ADR-018)
@@ -492,8 +494,9 @@ test.describe("見た目(AC-F13)", () => {
       // M4.8 でエディタの組が増え、画面の文字が 18 のときは高さ 600 では縦に送る(シートは overflow-y: auto)。
       // はみ出さないことは、既定のウィンドウより低い 720 の高さで確かめる(ADR-015 の 6)。
       // ADR-018 でアップデートの組が増えたので、既定のウィンドウの高さ 800 で確かめる。
-      // ADR-020 でターミナルの組が増え、画面の文字が 18 のときは 800 では縦に送る(約 84px)ので、900 で確かめる
-      await page.setViewportSize({ width: 960, height: 900 });
+      // ADR-020 でターミナルの組が増え、画面の文字が 18 のときは 800 では縦に送る(約 84px)ので、900 で確かめる。
+      // T57f でターミナルの組に通知の行が増えたので、1000 で確かめる
+      await page.setViewportSize({ width: 960, height: 1000 });
       await emitEvent(page, "app-snapshot", withFontSizes(base, { terminal: 9, interface: 18 }));
       await expect(interfaceStepper(page)).toHaveAttribute("aria-valuenow", "18");
       await expect(upButton(page, "interface")).toBeDisabled();

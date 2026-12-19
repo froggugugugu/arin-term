@@ -1,6 +1,6 @@
 import "./SettingsDialog.css";
 
-import { type KeyboardEvent, useEffect, useId, useRef } from "react";
+import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { useStore } from "zustand";
 
 import { findBinding } from "../../logic/keys/shortcutTable";
@@ -16,7 +16,7 @@ interface SettingsDialogProps {
   store: AppStore;
   /** 開閉(settingsOpen)とショートカットの表(⌘W のキーを引く)。 */
   ui: UiStore;
-  actions: Pick<Actions, "stepFontSize" | "stepTranslucency" | "setTheme" | "resetAppearance" | "openSettingsFile" | "setCheckUpdates" | "setMiddleClickPaste">;
+  actions: Pick<Actions, "stepFontSize" | "stepTranslucency" | "setTheme" | "resetAppearance" | "openSettingsFile" | "setCheckUpdates" | "setMiddleClickPaste" | "setNotifications">;
   /** Vim のキー操作の切替(M4.8。ADR-015 の 6)。 */
   editor: Pick<EditorController, "setVim">;
 }
@@ -59,6 +59,8 @@ export function SettingsDialog({ store, ui, actions, editor }: SettingsDialogPro
   const theme = useStore(store, (s) => s.snapshot?.theme ?? "system");
   const checkUpdates = useStore(store, (s) => s.snapshot?.checkUpdates ?? false);
   const middleClickPaste = useStore(store, (s) => s.snapshot?.middleClickPaste ?? true);
+  const notifications = useStore(store, (s) => s.snapshot?.notifications ?? false);
+  const notificationsNotice = useStore(store, (s) => s.snapshot?.notificationsNotice ?? null);
   if (!open || fontSizes === null || translucency === null) return null;
   return (
     <SettingsSheet
@@ -68,6 +70,8 @@ export function SettingsDialog({ store, ui, actions, editor }: SettingsDialogPro
       theme={theme}
       checkUpdates={checkUpdates}
       middleClickPaste={middleClickPaste}
+      notifications={notifications}
+      notificationsNotice={notificationsNotice}
       ui={ui}
       actions={actions}
       editor={editor}
@@ -82,6 +86,9 @@ interface SettingsSheetProps {
   theme: Snapshot["theme"];
   checkUpdates: boolean;
   middleClickPaste: boolean;
+  notifications: boolean;
+  /** Rust が通知を OFF に戻した理由(許可が取れなかった・OS の設定で取り消されていた。ADR-026)。 */
+  notificationsNotice: string | null;
   ui: UiStore;
   actions: SettingsDialogProps["actions"];
   editor: SettingsDialogProps["editor"];
@@ -97,6 +104,8 @@ function SettingsSheet({
   theme,
   checkUpdates,
   middleClickPaste,
+  notifications,
+  notificationsNotice,
   ui,
   actions,
   editor,
@@ -111,6 +120,22 @@ function SettingsSheet({
   const terminalGroupId = useId();
   const middleClickLabelId = useId();
   const middleClickHintId = useId();
+  const notificationsLabelId = useId();
+  const notificationsHintId = useId();
+  /** 通知を ON にしようとして許可が取れなかった理由(T57f)。切り替え直すと消える。 */
+  const [notificationsError, setNotificationsError] = useState<string | null>(null);
+  /** 許可の答えを待っているあいだ(押し直せない)。 */
+  const [notificationsPending, setNotificationsPending] = useState(false);
+  const toggleNotifications = async () => {
+    if (notificationsPending) return;
+    setNotificationsPending(true);
+    setNotificationsError(null);
+    const reason = await actions.setNotifications(!notifications);
+    setNotificationsPending(false);
+    setNotificationsError(reason);
+  };
+  // 理由はこの画面で受けた失敗を先に、無ければ写しの理由(通知を出そうとして許可が無いと分かったとき)。答えを待つあいだは出さない。
+  const notificationsReason = notificationsError ?? (notificationsPending ? null : notificationsNotice);
   const vimLabelId = useId();
   const vimHintId = useId();
   const updateGroupId = useId();
@@ -304,6 +329,34 @@ function SettingsSheet({
               className="settings-switch"
               data-testid="middle-click-paste-switch"
               onClick={() => void actions.setMiddleClickPaste(!middleClickPaste)}
+            >
+              <span className="settings-switch__thumb" aria-hidden="true" />
+            </button>
+          </div>
+          <div className="settings-row" data-testid="notifications-row">
+            <div className="settings-row__text">
+              <span id={notificationsLabelId} className="settings-row__label">
+                macOS の通知を出す
+              </span>
+              <span
+                id={notificationsHintId}
+                className={notificationsReason === null ? "settings-row__hint" : "settings-row__hint settings-row__hint--error"}
+                data-testid="notifications-hint"
+                role="status"
+              >
+                {notificationsReason ?? "ベルなどを受けたとき、見ていなければ。出力の中身は載せない"}
+              </span>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={notifications}
+              aria-busy={notificationsPending}
+              aria-labelledby={notificationsLabelId}
+              aria-describedby={notificationsHintId}
+              className="settings-switch"
+              data-testid="notifications-switch"
+              onClick={() => void toggleNotifications()}
             >
               <span className="settings-switch__thumb" aria-hidden="true" />
             </button>

@@ -494,6 +494,25 @@ fn sleep_を前面で動かすとシェル以外になる() {
 }
 
 #[test]
+fn sleep_を前面で動かすと前面の名前が_sleep_になる() {
+    // 計画書 T57c、FR-046。名前はプロセスを起動せずに読む(proc_name)。
+    let _serial = serial();
+    let sandbox = Sandbox::new("fg-name");
+    let mut shell = Shell::spawn(&sandbox.spec(), SIZE);
+    let pid = shell.query("\"$$\"");
+    let _guard = SleepGuard(pid.clone());
+
+    shell.send("/bin/sleep 30\n");
+    shell.wait_foreground(Foreground::Other);
+    assert_eq!(shell.session.foreground_name().as_deref(), Some("sleep"));
+
+    end_child_sleep(&pid);
+    shell.wait_foreground(Foreground::Shell);
+    // シェルが前面のときはシェル自身の名前(呼び出し側はシェルのときは名前を使わない)。
+    assert_eq!(shell.session.foreground_name().as_deref(), Some("zsh"));
+}
+
+#[test]
 fn sleep_が終わるとシェルに戻る() {
     let _serial = serial();
     let sandbox = Sandbox::new("fg-back");

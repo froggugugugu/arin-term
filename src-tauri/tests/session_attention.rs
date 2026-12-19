@@ -615,3 +615,66 @@ fn 終了の処理のあとの契機では写しを送らない() {
     // 終了の処理ではタブが残るが、印は立てない。
     assert!(!f.attention(B));
 }
+
+// ---------------------------------------------------------------------------
+// macOS 通知(T57f、ADR-026。出し口は偽物で、渡された中身を記録する)
+// ---------------------------------------------------------------------------
+
+/// 通知の出し口を入れ、渡された中身を記録する。
+fn collect_notifications(
+    f: &Fixture,
+) -> Arc<Mutex<Vec<arin_core::notification::NotificationContent>>> {
+    let posted = Arc::new(Mutex::new(Vec::new()));
+    let sink = Arc::clone(&posted);
+    f.registry
+        .set_notification_sink(Arc::new(move |content| lock(&sink).push(content)));
+    posted
+}
+
+#[test]
+fn 通知が_off_なら印だけで通知は出さない() {
+    let f = Fixture::new();
+    let posted = collect_notifications(&f);
+
+    f.feed_and_settle(B, &[b"\x07"]);
+
+    assert!(f.attention(B));
+    assert!(lock(&posted).is_empty());
+}
+
+#[test]
+fn 通知が_on_なら見ていないタブの契機で_1_回だけ出し_出力は載せない() {
+    let f = Fixture::new();
+    let posted = collect_notifications(&f);
+    assert!(f.registry.set_notifications(true));
+
+    f.feed_and_settle(B, &[b"\x1b]9;secret-token-123\x07", b"\x07", b"\x07"]);
+
+    let posted = lock(&posted).clone();
+    assert_eq!(posted.len(), 1, "印が消えるまでは 1 回だけ: {posted:?}");
+    assert_eq!(posted[0].title, "beta");
+    assert_eq!(posted[0].body, "ターミナル 1");
+    assert!(
+        !format!("{posted:?}").contains("secret"),
+        "出力の本文が通知に載った"
+    );
+}
+
+#[test]
+fn 前面で見ているタブには出さず_前面でなければ出す() {
+    let f = Fixture::new();
+    let posted = collect_notifications(&f);
+    f.registry.set_notifications(true);
+
+    f.feed_and_settle(A, &[b"\x07"]);
+    assert!(lock(&posted).is_empty(), "前面で見ているタブに出した");
+
+    f.registry.set_app_active(false);
+    // 目印は前と同じ文字列になる(写しを送っていない)ので、届いた回数で待つ
+    f.controls[A].feed(b"\x07");
+    assert!(
+        wait_until(|| lock(&posted).len() == 1),
+        "前面でないのに出さなかった"
+    );
+    assert!(!f.attention(A), "見ているタブに印は立てない");
+}

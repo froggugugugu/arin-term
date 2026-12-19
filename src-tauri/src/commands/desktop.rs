@@ -20,13 +20,17 @@ use std::sync::Arc;
 
 use arin_core::fileops::scope::{PathScopeGuard, ScopeError};
 use arin_core::fileops::{FileOpOutcome, NotAllowedReason};
-use arin_core::paths::format::{insertion_path_kind, insertion_text, path_text};
+use arin_core::paths::format::{
+    PathFormatError, insertion_path_kind, insertion_text, path_text, paths_text,
+};
+use arin_core::paths::shell::has_control_char;
 use arin_core::paths::{PathKind, RelPath};
 use arin_core::ports::desktop::{DesktopError, DesktopPort};
 use arin_core::ports::fs::{EntryKind, FileSystemPort};
 use arin_core::ports::pasteboard::PasteboardPort;
 use arin_core::project::{ProjectError, ProjectId};
 use arin_core::terminal::{TerminalError, TerminalId};
+use arin_core::web_url::check_web_url;
 use tauri::{AppHandle, Manager, Runtime};
 
 use crate::sessions::{SessionError, SessionRegistry};
@@ -71,6 +75,19 @@ impl Desktop {
                 "Finder で表示できませんでした",
             )
         })
+    }
+
+    /// ターミナルの URL を既定のブラウザで開く(本人の ⌘クリック。T61b。ADR-025)。
+    /// 開くのは `check_web_url` を通した `http`・`https` の URL だけ。
+    ///
+    /// # Errors
+    ///
+    /// 開かなかった理由(知らせに出す短い文。URL は載せない)。
+    pub fn open_url(&self, url: &str) -> Result<(), String> {
+        check_web_url(url).map_err(|reason| reason.message().to_owned())?;
+        self.desktop
+            .open_web_url(url)
+            .map_err(|_| "ブラウザで開けませんでした".to_owned())
     }
 
     /// ファイルを既定のアプリで開く(FR-018)。フォルダ・リンク・実行できるファイル・ルートは開かない。
@@ -132,8 +149,47 @@ impl Desktop {
             if let Err(e) = scoped_any(guard, path) {
                 return e.into();
             }
-            let Ok(text) = path_text(root, path, kind) else {
-                return failed("パスを文字列にできませんでした");
+            let text = match path_text(root, path, kind) {
+                Ok(text) => text,
+                Err(e) => return copy_format_failed(&e),
+            };
+            match self.pasteboard.write_text(&text) {
+                Ok(()) => done(),
+                Err(_) => failed("クリップボードに書けませんでした"),
+            }
+        })
+    }
+
+    /// 複数の項目のパス(相対か絶対か)を、渡した順に改行(`\n`)でつないでペーストボードに書く(T59d。FR-033)。
+    /// 末尾に改行を付けない。どれか 1 つでもルートの外・見つからないなら何も書かない(途中まで書かない)。
+    /// ルートの相対パス(空の文字列)を含むなら書かずに `NotAllowed(RootItself)`、空の並びは書かずに `Failed`。
+    ///
+    /// # Errors
+    ///
+    /// その ID のプロジェクトが無いとき。
+    pub fn copy_paths(
+        &self,
+        id: &ProjectId,
+        paths: &[RelPath],
+        kind: PathKind,
+    ) -> Result<FileOpOutcome, String> {
+        if kind == PathKind::Relative && paths.iter().any(RelPath::is_root) {
+            return self.with_root(id, |_, _| FileOpOutcome::NotAllowed {
+                reason: NotAllowedReason::RootItself,
+            });
+        }
+        self.with_root(id, |guard, root| {
+            for path in paths {
+                if let Err(e) = scoped_any(guard, path) {
+                    return e.into();
+                }
+            }
+            if paths.is_empty() {
+                return failed("コピーするパスがありません");
+            }
+            let text = match paths_text(root, paths, kind) {
+                Ok(text) => text,
+                Err(e) => return copy_format_failed(&e),
             };
             match self.pasteboard.write_text(&text) {
                 Ok(()) => done(),
@@ -205,7 +261,7 @@ impl Desktop {
             return failed("パスを文字列にできませんでした");
         };
         // `insertion_text` は制御文字を含まない形にする。念のため、改行などが混じっていたら書かない。
-        if text.chars().any(char::is_control) {
+        if has_control_char(&text) {
             return failed("パスを文字列にできませんでした");
         }
         match self.sessions.write(terminal, text.as_bytes()) {
@@ -251,6 +307,17 @@ impl Desktop {
 }
 
 const TERMINAL_NOT_FOUND: &str = "挿入先のターミナルが見つかりません";
+
+/// パスのコピーの文字列を作れなかったときの応答。制御文字を含む名前は、貼り付けた先のシェルでコマンドとして
+/// 走りうるので書かず、理由を知らせに出す(ペーストボードには何も書かない)。文言に絶対パスを載せない。
+fn copy_format_failed(error: &PathFormatError) -> FileOpOutcome {
+    match error {
+        PathFormatError::ControlCharacter => {
+            failed("改行などの制御文字を含む名前のパスはコピーできません")
+        }
+        _ => failed("パスを文字列にできませんでした"),
+    }
+}
 
 /// 実行の権限が無くても、既定のアプリが実行・起動・インストールする種類の拡張子(小文字。比べるときは大文字・小文字を
 /// 区別しない)。ターミナルのスクリプト・Java・アプリと配布物・AppleScript・Automator・URL を開く書類。
@@ -403,6 +470,18 @@ pub async fn copy_entry_path<R: Runtime>(
     on_blocking_thread(app, move |d| d.copy_path(&project_id, &path, kind)).await
 }
 
+/// 項目 `paths` のパス(`kind` が相対か絶対か)を、渡した順に改行区切りでクリップボードに書く(T59d。FR-033)。
+/// パスは画面に返さない。
+#[tauri::command]
+pub async fn copy_entry_paths<R: Runtime>(
+    app: AppHandle<R>,
+    project_id: ProjectId,
+    paths: Vec<RelPath>,
+    kind: PathKind,
+) -> Result<FileOpOutcome, String> {
+    on_blocking_thread(app, move |d| d.copy_paths(&project_id, &paths, kind)).await
+}
+
 /// 項目 `paths` のパスを、Rust がエスケープしてターミナル `terminal_id` の入力行に書く(FR-016・FR-024)。Enter は送らない。
 #[tauri::command]
 pub async fn insert_entry_path<R: Runtime>(
@@ -426,4 +505,17 @@ pub async fn insert_project_path<R: Runtime>(
     terminal_id: TerminalId,
 ) -> Result<FileOpOutcome, String> {
     on_blocking_thread(app, move |d| d.insert_root_path(&project_id, &terminal_id)).await
+}
+
+/// 本人が ⌘クリックしたターミナルの URL を既定のブラウザで開く(T61b。ADR-025)。画面は URL の文字列を渡すだけで、
+/// 開いてよいかは Rust が決める。拒んだら何も開かず、理由の短い文を返す。
+///
+/// # Errors
+///
+/// 開かなかった理由(短い文)。
+#[tauri::command]
+pub async fn open_url<R: Runtime>(app: AppHandle<R>, url: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || app.state::<Desktop>().open_url(&url))
+        .await
+        .map_err(|_| "ブラウザで開けませんでした".to_owned())?
 }

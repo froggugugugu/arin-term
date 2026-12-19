@@ -145,6 +145,10 @@ pub fn quit_now<R: Runtime>(app: &AppHandle<R>) {
 
 /// ウィンドウが前面になった(`focused` が真)・でなくなったとき。でなくなったときだけ、待たずに保存する。
 pub fn on_window_focus_changed<R: Runtime>(app: &AppHandle<R>, focused: bool) {
+    // アテンションの通知は、アプリが前面でないときにも出す(T57f)。
+    if let Some(sessions) = app.try_state::<SessionRegistry>() {
+        sessions.set_app_active(focused);
+    }
     if !focused && let Some(persistence) = app.try_state::<Persistence>() {
         persistence.flush();
     }

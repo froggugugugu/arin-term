@@ -103,6 +103,8 @@ export function sampleSnapshot(overrides: Partial<AppSnapshot> = {}): AppSnapsho
     theme: "system",
     checkUpdates: false,
     middleClickPaste: true,
+    notifications: false,
+    notificationsNotice: null,
     ...overrides,
   };
 }
@@ -113,7 +115,7 @@ export function sampleTerminal(
   status: TerminalStatus,
   overrides: Partial<TerminalTabSnapshot> = {},
 ): TerminalTabSnapshot {
-  return { id, projectId: null, label: "ターミナル 1", status, attention: false, ...overrides };
+  return { id, projectId: null, label: "ターミナル 1", status, attention: false, running: false, processName: null, customLabel: false, ...overrides };
 }
 
 /** テスト用のプロジェクトの ID(projectSnapshot が使う)。 */
@@ -137,6 +139,7 @@ export function projectSnapshot(terminals: readonly TerminalTabSnapshot[], overr
         activeTerminalId: terminals[0]?.id ?? null,
         editorIds: [],
         shownEditorId: null,
+        branch: null,
       },
     ],
     selectedProjectId: SAMPLE_PROJECT_ID,
@@ -177,6 +180,7 @@ export function projectsSnapshot(projects: readonly SampleProject[], overrides: 
       activeTerminalId: ids[0] ?? null,
       editorIds: [],
       shownEditorId: null,
+      branch: null,
     });
     tabs.forEach((label, index) => {
       terminals.push({
@@ -185,6 +189,9 @@ export function projectsSnapshot(projects: readonly SampleProject[], overrides: 
         label,
         status: { kind: "running" },
         attention: false,
+        running: false,
+        processName: null,
+        customLabel: false,
       });
     });
   }
@@ -426,6 +433,7 @@ const DEFAULT_REPLIES: TauriMockConfig = {
   close_terminal: { ok: null },
   select_terminal: { ok: null },
   move_terminal_tab: { ok: null },
+  rename_terminal: { ok: null },
   move_editor_tab: { ok: null },
   close_tabs: { ok: { kind: "closed" } },
   add_project_by_dialog: { ok: { kind: "cancelled" } },
@@ -433,6 +441,7 @@ const DEFAULT_REPLIES: TauriMockConfig = {
   remove_project: { ok: { kind: "removed" } },
   relink_project: { ok: false },
   set_project_color: { ok: null },
+  rename_project: { ok: null },
   copy_project_path: { ok: null },
   move_project: { ok: null },
   set_pane_sizes: { ok: null },
@@ -454,22 +463,28 @@ const DEFAULT_REPLIES: TauriMockConfig = {
   open_release_page: { ok: null },
   set_check_updates: { ok: null },
   set_middle_click_paste: { ok: null },
+  set_notifications: { ok: null },
   write_clipboard_text: { ok: null },
   read_clipboard_text: { ok: "" },
+  open_url: { ok: null },
   list_directory: { ok: { kind: "listed", entries: [] } },
   new_terminal_at: { ok: "terminal-new" },
   set_show_hidden: { ok: null },
+  get_tree_expanded: { ok: [] },
+  set_tree_expanded: { ok: null },
   create_entry: { ok: { kind: "done", select: null } },
   rename_entry: { ok: { kind: "done", select: null } },
   move_entry: { ok: { kind: "done", select: null } },
   copy_entry: { ok: { kind: "done", select: null } },
   trash_entry: { ok: { kind: "done", select: null } },
+  duplicate_entry: { ok: { kind: "done", select: null } },
   copy_entries: { ok: { kind: "done", select: null } },
   cut_entries: { ok: { kind: "done", select: null } },
   paste_entries: { ok: { kind: "done", select: null } },
   reveal_entry: { ok: { kind: "done", select: null } },
   open_entry: { ok: { kind: "done", select: null } },
   copy_entry_path: { ok: { kind: "done", select: null } },
+  copy_entry_paths: { ok: { kind: "done", select: null } },
   insert_entry_path: { ok: { kind: "done", select: null } },
   insert_project_path: { ok: { kind: "done", select: null } },
   // エディタ(M4.8)。偽の Rust 側は写しを送り返さないので、開いたあとはテストが withEditor で作った写しを流す

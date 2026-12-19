@@ -83,6 +83,41 @@ pub enum TerminalError {
     /// 起動の仕様を組み立てられなかった。
     #[error(transparent)]
     Launch(#[from] ShellLaunchError),
+    /// タブ名が長すぎる(前後の空白を除いた文字数。T57d)。
+    #[error("名前は {max} 文字までです")]
+    NameTooLong {
+        /// 上限の文字数。
+        max: usize,
+    },
+    /// タブ名に改行などの制御文字がある(T57d)。
+    #[error("名前に改行やタブなどの制御文字は使えません")]
+    NameHasControl,
+}
+
+/// 手で付けるタブ名の上限の文字数(前後の空白を除いた Unicode のスカラー値の数。T57d。【仮定】プロジェクトの表示名と同じ)。
+pub const MAX_TERMINAL_NAME_CHARS: usize = 100;
+
+/// 入力されたタブ名を保存値にする(T57d、FR-046)。前後の空白(全角の空白を含む)を除き、空なら自動の名前に戻す `None`。
+/// 表示できない文字(制御文字・行や段落の区切り・書字方向の制御・幅の無い文字。`text::is_displayable`)は拒む
+/// (プロジェクトの表示名・ブランチ名と同じ判定)。
+///
+/// # Errors
+///
+/// 制御文字があるとき(`NameHasControl`)、長すぎるとき(`NameTooLong`)。
+pub fn custom_label_from_input(input: &str) -> Result<Option<String>, TerminalError> {
+    let name = input.trim();
+    if !crate::text::is_displayable(name) {
+        return Err(TerminalError::NameHasControl);
+    }
+    if name.is_empty() {
+        return Ok(None);
+    }
+    if name.chars().count() > MAX_TERMINAL_NAME_CHARS {
+        return Err(TerminalError::NameTooLong {
+            max: MAX_TERMINAL_NAME_CHARS,
+        });
+    }
+    Ok(Some(name.to_owned()))
 }
 
 /// 行数の上限(計画書 M2 の【仮定】11)。

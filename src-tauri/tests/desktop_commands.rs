@@ -25,8 +25,10 @@ use std::thread::{self, ThreadId};
 use std::time::{Duration, Instant};
 
 use arin_core::fileops::{FileOpOutcome, NotAllowedReason};
+use arin_core::notification::NotificationContent;
 use arin_core::paths::shell::escape_shell_word;
 use arin_core::ports::desktop::{DesktopError, DesktopPort};
+use arin_core::ports::notification::{NotificationError, NotificationPort, RejectionReport};
 use arin_core::ports::pasteboard::PasteboardPort;
 use arin_core::ports::release::{ReleaseFetchError, ReleasePort};
 use arin_core::ports::{ChildExit, PtyError, PtyPort, PtySession, PtySize, SpawnedPty};
@@ -34,9 +36,10 @@ use arin_core::terminal::ShellLaunchSpec;
 use arin_core::update::UpdateNotice;
 use arin_core::workspace::{AddProjectOutcome, AppSnapshot};
 use arin_lib::TreePorts;
+use arin_lib::notifications::Notifier;
 use arin_lib::persistence::PersistencePorts;
 use arin_lib::projects::{FolderPicker, FolderPurpose, ProjectPorts};
-use arin_lib::sessions::ShellDefaults;
+use arin_lib::sessions::{SessionRegistry, ShellDefaults};
 use arin_lib::update::{self, UpdateChecker};
 use arin_platform::desktop::{MacFilePasteboard, MacPasteboard};
 use arin_platform::fs::LocalFileSystem;
@@ -207,6 +210,7 @@ enum DesktopCall {
     Reveal(PathBuf),
     Open(PathBuf),
     Page(String),
+    Url(String),
 }
 
 /// Finder もアプリも開かず、頼まれたパスと呼ばれたスレッドを記録する。`fail` を入れると次の 1 回をその失敗にする。
@@ -245,6 +249,10 @@ impl DesktopPort for FakeDesktop {
 
     fn open_release_page(&self, url: &str) -> Result<(), DesktopError> {
         self.record(DesktopCall::Page(url.to_owned()))
+    }
+
+    fn open_web_url(&self, url: &str) -> Result<(), DesktopError> {
+        self.record(DesktopCall::Url(url.to_owned()))
     }
 }
 
@@ -587,6 +595,133 @@ fn ルートの絶対パスをコピーできる(
     );
     ctx.assert_untouched("ルートの相対パスのコピー");
 }
+
+fn 複数のパスのコピーは渡した順に改行でつないで入る(
+    handle: &AppHandle<MockRuntime>,
+    window: &WebviewWindow<MockRuntime>,
+    ctx: &Ctx,
+) {
+    let alpha = alpha_root(ctx);
+    let id = project_id_by_name(&snapshot(handle, window), "alpha");
+
+    // T59d(FR-033): 渡した順(画面の見えている順)に改行区切り。末尾に改行を付けない。
+    ctx.reset();
+    let outcome = op(
+        handle,
+        window,
+        ctx,
+        "copy_entry_paths",
+        json!({ "projectId": id, "paths": ["a.md", "src/a b.ts"], "kind": "relative" }),
+    );
+    assert_eq!(outcome, done());
+    assert_eq!(
+        ctx.pasteboard.read_text().as_deref(),
+        Some("a.md\nsrc/a b.ts")
+    );
+
+    // 絶対パスも同じ(応答には載らない。`op` が確かめる)。
+    ctx.reset();
+    let outcome = op(
+        handle,
+        window,
+        ctx,
+        "copy_entry_paths",
+        json!({ "projectId": id, "paths": ["a.md", "src/a b.ts"], "kind": "absolute" }),
+    );
+    assert_eq!(outcome, done());
+    let expected = format!(
+        "{}\n{}",
+        alpha.join("a.md").display(),
+        alpha.join("src/a b.ts").display()
+    );
+    assert_eq!(
+        ctx.pasteboard.read_text().as_deref(),
+        Some(expected.as_str())
+    );
+    assert!(ctx.control.nothing_written(), "PTY に書かれた");
+    assert!(ctx.desktop.calls().is_empty(), "Finder かアプリに渡った");
+
+    // 空の並びは何も書かずに失敗。ルートの相対パス(空の文字列)を含むなら何も書かずに拒否する。
+    ctx.reset();
+    let outcome = op(
+        handle,
+        window,
+        ctx,
+        "copy_entry_paths",
+        json!({ "projectId": id, "paths": [], "kind": "relative" }),
+    );
+    assert!(
+        matches!(outcome, FileOpOutcome::Failed { .. }),
+        "{outcome:?}"
+    );
+    ctx.assert_untouched("空の並びのコピー");
+    ctx.reset();
+    let outcome = op(
+        handle,
+        window,
+        ctx,
+        "copy_entry_paths",
+        json!({ "projectId": id, "paths": ["a.md", ""], "kind": "relative" }),
+    );
+    assert_eq!(
+        outcome,
+        FileOpOutcome::NotAllowed {
+            reason: NotAllowedReason::RootItself
+        }
+    );
+    ctx.assert_untouched("ルートの相対パスを含むコピー");
+
+    // ひとつでも見つからない項目があれば、何も書かない(途中まで書かない)。
+    ctx.reset();
+    let outcome = op(
+        handle,
+        window,
+        ctx,
+        "copy_entry_paths",
+        json!({ "projectId": id, "paths": ["a.md", "no-such.txt"], "kind": "relative" }),
+    );
+    assert_ne!(outcome, done());
+    ctx.assert_untouched("見つからない項目を含むコピー");
+}
+
+fn 制御文字を含む名前のパスはコピーせず理由を返す(
+    handle: &AppHandle<MockRuntime>,
+    window: &WebviewWindow<MockRuntime>,
+    ctx: &Ctx,
+) {
+    let id = project_id_by_name(&snapshot(handle, window), "alpha");
+    let expected = failed(CONTROL_CHARACTER_MESSAGE);
+
+    // 1 件のコピー(相対・絶対)。貼り付けた先のシェルで改行がコマンドの確定にならないよう、何も書かない。
+    for kind in ["relative", "absolute"] {
+        ctx.reset();
+        let outcome = op(
+            handle,
+            window,
+            ctx,
+            "copy_entry_path",
+            json!({ "projectId": id, "path": "a\nb.txt", "kind": kind }),
+        );
+        assert_eq!(outcome, expected, "{kind}");
+        ctx.assert_untouched("制御文字を含む名前の 1 件のコピー");
+    }
+
+    // 複数のコピーは、1 つでも当たれば全体を書かない。
+    for kind in ["relative", "absolute"] {
+        ctx.reset();
+        let outcome = op(
+            handle,
+            window,
+            ctx,
+            "copy_entry_paths",
+            json!({ "projectId": id, "paths": ["a.md", "a\nb.txt"], "kind": kind }),
+        );
+        assert_eq!(outcome, expected, "{kind}");
+        ctx.assert_untouched("制御文字を含む名前を含む複数のコピー");
+    }
+}
+
+const CONTROL_CHARACTER_MESSAGE: &str = "改行などの制御文字を含む名前のパスはコピーできません";
 
 fn 挿入で偽_pty_に_src_a_b_ts_と空白が書かれ改行が書かれない(
     handle: &AppHandle<MockRuntime>,
@@ -1025,6 +1160,10 @@ fn ルートの外とドットドットは拒否する(
                 "insert_entry_path",
                 json!({ "projectId": id, "paths": [path], "terminalId": terminal }),
             ),
+            (
+                "copy_entry_paths",
+                json!({ "projectId": id, "paths": ["a.md", path], "kind": "relative" }),
+            ),
         ]
     };
 
@@ -1272,6 +1411,261 @@ fn クリップボードの文字列を読み書きし_真ん中クリックの�
     assert!(snapshot(handle, window).middle_click_paste);
 }
 
+/// ターミナルの URL の ⌘クリック(T61b。ADR-025): 検査を通した URL だけを偽のポートに渡し、ほかは理由を返して渡さない。
+fn url_は検査を通したものだけをブラウザの口に渡し_ほかは理由を返す(
+    handle: &AppHandle<MockRuntime>,
+    window: &WebviewWindow<MockRuntime>,
+    ctx: &Ctx,
+) {
+    ctx.desktop.clear();
+    call(
+        handle,
+        window,
+        "open_url",
+        json!({ "url": "https://example.com/a?b=c" }),
+    )
+    .expect("開けなかった");
+    assert_eq!(
+        ctx.desktop.calls(),
+        vec![DesktopCall::Url("https://example.com/a?b=c".to_owned())]
+    );
+    assert_ne!(
+        lock(&ctx.desktop.threads).first().copied(),
+        Some(ctx.main_thread),
+        "ブラウザへの受け渡しはコマンドの受け口のスレッドの外で行う"
+    );
+
+    ctx.desktop.clear();
+    for (url, reason) in [
+        (
+            "file:///etc/passwd",
+            "http・https のほかの URL は開きません",
+        ),
+        (
+            "javascript:alert(1)",
+            "http・https のほかの URL は開きません",
+        ),
+        (
+            "https://user:pass@example.com/",
+            "ユーザー名やパスワードを含む URL は開きません",
+        ),
+        (
+            "https://example.com/\u{202e}gpj",
+            "URL に空白や見えない文字が含まれるため開きませんでした",
+        ),
+    ] {
+        let err =
+            call(handle, window, "open_url", json!({ "url": url })).expect_err("拒まなかった");
+        assert_eq!(err, json!(reason), "{url}");
+    }
+    assert!(ctx.desktop.calls().is_empty(), "拒んだ URL を渡した");
+
+    // OS が受け付けなかったときは短い文を返す(URL を載せない)
+    *lock(&ctx.desktop.fail) = Some(DesktopError::Failed("x".to_owned()));
+    let err = call(
+        handle,
+        window,
+        "open_url",
+        json!({ "url": "https://example.com/" }),
+    )
+    .expect_err("失敗にならなかった");
+    assert_eq!(err, json!("ブラウザで開けませんでした"));
+    ctx.desktop.clear();
+}
+
+// ---------------------------------------------------------------------------
+// macOS 通知の設定(T57f、ADR-026。偽の通知の口)
+// ---------------------------------------------------------------------------
+
+struct FakeNotifications {
+    answer: Result<(), NotificationError>,
+    requests: Mutex<usize>,
+    /// 出したあとで OS が受け付けなかったことにする理由(`None` なら受け付けた)。
+    post_rejection: Option<NotificationError>,
+    posts: Mutex<usize>,
+}
+
+impl NotificationPort for FakeNotifications {
+    fn request_authorization(&self) -> Result<(), NotificationError> {
+        *lock(&self.requests) += 1;
+        self.answer.clone()
+    }
+
+    fn post(
+        &self,
+        _content: &NotificationContent,
+        rejected: RejectionReport,
+    ) -> Result<(), NotificationError> {
+        *lock(&self.posts) += 1;
+        if let Some(reason) = self.post_rejection.clone() {
+            rejected(reason);
+        }
+        Ok(())
+    }
+}
+
+fn use_notifications(
+    handle: &AppHandle<MockRuntime>,
+    answer: Result<(), NotificationError>,
+) -> Arc<FakeNotifications> {
+    let fake = Arc::new(FakeNotifications {
+        answer,
+        requests: Mutex::new(0),
+        post_rejection: None,
+        posts: Mutex::new(0),
+    });
+    handle.state::<Notifier>().use_port(fake.clone());
+    fake
+}
+
+fn 通知は許可が取れたときだけ_on_になり_拒まれたら理由を返して_off_のまま(
+    handle: &AppHandle<MockRuntime>,
+    window: &WebviewWindow<MockRuntime>,
+    ctx: &Ctx,
+) {
+    ctx.reset();
+    // 既定は OFF。起動時に許可を求めていない(口を替える前の本物は呼ばれていない)
+    assert!(!snapshot(handle, window).notifications);
+
+    // 拒まれた: OFF のまま、理由の文が返る
+    let denied = use_notifications(handle, Err(NotificationError::Denied));
+    let reason = op_error(
+        handle,
+        window,
+        ctx,
+        "set_notifications",
+        json!({ "enabled": true }),
+    );
+    assert_eq!(reason, NotificationError::Denied.to_string());
+    assert_eq!(*lock(&denied.requests), 1);
+    assert!(!snapshot(handle, window).notifications);
+
+    // 使えない起動のしかた: 同じく OFF のまま
+    use_notifications(handle, Err(NotificationError::Unavailable));
+    let reason = op_error(
+        handle,
+        window,
+        ctx,
+        "set_notifications",
+        json!({ "enabled": true }),
+    );
+    assert_eq!(reason, NotificationError::Unavailable.to_string());
+    assert!(!snapshot(handle, window).notifications);
+
+    // 許可された: ON になり写しに出る
+    let granted = use_notifications(handle, Ok(()));
+    call(
+        handle,
+        window,
+        "set_notifications",
+        json!({ "enabled": true }),
+    )
+    .expect("切り替えられなかった");
+    assert_eq!(*lock(&granted.requests), 1);
+    assert!(snapshot(handle, window).notifications);
+
+    // OFF は許可に触れずに切り替える
+    call(
+        handle,
+        window,
+        "set_notifications",
+        json!({ "enabled": false }),
+    )
+    .expect("切り替えられなかった");
+    assert_eq!(*lock(&granted.requests), 1);
+    assert!(!snapshot(handle, window).notifications);
+    ctx.assert_untouched("通知の設定");
+}
+
+fn 出したあとで許可が無いと分かったら_off_に戻して保存し_理由を写しに出す(
+    handle: &AppHandle<MockRuntime>,
+    window: &WebviewWindow<MockRuntime>,
+    ctx: &Ctx,
+) {
+    ctx.reset();
+    // 許可を取って ON にする
+    use_notifications(handle, Ok(()));
+    call(
+        handle,
+        window,
+        "set_notifications",
+        json!({ "enabled": true }),
+    )
+    .expect("切り替えられなかった");
+    let on = snapshot(handle, window);
+    assert!(on.notifications);
+    assert_eq!(on.notifications_notice, None);
+
+    // 受け付けられた通知では何も変えない
+    let content = NotificationContent::compose(
+        &arin_core::terminal::TerminalId::new("terminal-1"),
+        "p",
+        "t",
+    );
+    arin_lib::notifications::post(handle, &content);
+    assert!(snapshot(handle, window).notifications);
+
+    // OS の設定で取り消されていた: 出そうとした答えで分かり、OFF に戻して保存し、ON で拒まれたときと同じ文を写しに出す
+    let revoked = Arc::new(FakeNotifications {
+        answer: Ok(()),
+        requests: Mutex::new(0),
+        post_rejection: Some(NotificationError::Denied),
+        posts: Mutex::new(0),
+    });
+    handle.state::<Notifier>().use_port(revoked.clone());
+    arin_lib::notifications::post(handle, &content);
+    assert_eq!(*lock(&revoked.posts), 1);
+    assert_eq!(*lock(&revoked.requests), 0, "許可を問い合わせ直さない");
+    let off = snapshot(handle, window);
+    assert!(!off.notifications);
+    assert_eq!(
+        off.notifications_notice,
+        Some(NotificationError::Denied.to_string())
+    );
+    assert!(
+        !handle
+            .state::<SessionRegistry>()
+            .persisted_state()
+            .layout
+            .notifications,
+        "OFF を保存する"
+    );
+
+    // 許可が無い以外の失敗では設定を変えない
+    use_notifications(handle, Ok(()));
+    call(
+        handle,
+        window,
+        "set_notifications",
+        json!({ "enabled": true }),
+    )
+    .expect("切り替えられなかった");
+    assert_eq!(
+        snapshot(handle, window).notifications_notice,
+        None,
+        "切り替えで理由が消える"
+    );
+    let failed = Arc::new(FakeNotifications {
+        answer: Ok(()),
+        requests: Mutex::new(0),
+        post_rejection: Some(NotificationError::Failed),
+        posts: Mutex::new(0),
+    });
+    handle.state::<Notifier>().use_port(failed);
+    arin_lib::notifications::post(handle, &content);
+    assert!(snapshot(handle, window).notifications);
+
+    // 後片付け: OFF に戻す
+    call(
+        handle,
+        window,
+        "set_notifications",
+        json!({ "enabled": false }),
+    )
+    .expect("切り替えられなかった");
+    ctx.assert_untouched("通知の取り消し");
+}
+
 const CHECKS: &[(&str, Check)] = &[
     (
         "相対パスのコピーで_src/a_b.ts_がペーストボードに入る",
@@ -1284,6 +1678,14 @@ const CHECKS: &[(&str, Check)] = &[
     (
         "ルートの絶対パスをコピーできる",
         ルートの絶対パスをコピーできる,
+    ),
+    (
+        "複数のパスのコピーは渡した順に改行でつないで入る",
+        複数のパスのコピーは渡した順に改行でつないで入る,
+    ),
+    (
+        "制御文字を含む名前のパスはコピーせず理由を返す",
+        制御文字を含む名前のパスはコピーせず理由を返す,
     ),
     (
         "挿入で偽_pty_に_src/a\\_b.ts_と空白が書かれ改行が書かれない",
@@ -1324,6 +1726,17 @@ const CHECKS: &[(&str, Check)] = &[
     (
         "クリップボードの文字列を読み書きし_真ん中クリックの切替は写しに出る",
         クリップボードの文字列を読み書きし_真ん中クリックの切替は写しに出る,
+    ),
+    (
+        "url_は検査を通したものだけをブラウザの口に渡し_ほかは理由を返す",
+        url_は検査を通したものだけをブラウザの口に渡し_ほかは理由を返す,
+    ),    (
+        "通知は許可が取れたときだけ_on_になり_拒まれたら理由を返して_off_のまま",
+        通知は許可が取れたときだけ_on_になり_拒まれたら理由を返して_off_のまま,
+    ),
+    (
+        "出したあとで許可が無いと分かったら_off_に戻して保存し_理由を写しに出す",
+        出したあとで許可が無いと分かったら_off_に戻して保存し_理由を写しに出す,
     ),
 ];
 

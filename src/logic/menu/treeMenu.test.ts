@@ -49,6 +49,7 @@ const ENTRY_LABELS = [
   "コピー",
   "ペースト",
   "名称変更…",
+  "複製",
   "ゴミ箱に入れる",
   "新規ファイル…",
   "新規フォルダ…",
@@ -59,7 +60,7 @@ describe("buildTreeMenu(ツリーの右クリックのメニュー)", () => {
     const menu = buildTreeMenu(file, context());
     expect(labels(menu)).toEqual(ENTRY_LABELS);
     // PRD §6.4 の区切り(開く / ターミナル / パス / 編集 / 変更 / 新規)の間に区切りが入る
-    expect(menu.map((entry) => (entry.kind === "separator" ? "|" : "*")).join("")).toBe("**|**|**|***|**|**");
+    expect(menu.map((entry) => (entry.kind === "separator" ? "|" : "*")).join("")).toBe("**|**|**|***|***|**");
     expect(disabled(menu)).toEqual([]);
     expect(byLabel(menu, "開く").command).toEqual({ type: "open", path: "src/a b.ts" });
     expect(byLabel(menu, "Finder で表示").command).toEqual({ type: "reveal", path: "src/a b.ts" });
@@ -78,6 +79,7 @@ describe("buildTreeMenu(ツリーの右クリックのメニュー)", () => {
     expect(byLabel(menu, "コピー").command).toEqual({ type: "copy", paths: ["src/a b.ts"] });
     expect(byLabel(menu, "名称変更…").command).toEqual({ type: "rename", path: "src/a b.ts" });
     expect(byLabel(menu, "ゴミ箱に入れる").command).toEqual({ type: "trash", path: "src/a b.ts" });
+    expect(byLabel(menu, "複製").command).toEqual({ type: "duplicate", path: "src/a b.ts" });
   });
 
   it("フォルダの上のメニューも同じ", () => {
@@ -116,10 +118,10 @@ describe("buildTreeMenu(ツリーの右クリックのメニュー)", () => {
     expect(byLabel(buildTreeMenu(blank, context({ showHidden: true })), "隠しファイルを表示").checked).toBe(true);
   });
 
-  it("ルートでは名称変更_切り取り_ゴミ箱が無効", () => {
+  it("ルートでは名称変更_複製_切り取り_ゴミ箱が無効", () => {
     const menu = buildTreeMenu(root, context());
     expect(labels(menu)).toEqual(ENTRY_LABELS);
-    expect(disabled(menu)).toEqual(["切り取り", "名称変更…", "ゴミ箱に入れる"]);
+    expect(disabled(menu)).toEqual(["切り取り", "名称変更…", "複製", "ゴミ箱に入れる"]);
     expect(byLabel(menu, "コピー").command).toEqual({ type: "copy", paths: [""] });
   });
 
@@ -157,6 +159,7 @@ describe("buildTreeMenu(ツリーの右クリックのメニュー)", () => {
       ["コピー", "⌘C"],
       ["ペースト", "⌘V"],
       ["名称変更…", "F2"],
+      ["複製", null],
       ["ゴミ箱に入れる", "⌘⌫"],
       ["新規ファイル…", "⌘N"],
       ["新規フォルダ…", "⇧⌘N"],
@@ -283,9 +286,9 @@ describe("複数の項目を選んでいるときのメニュー", () => {
       "開く",
       "Finder で表示",
       "パスをターミナルに挿入",
-      "相対パスをコピー",
-      "絶対パスをコピー",
       "名称変更…",
+      // 複製は 1 つの項目が相手(【仮定】複数の選択では無効。名称変更・ゴミ箱と同じ。T59e)。
+      "複製",
       "ゴミ箱に入れる",
     ]);
     // 切り取りとコピーは、選んだ項目の全部を相手にする。
@@ -293,6 +296,22 @@ describe("複数の項目を選んでいるときのメニュー", () => {
     expect(byLabel(menu, "コピー").command).toEqual({ type: "copy", paths: ["docs", "src/a b.ts"] });
     expect(byLabel(menu, "新規ターミナル").enabled).toBe(true);
     expect(byLabel(menu, "ペースト").enabled).toBe(true);
+    // パスのコピーは選んだ項目の全部を、見えている順に改行区切りで(T59d。FR-033)。
+    expect(byLabel(menu, "相対パスをコピー").command).toEqual({
+      type: "copy-paths",
+      paths: ["docs", "src/a b.ts"],
+      style: "relative",
+    });
+    expect(byLabel(menu, "絶対パスをコピー").command).toEqual({
+      type: "copy-paths",
+      paths: ["docs", "src/a b.ts"],
+      style: "absolute",
+    });
+  });
+
+  it("1つの項目のパスのコピーは今までと同じ", () => {
+    const menu = buildTreeMenu(file, context());
+    expect(byLabel(menu, "相対パスをコピー").command).toEqual({ type: "copy-path", path: "src/a b.ts", style: "relative" });
   });
 
   it("ショートカットでも止める", () => {
@@ -306,5 +325,8 @@ describe("複数の項目を選んでいるときのメニュー", () => {
       paths: ["a", "b"],
     });
     expect(treeShortcutCommand("tree.new-file", folder, context({ multiple: true }))).not.toBeNull();
+    expect(
+      treeShortcutCommand("tree.copy-absolute-path", file, context({ multiple: true, selectedPaths: ["a", "b"] })),
+    ).toEqual({ type: "copy-paths", paths: ["a", "b"], style: "absolute" });
   });
 });

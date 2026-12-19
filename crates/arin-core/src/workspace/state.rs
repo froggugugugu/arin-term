@@ -19,6 +19,7 @@ use crate::layout::font_sizes::{FontSizeTarget, FontSizes};
 use crate::layout::panes::PaneSizes;
 use crate::layout::theme::ThemeMode;
 use crate::layout::translucency::{Translucency, TranslucencyTarget};
+use crate::notification::NotificationThrottle;
 use crate::persistence::codec::{PersistedLayout, PersistedState};
 use crate::project::{Project, ProjectError, ProjectId, ProjectStore};
 use crate::terminal::{TerminalId, TerminalStatus, TerminalStore, TerminalTab};
@@ -58,6 +59,15 @@ pub struct Workspace {
     pub(super) check_updates: bool,
     /// 選択して真ん中クリックで貼り付けるか(`state.json` の `ui.middleClickPaste`。ADR-020)。既定は真。
     pub(super) middle_click_paste: bool,
+    /// アテンションで macOS 通知を出すか(`state.json` の `ui.notifications`。T57f、ADR-026)。既定は偽。
+    pub(super) notifications: bool,
+    /// 通知を出そうとして許可が無いと分かり、設定を OFF に戻した理由(設定画面に出す文。ADR-026)。保存しない。
+    /// 本人が設定を切り替えると消える。
+    pub(super) notifications_notice: Option<String>,
+    /// 同じターミナルの通知の間隔をあける記録(T57f)。保存しない。
+    pub(super) notification_throttle: NotificationThrottle,
+    /// プロジェクトごとのブランチ名(見回りが読んだ表示値。保存しない。FR-011、計画書 T57e)。無ければ出さない。
+    pub(super) branches: HashMap<ProjectId, String>,
     pub(super) notice: Option<String>,
 }
 
@@ -108,6 +118,7 @@ impl Workspace {
         ws.theme = state.layout.theme;
         ws.check_updates = state.layout.check_updates;
         ws.middle_click_paste = state.layout.middle_click_paste;
+        ws.notifications = state.layout.notifications;
         ws.notice = notice;
 
         let ids: Vec<ProjectId> = ws
@@ -164,6 +175,10 @@ impl Workspace {
             theme: ThemeMode::default(),
             check_updates: false,
             middle_click_paste: true,
+            notifications: false,
+            notifications_notice: None,
+            notification_throttle: NotificationThrottle::new(),
+            branches: HashMap::new(),
             notice: None,
         }
     }
@@ -243,7 +258,7 @@ impl Workspace {
                 terminal_id: tab.id.clone(),
                 project_id: Some(tab.project.clone()),
                 project_name: self.projects.get(&tab.project).map(Project::name),
-                label: tab.label.clone(),
+                label: tab.display_label().to_owned(),
             })
             .collect()
     }
@@ -265,6 +280,7 @@ impl Workspace {
                         p.color(),
                     )
                     .with_show_hidden(p.show_hidden())
+                    .with_expanded(p.expanded().iter().cloned())
                 })
                 .collect(),
             selected_project_id: self.projects.selected().cloned(),
@@ -280,6 +296,7 @@ impl Workspace {
                 theme: self.theme,
                 check_updates: self.check_updates,
                 middle_click_paste: self.middle_click_paste,
+                notifications: self.notifications,
             },
         }
     }
@@ -310,6 +327,32 @@ impl Workspace {
     pub fn set_check_updates(&mut self, enabled: bool) -> bool {
         let changed = self.check_updates != enabled;
         self.check_updates = enabled;
+        changed
+    }
+
+    /// アテンションで macOS 通知を出すか(T57f)。
+    #[must_use]
+    pub fn notifications(&self) -> bool {
+        self.notifications
+    }
+
+    /// アテンションの macOS 通知を切り替える(T57f、ADR-026)。変わったら `true`(このときだけ写しを送る。真のときだけ
+    /// `ui.notifications` が書かれる)。ON にするのは、通知の許可が取れたあとだけ(呼び出し側が確かめる)。
+    /// 「既定に戻す」はこれを変えない。本人の切り替えなので、OFF に戻した理由(`notifications_notice`)は消す。
+    pub fn set_notifications(&mut self, enabled: bool) -> bool {
+        let changed = self.notifications != enabled || self.notifications_notice.is_some();
+        self.notifications = enabled;
+        self.notifications_notice = None;
+        changed
+    }
+
+    /// 通知を OFF に戻し、理由の文を写しに載せる(ADR-026)。ON にして許可が取れなかったときと、通知を出そうとして
+    /// 許可が無いと分かったとき(OS の設定で取り消された)に使う。変わったら `true`(写しを送り、OFF を保存する)。
+    pub fn turn_off_notifications(&mut self, reason: String) -> bool {
+        let changed =
+            self.notifications || self.notifications_notice.as_deref() != Some(reason.as_str());
+        self.notifications = false;
+        self.notifications_notice = Some(reason);
         changed
     }
 
@@ -354,6 +397,7 @@ impl Workspace {
                 let show_hidden = self.projects.get(&p.id).is_some_and(Project::show_hidden);
                 let editor_ids = self.editors.tabs(&p.id).map(|t| t.id.clone()).collect();
                 let shown_editor_id = self.editors.shown(&p.id).cloned();
+                let branch = self.branches.get(&p.id).cloned();
                 ProjectCardSnapshot {
                     id: p.id,
                     name: p.name,
@@ -365,6 +409,7 @@ impl Workspace {
                     active_terminal_id,
                     editor_ids,
                     shown_editor_id,
+                    branch,
                 }
             })
             .collect();
@@ -373,12 +418,15 @@ impl Workspace {
             .map(|tab| TerminalTabSnapshot {
                 id: tab.id.clone(),
                 project_id: Some(tab.project.clone()),
-                label: tab.label.clone(),
+                label: tab.display_label().to_owned(),
+                custom_label: tab.custom_label.is_some(),
                 status: self
                     .terminals
                     .get(&tab.id)
                     .map_or(TerminalStatus::NotStarted, |entry| entry.status.clone()),
                 attention: tab.attention,
+                running: tab.running,
+                process_name: tab.process_name.clone(),
             })
             .collect();
         let editors = self
@@ -410,6 +458,8 @@ impl Workspace {
             theme: self.theme,
             check_updates: self.check_updates,
             middle_click_paste: self.middle_click_paste,
+            notifications: self.notifications,
+            notifications_notice: self.notifications_notice.clone(),
         }
     }
 

@@ -11,7 +11,9 @@ use super::outcome::WorkspaceError;
 use super::state::{TerminalEntry, Workspace};
 use crate::ports::ChildExit;
 use crate::project::{ProjectError, ProjectId};
-use crate::terminal::{ShellLaunchSpec, TerminalError, TerminalId, TerminalStatus, TerminalTab};
+use crate::terminal::{
+    ShellLaunchSpec, TerminalError, TerminalId, TerminalStatus, TerminalTab, sanitize_process_name,
+};
 
 /// 接続のコマンドで行うこと。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -143,6 +145,39 @@ impl Workspace {
                 Err(TerminalError::NotStarted(id.clone()))
             }
         }
+    }
+
+    /// 見回りが調べた前面の結果を当てる(FR-012、計画書 T57b)。`observed` は (ID, シェル以外が前面か) の並びで、
+    /// 調べられなかったターミナルは含めない(印はそのまま)。無い ID は無視する。どれかが変わったら `true`
+    /// (このときだけ写しを送る)。保存しない表示値。
+    pub fn apply_running(&mut self, observed: &[(TerminalId, bool)]) -> bool {
+        let mut changed = false;
+        for (id, running) in observed {
+            changed |= self.tabs.set_running(id, *running);
+        }
+        changed
+    }
+
+    /// 見回りが調べた前面のプロセス名を当てる(FR-046、計画書 T57c)。名前は整えてから当てる
+    /// (`sanitize_process_name`。シェルが前面なら `None` を渡す)。調べられなかったものは渡さない(名前はそのまま)。
+    /// 無い ID は無視する。どれかが変わったら `true`(呼び出し側が写しを送る)。
+    pub fn apply_process_names(&mut self, observed: &[(TerminalId, Option<String>)]) -> bool {
+        let mut changed = false;
+        for (id, name) in observed {
+            let name = name.as_deref().and_then(sanitize_process_name);
+            changed |= self.tabs.set_process_name(id, name);
+        }
+        changed
+    }
+
+    /// タブ名を手で変える(T57d、FR-046)。前後の空白を除き、空なら自動の名前(「ターミナル N」)に戻す。
+    /// 写しの `label`・`customLabel` と終了の確認の一覧の名前が変わる(写しを送るのは呼び出し側)。保存しない。
+    ///
+    /// # Errors
+    ///
+    /// その ID のタブが無いとき、名前に制御文字があるとき・長すぎるとき。どの場合も何も変えない。
+    pub fn rename_terminal(&mut self, id: &TerminalId, name: &str) -> Result<(), TerminalError> {
+        self.tabs.rename(id, name)
     }
 
     /// その ID のターミナルがあるか。

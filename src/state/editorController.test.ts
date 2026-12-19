@@ -23,6 +23,7 @@ const card = (overrides: Partial<ProjectCardSnapshot> = {}): ProjectCardSnapshot
   activeTerminalId: null,
   editorIds: [],
   shownEditorId: null,
+  branch: null,
   ...overrides,
 });
 
@@ -336,12 +337,12 @@ describe("editorController(外での変更。AC-E06)", () => {
     await t.controller.openDocument("p1", "docs/a.md");
     t.app.getState().replaceSnapshot(withEditors([tab("e1", "docs/a.md")]));
 
-    t.controller.handleTreeChange({ projectId: "p1", dirs: ["src"], fullReload: false });
-    t.controller.handleTreeChange({ projectId: "p2", dirs: ["docs"], fullReload: false });
+    t.controller.handleTreeChange({ projectId: "p1", dirs: ["src"], paths: [], fullReload: false });
+    t.controller.handleTreeChange({ projectId: "p2", dirs: ["docs"], paths: [], fullReload: false });
     await flush();
     expect(t.commands()).not.toContain("check_document");
 
-    t.controller.handleTreeChange({ projectId: "p1", dirs: ["docs"], fullReload: false });
+    t.controller.handleTreeChange({ projectId: "p1", dirs: ["docs"], paths: [], fullReload: false });
     await flush();
 
     expect(t.fake.calls.slice(-2)).toEqual([
@@ -356,7 +357,7 @@ describe("editorController(外での変更。AC-E06)", () => {
     await t.controller.openDocument("p1", "a.md");
     t.app.getState().replaceSnapshot(withEditors([tab("e1", "a.md")]));
 
-    t.controller.handleTreeChange({ projectId: "p1", dirs: [], fullReload: true });
+    t.controller.handleTreeChange({ projectId: "p1", dirs: [], paths: [], fullReload: true });
     await flush();
 
     expect(t.commands()).toContain("check_document");
@@ -459,7 +460,7 @@ describe("editorController(外での変更。AC-E06)", () => {
     await flush();
 
     // 自分の保存の改名で届いた tree-changed(保存の応答より先)
-    t.controller.handleTreeChange({ projectId: "p1", dirs: ["docs"], fullReload: false });
+    t.controller.handleTreeChange({ projectId: "p1", dirs: ["docs"], paths: [], fullReload: false });
     t.controller.checkAll();
     await flush();
     expect(t.commands()).not.toContain("check_document");

@@ -40,4 +40,12 @@ pub trait DesktopPort: Send + Sync {
     ///
     /// 許していない URL のとき・OS が受け付けなかったとき(`DesktopError::Failed`)。
     fn open_release_page(&self, url: &str) -> Result<(), DesktopError>;
+
+    /// 既定のブラウザで URL を開く(ターミナルの URL の ⌘クリック。ADR-025)。開いてよいのは
+    /// `crate::web_url::check_web_url` が通す URL だけ(実装も確かめる)。
+    ///
+    /// # Errors
+    ///
+    /// 許していない URL のとき・OS が受け付けなかったとき(`DesktopError::Failed`)。
+    fn open_web_url(&self, url: &str) -> Result<(), DesktopError>;
 }

@@ -19,6 +19,9 @@
 use super::snapshot::DisplaySnapshot;
 use super::state::Workspace;
 use crate::layout::tiles::{DisplayMode, TileLayout, page_of};
+use crate::notification::{
+    AttentionMoment, AttentionOutcome, NotificationContent, should_notify, tab_title,
+};
 use crate::project::ProjectId;
 use crate::terminal::{AttentionPolicy, TerminalError, TerminalId};
 
@@ -195,6 +198,44 @@ impl Workspace {
     /// (閉じたあとに届いた契機)は何もせず `false`。
     pub fn note_attention(&mut self, id: &TerminalId) -> bool {
         AttentionPolicy::should_mark(id, &self.attended_terminals()) && self.tabs.set_attention(id)
+    }
+
+    /// アテンションの契機(`note_attention`)と、macOS 通知を出すかの判断(T57f、ADR-026。`crate::notification`)。
+    ///
+    /// 印の扱いは `note_attention` と同じ。通知は、設定が ON で、契機の前に印が立っておらず、アプリが前面でないか
+    /// そのターミナルを見ていないとき、同じターミナルの前の通知から間隔があいていれば出す。中身はプロジェクトの表示名と
+    /// タブ名だけ(出力は載せない)。その ID のタブが無いとき(閉じたあとに届いた契機)は何もしない。
+    ///
+    /// - `app_active`: アプリ(ウィンドウ)が前面か
+    /// - `now_ms`: 呼び出し側の単調な時計のミリ秒(間隔の判断に使う)
+    pub fn note_attention_event(
+        &mut self,
+        id: &TerminalId,
+        app_active: bool,
+        now_ms: u64,
+    ) -> AttentionOutcome {
+        let Some(tab) = self.tabs.tab(id) else {
+            return AttentionOutcome::default();
+        };
+        let moment = AttentionMoment {
+            enabled: self.notifications,
+            app_active,
+            attended: self.attended_terminals().contains(id),
+            already_marked: tab.attention,
+        };
+        let content = if should_notify(moment) {
+            self.projects
+                .get(&tab.project)
+                .map(|project| NotificationContent::compose(id, &project.name(), tab_title(tab)))
+        } else {
+            None
+        };
+        let marked = self.note_attention(id);
+        let notification = content.filter(|_| self.notification_throttle.allow(id, now_ms));
+        AttentionOutcome {
+            marked,
+            notification,
+        }
     }
 
     /// 写しの `display`。

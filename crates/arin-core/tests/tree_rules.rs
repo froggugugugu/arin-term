@@ -8,7 +8,9 @@ use std::path::{Path, PathBuf};
 use arin_core::paths::RelPath;
 use arin_core::ports::watch::WatchBatch;
 use arin_core::project::ProjectId;
-use arin_core::tree::changes::{ChangeBatch, MAX_CHANGED_DIRS, summarize_changes};
+use arin_core::tree::changes::{
+    ChangeBatch, MAX_CHANGED_DIRS, MAX_CHANGED_PATHS, summarize_changes,
+};
 use arin_core::tree::exclusion::{DEFAULT_HIDDEN_NAMES, ExclusionRule};
 use arin_core::tree::order::{compare_entries, is_expandable, is_folder_like, sort_entries};
 use arin_core::tree::{DirEntry, EntryKind, TreeChange};
@@ -462,7 +464,90 @@ fn まとめた変更はプロジェクト_id_を付けてイベントの中身�
         TreeChange {
             project_id,
             dirs: dirs(&["src"]),
+            paths: dirs(&["src/a.ts"]),
             full_reload: false,
         }
     );
+}
+
+// ---- 最近変わった項目(FR-038、T59b) ----
+
+#[test]
+fn 変わった項目のパスもバイトの順で重複なく集める() {
+    let result = summarize(
+        &[
+            "/Users/x/dev/app/src/b.ts",
+            "/Users/x/dev/app/src/a.ts",
+            "/Users/x/dev/app/src/a.ts",
+            "/Users/x/dev/app/README.md",
+            "/Users/x/dev/app/src/ui",
+        ],
+        false,
+    );
+
+    assert_eq!(
+        result.paths,
+        dirs(&["README.md", "src/a.ts", "src/b.ts", "src/ui"])
+    );
+}
+
+#[test]
+fn ルート自体と除外の中とルートの外は項目に入れない() {
+    let result = summarize(
+        &[
+            "/Users/x/dev/app",
+            "/Users/x/dev/app/.git/index",
+            "/Users/x/dev/app2/a.ts",
+            "/Users/x/dev/app/src/../a.ts",
+            "/Users/x/dev/app/src/ok.ts",
+        ],
+        false,
+    );
+
+    assert_eq!(result.paths, dirs(&["src/ok.ts"]));
+    assert_eq!(result.dirs, dirs(&["", "src"]));
+}
+
+#[test]
+fn 変わった項目が上限を超えたら項目は付けずフォルダの一覧は渡す() {
+    assert_eq!(MAX_CHANGED_PATHS, 500);
+
+    let at_limit: Vec<String> = (0..MAX_CHANGED_PATHS)
+        .map(|i| format!("{ROOT}/src/f{i:04}.txt"))
+        .collect();
+    let at_limit_refs: Vec<&str> = at_limit.iter().map(String::as_str).collect();
+    assert_eq!(
+        summarize(&at_limit_refs, false).paths.len(),
+        MAX_CHANGED_PATHS
+    );
+
+    let over: Vec<String> = (0..=MAX_CHANGED_PATHS)
+        .map(|i| format!("{ROOT}/src/f{i:04}.txt"))
+        .collect();
+    let over_refs: Vec<&str> = over.iter().map(String::as_str).collect();
+    let result = summarize(&over_refs, false);
+    assert!(!result.full_reload);
+    assert!(result.paths.is_empty());
+    assert_eq!(result.dirs, dirs(&["src"]));
+}
+
+#[test]
+fn 全部読み直しの印では項目を付けない() {
+    let result = summarize_changes(
+        Path::new(ROOT),
+        &WatchBatch {
+            paths: vec![PathBuf::from("/Users/x/dev/app/src/a.ts")],
+            rescan: true,
+        },
+        &ExclusionRule::default(),
+    );
+    assert!(result.paths.is_empty());
+
+    let over: Vec<String> = (0..=MAX_CHANGED_DIRS)
+        .map(|i| format!("{ROOT}/d{i:04}/f.txt"))
+        .collect();
+    let over_refs: Vec<&str> = over.iter().map(String::as_str).collect();
+    let reload = summarize(&over_refs, false);
+    assert!(reload.full_reload);
+    assert!(reload.paths.is_empty());
 }

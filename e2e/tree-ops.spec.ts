@@ -177,6 +177,7 @@ async function fileCommands(page: Page): Promise<string[]> {
     "reveal_entry",
     "open_entry",
     "copy_entry_path",
+    "copy_entry_paths",
     "insert_entry_path",
     "set_show_hidden",
     "write_terminal",
@@ -214,6 +215,7 @@ test.describe("コンテキストメニュー(FR-024、FR-035)", () => {
       "コピー",
       "ペースト",
       "名称変更…",
+      "複製",
       "ゴミ箱に入れる",
       "新規ファイル…",
       "新規フォルダ…",
@@ -231,6 +233,7 @@ test.describe("コンテキストメニュー(FR-024、FR-035)", () => {
       コピー: "⌘C",
       ペースト: "⌘V",
       "名称変更…": "F2",
+      複製: "",
       ゴミ箱に入れる: "⌘⌫",
       "新規ファイル…": "⌘N",
       "新規フォルダ…": "⇧⌘N",
@@ -281,13 +284,13 @@ test.describe("コンテキストメニュー(FR-024、FR-035)", () => {
     await expect.poll(() => readCallArgs(page, "set_show_hidden")).toEqual([{ projectId: APP.id, showHidden: true }]);
   });
 
-  test("ルートでは名称変更_切り取り_ゴミ箱が無効", async ({ page }) => {
+  test("ルートでは名称変更_複製_切り取り_ゴミ箱が無効", async ({ page }) => {
     await open(page);
 
     await rightClick(header(page));
 
     await expect(header(page)).toHaveAttribute("aria-selected", "true");
-    expect(await disabledLabels(page)).toEqual(["切り取り", "名称変更…", "ゴミ箱に入れる"]);
+    expect(await disabledLabels(page)).toEqual(["切り取り", "名称変更…", "複製", "ゴミ箱に入れる"]);
     // 無効の項目は押しても何もせず、メニューも閉じない。
     await menuItem(page, "名称変更…").click({ force: true });
     await expect(menu(page)).toBeVisible();
@@ -805,7 +808,7 @@ test.describe("更新の保留(FR-037)", () => {
     // メニューの表示中。
     await rightClick(row(page, "a b.ts"));
     await setMockListing(page, listingKey(APP.id, ""), ADDED);
-    await emitEvent(page, "tree-changed", { projectId: APP.id, dirs: [""], fullReload: false });
+    await emitEvent(page, "tree-changed", { projectId: APP.id, dirs: [""], paths: [], fullReload: false });
     await page.waitForTimeout(300);
     expect(await rowPaths(page)).toEqual(before);
     await page.keyboard.press("Escape");
@@ -815,7 +818,7 @@ test.describe("更新の保留(FR-037)", () => {
     await chooseFromMenu(page, row(page, "a b.ts"), "名称変更…");
     const editing = await rowPaths(page);
     await setMockListing(page, listingKey(APP.id, ""), ROOT);
-    await emitEvent(page, "tree-changed", { projectId: APP.id, dirs: [""], fullReload: false });
+    await emitEvent(page, "tree-changed", { projectId: APP.id, dirs: [""], paths: [], fullReload: false });
     await page.waitForTimeout(300);
     expect(await rowPaths(page)).toEqual(editing);
     await expect(nameInput(page)).toBeFocused();
@@ -875,7 +878,7 @@ test.describe("表示だけの状態の片付け(部品が消えたとき・プ�
     const errors = collectPageErrors(page);
     await open(page, projectsSnapshot([APP]), appListings({ [listingKey(APP.id, "big")]: listed(many(500)) }));
     await setMockListing(page, listingKey(APP.id, ""), listed([["big", "directory"]]));
-    await emitEvent(page, "tree-changed", { projectId: APP.id, dirs: [""], fullReload: false });
+    await emitEvent(page, "tree-changed", { projectId: APP.id, dirs: [""], paths: [], fullReload: false });
     await toggle(page, "big").click();
     await expect(row(page, "big/file-0001.txt")).toBeVisible();
 
@@ -889,7 +892,7 @@ test.describe("表示だけの状態の片付け(部品が消えたとき・プ�
     await expect(nameInput(page)).toHaveCount(0);
     // 入力を取り消したので、保留が解けて外からの変更が出る。
     await setMockListing(page, listingKey(APP.id, ""), listed([["big", "directory"], ["zz-new.ts", "file"]]));
-    await emitEvent(page, "tree-changed", { projectId: APP.id, dirs: [""], fullReload: false });
+    await emitEvent(page, "tree-changed", { projectId: APP.id, dirs: [""], paths: [], fullReload: false });
     await scroller(page).evaluate((el) => {
       el.scrollTop = el.scrollHeight;
     });
@@ -949,7 +952,7 @@ test.describe("表示だけの状態の片付け(部品が消えたとき・プ�
   test("読めないフォルダを開くと知らせが出て_フォルダは閉じたまま", async ({ page }) => {
     await open(page, projectsSnapshot([APP]), appListings());
     await setMockListing(page, listingKey(APP.id, ""), listed([...ROOT_ENTRIES, ["secret", "directory"]]));
-    await emitEvent(page, "tree-changed", { projectId: APP.id, dirs: [""], fullReload: false });
+    await emitEvent(page, "tree-changed", { projectId: APP.id, dirs: [""], paths: [], fullReload: false });
     await expect(row(page, "secret")).toBeVisible();
     // 表に無いフォルダの問い合わせは失敗する(権限の無いフォルダなど)。
     await setMockReply(page, "list_directory", { error: "Permission denied" });
