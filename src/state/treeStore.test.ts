@@ -895,6 +895,43 @@ describe("treeStore(ファイル名の絞り込み。T59c)", () => {
     expect([...(activeTreeModel(t.tree.getState())?.selection ?? [])]).toEqual(["src", "src/a.ts", "src/c.ts"]);
   });
 
+  it("絞り込み中に作った項目が見えなければ_読み直しのあとで選択から外す", async () => {
+    const t = await opened();
+    t.controller.setFilter("ts");
+
+    // 作った・複製した項目(reveal)。親の読み直しが届いてから見えるかを決める。
+    t.fs.set("p1:src", listed(file("a.ts"), file("b.css"), file("c.ts"), file("d.css"), file("e.ts")));
+    t.controller.refresh("p1", ["src"]);
+    t.controller.reveal("p1", "src/d.css");
+    await settle();
+    let model = activeTreeModel(t.tree.getState());
+    expect([...(model?.selection ?? [])]).toEqual([]);
+    expect(model?.selected).toBeNull();
+
+    // 見える項目は選んだまま。
+    t.controller.refresh("p1", ["src"]);
+    t.controller.reveal("p1", "src/e.ts");
+    await settle();
+    model = activeTreeModel(t.tree.getState());
+    expect([...(model?.selection ?? [])]).toEqual(["src/e.ts"]);
+  });
+
+  it("絞り込み中に外の変更で見えなくなった行は選択から外す", async () => {
+    const t = await opened();
+    t.controller.setFilter("ts");
+    t.controller.select("src");
+
+    // src の中の当たる項目が無くなると、src も見えなくなる(フォルダ自体は残る)。
+    t.fs.set("p1:src", listed(file("b.css")));
+    t.controller.handleTreeChange({ projectId: "p1", dirs: ["src"], paths: ["src/a.ts", "src/c.ts"], fullReload: false });
+    await settle();
+
+    expect(t.rowPaths()).not.toContain("src");
+    const model = activeTreeModel(t.tree.getState());
+    expect([...(model?.selection ?? [])]).toEqual([]);
+    expect(model?.selected).toBeNull();
+  });
+
   it("写しから消えたプロジェクトの絞り込みは忘れる", async () => {
     const t = await opened();
     t.controller.setFilter("ts");

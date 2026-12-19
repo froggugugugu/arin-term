@@ -20,7 +20,7 @@ import type { TreeMenuContext, TreeMenuTarget } from "../logic/menu/treeMenu";
 import { markedRows, type RecentChanges } from "../logic/tree/recentChanges";
 import { terminalTitle } from "../logic/terminal/tabTitle";
 import { filterTreeRows } from "../logic/tree/treeFilter";
-import { flattenRows, type TreeModel, type TreeRow } from "../logic/tree/treeModel";
+import { flattenRows, pruneSelection, type TreeModel, type TreeRow } from "../logic/tree/treeModel";
 import { nameOf, parentPath } from "../logic/tree/treePath";
 
 /** 選択中のプロジェクト。選択が無い・一覧に無い・写しが無いなら null。 */
@@ -387,11 +387,22 @@ export function activeRecentRows(
 }
 
 /**
+ * 表示中のツリーのモデル。絞り込み中は、見えていない行を選択から外した形にする(treeStore も外すが、読み直しが
+ * 届くまでのあいだも、隠れた項目にショートカットが効かないように)。
+ */
+function visibleSelectionModel(tree: TreeView): TreeModel | null {
+  const model = activeTreeModel(tree);
+  if (model === null || activeTreeFilter(tree) === "") return model;
+  const visible = new Set(activeTreeRows(tree).map((row) => row.path));
+  return pruneSelection(model, (path) => visible.has(path));
+}
+
+/**
  * 選んでいる項目を、メニューの場所(T41b の TreeMenuTarget)にする。ショートカットの振り分け(treeShortcutCommand)に使う。
  * 選択が無い・項目が親の中身に無いなら null。ルートは root、フォルダは folder、それ以外(リンクを含む)は file。
  */
 export function selectedTreeTarget(tree: TreeView): TreeMenuTarget | null {
-  const model = activeTreeModel(tree);
+  const model = visibleSelectionModel(tree);
   const selected = model?.selected ?? null;
   if (model === null || selected === null) return null;
   if (selected === "") return { kind: "root" };
@@ -406,7 +417,7 @@ export function selectedTreeTarget(tree: TreeView): TreeMenuTarget | null {
  * 選んでいるのが 1 つ以下なら null。
  */
 export function multiSelectionPaths(tree: TreeView): string[] | null {
-  const model = activeTreeModel(tree);
+  const model = visibleSelectionModel(tree);
   if (model === null || model.selection.size < 2) return null;
   const [first] = model.selection;
   if (first === undefined) return null;

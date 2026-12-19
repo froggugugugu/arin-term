@@ -250,6 +250,21 @@ export function createTreeController({
     return pruneSelection(next, (path) => parentPath(path) !== dir || names.has(nameOf(path)));
   };
 
+  /**
+   * 絞り込み中なら、見えなくなった行を選択から外す(隠れた項目にメニューやキーが効かないように)。
+   * 絞り込みを替えたとき、中身が届いたとき(外の変更・ファイル操作のあとの読み直し。作った・複製した・移した先の項目は
+   * reveal で選んでから、親の読み直しが届いた時点で見えるかを決める)に呼ぶ。
+   */
+  const pruneHidden = (projectId: ProjectId) => {
+    if (disposed || tree.getState().activeProjectId !== projectId) return;
+    if ((tree.getState().filters.get(projectId) ?? "") === "") return;
+    const model = modelOf(projectId);
+    if (model === undefined) return;
+    const visible = new Set(activeTreeRows(tree.getState()).map((row) => row.path));
+    const next = pruneSelection(model, (path) => visible.has(path));
+    if (next !== model) setModel(projectId, next);
+  };
+
   /** フォルダの中身を求め、届いたら当てる(古い応答は捨てる)。 */
   const load = (projectId: ProjectId, dir: RelPath) => {
     const key = keyOf(projectId, dir);
@@ -263,6 +278,7 @@ export function createTreeController({
         if (!isCurrent()) return;
         latest.delete(key);
         updateActive(projectId, (model) => applyListing(model, dir, listing));
+        pruneHidden(projectId);
         continueRestore(projectId);
       },
       (cause: unknown) => {
@@ -523,9 +539,7 @@ export function createTreeController({
       if (query === "") filters.delete(projectId);
       else filters.set(projectId, query);
       tree.setState({ filters });
-      if (query === "") return;
-      const visible = new Set(activeTreeRows(tree.getState()).map((row) => row.path));
-      withActive((model) => ({ model: pruneSelection(model, (path) => visible.has(path)), needsLoad: null }));
+      pruneHidden(projectId);
     },
     reveal: (projectId, path) => {
       if (disposed || tree.getState().activeProjectId !== projectId) return;

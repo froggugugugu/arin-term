@@ -193,6 +193,21 @@ describe("runTreeShortcut(表のキーを選んでいる項目のメニューの
     expect(calls).toEqual([["copyEntryPaths", "p1", ["src", "a.ts"], "absolute"]]);
   });
 
+  it("絞り込みで見えない項目が選ばれていてもゴミ箱やパスのコピーは効かない", () => {
+    const { deps, calls } = setup("a.ts");
+    deps.tree.setState({ filters: new Map([["p1", "zzz"]]) });
+    expect(runTreeShortcut(deps, project(), "tree.trash")).toBe(false);
+    expect(runTreeShortcut(deps, project(), "tree.rename")).toBe(false);
+    expect(calls).toEqual([]);
+
+    // 複数の選択でも、見えない項目はまとめた相手に入れない。
+    const model = deps.tree.getState().trees.get("p1");
+    if (model === undefined) throw new Error("ツリーが無い");
+    deps.tree.setState({ trees: new Map([["p1", toggleSelection(model, "src")]]), filters: new Map([["p1", "a"]]) });
+    expect(runTreeShortcut(deps, project(), "tree.copy-relative-path")).toBe(true);
+    expect(calls).toEqual([["copyEntryPath", "p1", "a.ts", "relative"]]);
+  });
+
   it("ルートでは名称変更とゴミ箱を呼ばない(FR-035)", () => {
     const { deps, calls, ui } = setup("");
     expect(runTreeShortcut(deps, project(), "tree.trash")).toBe(false);
