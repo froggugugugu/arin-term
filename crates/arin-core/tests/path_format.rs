@@ -101,7 +101,14 @@ fn 複数のパスのコピーの絶対パスはルートの誤りをそのま�
 #[test]
 fn パスのコピーは制御文字を含む名前を拒む() {
     // 貼り付けた先のシェルで改行が行の確定になり、名前の残りがコマンドとして走らないように(SECURITY_m6-polish)。
-    for name in ["src/a\nb.ts", "a\rb", "a\tb", "a\u{1b}[31mb", "a\u{7f}b", "a\u{85}b"] {
+    for name in [
+        "src/a\nb.ts",
+        "a\rb",
+        "a\tb",
+        "a\u{1b}[31mb",
+        "a\u{7f}b",
+        "a\u{85}b",
+    ] {
         for kind in [PathKind::Relative, PathKind::Absolute] {
             assert_eq!(
                 path_text(root(), &rel(name), kind),

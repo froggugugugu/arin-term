@@ -1870,10 +1870,9 @@ fn 展開状態の保存は写しを送らず_変わらなければ保存も予�
     let f = ProjectFixture::new(0);
     let saves = Arc::new(AtomicUsize::new(0));
     let counted = Arc::clone(&saves);
-    f.registry
-        .set_save_listener(Arc::new(move || {
-            counted.fetch_add(1, Ordering::SeqCst);
-        }));
+    f.registry.set_save_listener(Arc::new(move || {
+        counted.fetch_add(1, Ordering::SeqCst);
+    }));
     let id = f.registry.snapshot().projects[0].id.clone();
     let before = lock(&f.snapshots).len();
     let paths = vec![RelPath::parse("src").unwrap()];
@@ -1883,7 +1882,11 @@ fn 展開状態の保存は写しを送らず_変わらなければ保存も予�
     assert_eq!(lock(&f.snapshots).len(), before, "写しを送った");
 
     assert!(!f.registry.set_tree_expanded(&id, paths).unwrap());
-    assert_eq!(saves.load(Ordering::SeqCst), 1, "変わらないのに保存を予約した");
+    assert_eq!(
+        saves.load(Ordering::SeqCst),
+        1,
+        "変わらないのに保存を予約した"
+    );
     assert_eq!(lock(&f.snapshots).len(), before);
 }
 

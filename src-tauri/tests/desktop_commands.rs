@@ -713,8 +713,7 @@ fn 制御文字を含む名前のパスはコピーせず理由を返す(
     }
 }
 
-const CONTROL_CHARACTER_MESSAGE: &str =
-    "改行などの制御文字を含む名前のパスはコピーできません";
+const CONTROL_CHARACTER_MESSAGE: &str = "改行などの制御文字を含む名前のパスはコピーできません";
 
 fn 挿入で偽_pty_に_src_a_b_ts_と空白が書かれ改行が書かれない(
     handle: &AppHandle<MockRuntime>,

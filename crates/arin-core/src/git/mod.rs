@@ -67,4 +67,3 @@ fn single_line(content: &[u8]) -> Option<&str> {
         .unwrap_or(text);
     (!line.is_empty() && !line.contains(['\n', '\r'])).then_some(line)
 }
-
