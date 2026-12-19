@@ -23,6 +23,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use arin_core::ports::pasteboard::PasteboardPort;
 use arin_core::ports::{ChildExit, Foreground, PtyError, PtyPort, PtySession, PtySize, SpawnedPty};
 use arin_core::project::ProjectColor;
 use arin_core::terminal::ShellLaunchSpec;
@@ -1053,6 +1054,32 @@ fn 動作中が無ければ確認なしで削除できる(
     );
 }
 
+fn 改行を含む名前のフォルダのパスはコピーせず理由を返す(
+    handle: &AppHandle<MockRuntime>,
+    window: &WebviewWindow<MockRuntime>,
+    ctx: &Ctx,
+) {
+    let (folder, _) = ctx.folder("bad\nname");
+    ctx.picker.answer(Some(&folder));
+    let outcome: AddProjectOutcome = call_ok(handle, window, "add_project_by_dialog", json!({}));
+    let AddProjectOutcome::Added { project_id } = outcome else {
+        panic!("登録されなかった: {outcome:?}");
+    };
+    ctx.pasteboard
+        .write_text("番兵")
+        .expect("ペーストボードに書けなかった");
+
+    // 貼り付けた先のシェルで改行がコマンドの確定にならないよう、何も書かずに理由を返す。
+    let message = error_text(call(
+        handle,
+        window,
+        "copy_project_path",
+        json!({ "projectId": project_id.as_str() }),
+    ));
+    assert_eq!(message, "改行などの制御文字を含むパスはコピーできません");
+    assert_eq!(ctx.pasteboard.read_text().as_deref(), Some("番兵"));
+}
+
 const CHECKS: &[(&str, Check)] = &[
     (
         "ダイアログで選んだフォルダが登録され_1_タブ開き選択される",
@@ -1122,6 +1149,10 @@ const CHECKS: &[(&str, Check)] = &[
     (
         "動作中が無ければ確認なしで削除できる",
         動作中が無ければ確認なしで削除できる,
+    ),
+    (
+        "改行を含む名前のフォルダのパスはコピーせず理由を返す",
+        改行を含む名前のフォルダのパスはコピーせず理由を返す,
     ),
 ];
 

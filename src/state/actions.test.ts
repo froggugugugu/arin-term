@@ -1047,6 +1047,26 @@ describe("actions(並べ替えとタブをまとめて閉じる。ADR-019)", () 
     expect(errors).toEqual([]);
   });
 
+  it("プロジェクトのパスをコピーできなかった理由を知らせに出す", async () => {
+    let fail = false;
+    const { actions, ui } = setup({
+      copy_project_path: () => {
+        if (fail) throw "改行などの制御文字を含むパスはコピーできません";
+        return null;
+      },
+    });
+
+    await actions.copyProjectPath("p1");
+    expect(ui.getState().treeNotice).toBeNull();
+
+    fail = true;
+    await actions.copyProjectPath("p1");
+    expect(ui.getState().treeNotice).toMatchObject({
+      message: "パスをコピーできませんでした: 改行などの制御文字を含むパスはコピーできません",
+      projectId: null,
+    });
+  });
+
   it("タブ名の変更は入力をそのまま送り_受け付けられなかった理由を知らせに出す(T57d)", async () => {
     let fail = false;
     const { fake, errors, actions, ui } = setup({

@@ -523,7 +523,15 @@ export function createActions({ ipc, ui, app, tree, treeController, reportError,
     cancelRemoveProject: () => ui.getState().closeRemoveConfirmation(),
     relinkProject: (id) => run("フォルダをつなぎ直せなかった", () => ipc.relinkProject(id)),
     setProjectColor: (id, color) => run("プロジェクトの色を変えられなかった", () => ipc.setProjectColor(id, color)),
-    copyProjectPath: (id) => run("パスをコピーできなかった", () => ipc.copyProjectPath(id)),
+    copyProjectPath: async (id) => {
+      try {
+        await ipc.copyProjectPath(id);
+      } catch (cause) {
+        // 改行などの制御文字を含むパスは Rust が書かずに理由を返す。プロジェクトに結び付けない知らせで出す。
+        reportError(`パスをコピーできなかった: ${describeError(cause)}`);
+        ui.getState().showTreeNotice(`パスをコピーできませんでした: ${describeError(cause)}`);
+      }
+    },
     renameProject: async (id, name) => {
       try {
         await ipc.renameProject(id, name);
