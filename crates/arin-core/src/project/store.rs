@@ -187,6 +187,19 @@ where
     Ok(serde_json::from_value(value).unwrap_or_default())
 }
 
+/// `customName` を読む。入力のときと同じ規則(制御文字・書字方向の制御・幅の無い文字・長さ。前後の空白を除く)に
+/// 合う文字列だけを表示名にし、合わない・文字列でない(null を含む)ときは、状態ファイルを退避せずに名前なしにする
+/// (手で書き換えた `state.json` から、入力では拒む名前を画面に出さない)。
+fn lenient_custom_name<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(value
+        .as_str()
+        .and_then(|text| custom_name_from_input(text).ok().flatten()))
+}
+
 /// 登録したプロジェクト 1 件。JSON の形は `state.json` の `projects[]` の 1 件。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -195,6 +208,8 @@ pub struct Project {
     #[serde(flatten)]
     root: RootReference,
     /// 変更した表示名(FR-005。変更は `ProjectStore::rename`)。`None` のあいだはフォルダ名に追従する(§15.2 #5)。
+    /// 読み込みでは入力と同じ規則(`custom_name_from_input`)で検査し、合わなければ退避せずに `None` にする。
+    #[serde(default, deserialize_with = "lenient_custom_name")]
     custom_name: Option<String>,
     #[serde(rename = "colorId")]
     color: ProjectColor,

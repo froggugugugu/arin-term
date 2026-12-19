@@ -226,6 +226,34 @@ fn ブックマークの文字列の往復() {
 // ---- 欠けたキー・未知のキー ----
 
 #[test]
+fn 入力の規則に合わない表示名は退避せずに名前なしで読む() {
+    // 手で書き換えた state.json でも、入力のときに拒む名前(制御文字・書字方向の制御・幅の無い文字・長すぎる)を
+    // 表示名にしない(SECURITY_m6-polish の LOW)。
+    let long = "あ".repeat(101);
+    for bad in [
+        json!("a\nb"),
+        json!("a\u{1b}[31mb"),
+        json!("a\u{202e}b"),
+        json!("a\u{200b}b"),
+        json!("a\u{2028}b"),
+        json!(long),
+        json!(42),
+        json!({ "name": "x" }),
+    ] {
+        let state = loaded(decode_value(&json!({
+            "schemaVersion": 1,
+            "projects": [
+                { "id": ID_A, "lastKnownPath": "/a", "customName": bad, "colorId": "yellow" },
+                { "id": ID_B, "lastKnownPath": "/b", "customName": " メモ ", "colorId": "red" },
+            ],
+        })));
+        assert_eq!(state.state.projects[0].custom_name(), None, "{bad}");
+        // 規則に合う名前は入力と同じ形(前後の空白を除く)で読む。
+        assert_eq!(state.state.projects[1].custom_name(), Some("メモ"), "{bad}");
+    }
+}
+
+#[test]
 fn 欠けたキーは既定値で補う() {
     // projects も ui も無い
     let empty = loaded(decode_value(&json!({ "schemaVersion": 1 })));
