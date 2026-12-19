@@ -1138,6 +1138,16 @@ impl SessionRegistry {
         changed
     }
 
+    /// ⌘1〜⌘9(T58b。ADR-027 の 1)。タブ表示では `position` 番目(1 始まり)のプロジェクトを選び、タイル表示では
+    /// `focus_tile_at` と同じ。変わったときだけ写しを送り `true` を返す。無い番号・既に選んでいるときは何もしない。
+    pub fn focus_number(&self, position: usize) -> bool {
+        let changed = lock(&self.inner.workspace).focus_number(position);
+        if changed {
+            self.notify();
+        }
+        changed
+    }
+
     /// フォーカス中のタイルを拡大する、または拡大を解く(FR-054)。変わったときだけ写しを送り `true` を返す。
     /// タブ表示のとき・フォーカス中のタイルが無いときは何もしない。
     pub fn toggle_tile_maximize(&self) -> bool {
