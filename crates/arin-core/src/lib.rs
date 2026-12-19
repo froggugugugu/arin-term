@@ -20,6 +20,7 @@ pub mod terminal;
 pub mod text;
 pub mod tree;
 pub mod update;
+pub mod web_url;
 pub mod workspace;
 
 /// このクレートの版。

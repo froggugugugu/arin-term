@@ -14,6 +14,7 @@
 // - 選択と真ん中クリック(ADR-020 の 1・2): 選択が変わるたびに、選んだ文字列を全ターミナルで共通の 1 つの入れ物に持つ
 //   (システムのクリップボードには書かない)。真ん中クリックでクリックしたターミナルに貼る。設定が OFF なら持たない
 // - 右クリックのメニュー(ADR-020 の 3): コピーはクリップボードに書き、ペーストはクリップボードを読んで貼る(Rust を通す)
+// - リンク(T61b。ADR-025): ⌘クリックしたリンクの行き先を options.openLink へ渡す(開いてよいかは Rust が決める)
 // - バイト列の入力: surface.onBinary → write_terminal_bytes。文字列の入力と同じ直列の列に入れる(順序を保つ)
 // - 写しとの同期(M2): retain で写しから消えたターミナルを破棄する(タブを閉じた・シェルが終わってタブが閉じた。
 //   状態は exited を経ずに消えることがある)。present で見えるターミナルの並び(タブ表示は 1 枚、タイル表示は
@@ -78,6 +79,11 @@ export interface TerminalManagerOptions {
    * 既定は requestAnimationFrame(無い環境では setTimeout)。テストでは手で流す偽物を渡す。
    */
   scheduleFrame?: Schedule;
+  /**
+   * 本人が ⌘クリックしたリンクの行き先を渡す先(T61b。ADR-025)。main.tsx が actions.openUrl をつなぐ
+   * (Rust が確かめてから既定のブラウザで開き、拒んだら知らせを出す)。渡さなければ何もしない。
+   */
+  openLink?: (url: string) => void;
 }
 
 /** 既定のフレームの予約。 */
@@ -129,6 +135,7 @@ export class TerminalManager {
   readonly #engine: TerminalEngine;
   readonly #backend: TerminalBackend;
   readonly #reportError: (message: string) => void;
+  readonly #openLink: ((url: string) => void) | undefined;
   readonly #entries = new Map<TerminalId, Entry>();
   /** 写しで伝えられた状態の種類(サーフェスを作る前に伝えられたものも持つ)。 */
   readonly #statuses = new Map<TerminalId, TerminalStatus["kind"]>();
@@ -150,6 +157,7 @@ export class TerminalManager {
     this.#engine = engine;
     this.#backend = backend;
     this.#reportError = options.reportError ?? ((message) => console.error(message));
+    this.#openLink = options.openLink;
     this.#fontSizeFrame = createCoalescer(() => this.#applyFontSize(), options.scheduleFrame ?? defaultScheduleFrame);
   }
 
@@ -581,6 +589,9 @@ export class TerminalManager {
     };
     surface.onInput((data) => pushInput([{ kind: "text", data }]));
     surface.onBinary((data) => pushInput([{ kind: "bytes", data: binaryToBytes(data) }]));
+    surface.onOpenLink((url) => {
+      if (!entry.disposed) this.#openLink?.(url);
+    });
     surface.onSelectionChange(() => {
       if (entry.disposed || !this.#middleClickPaste) return;
       const text = surface.getSelection();

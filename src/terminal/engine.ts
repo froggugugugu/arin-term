@@ -30,6 +30,11 @@ export interface TerminalSurface {
    * 文字列の各文字の値(0〜255)が 1 バイトを表す。
    */
   onBinary(listener: (data: string) => void): void;
+  /**
+   * 本人が ⌘ を押しながらリンク(ふつうの文字の http・https の URL か、OSC 8 のリンク)をクリックしたとき、
+   * その行き先を受け取る(T61b。ADR-025)。⌘ の無いクリック・ホバーでは呼ばない。開いてよいかは受け取った側(Rust)が決める。
+   */
+  onOpenLink(listener: (url: string) => void): void;
   /** 行・桁数が変わったときに受け取る(FR-043 のリサイズ追従)。 */
   onResize(listener: (cols: number, rows: number) => void): void;
   /**

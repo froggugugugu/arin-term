@@ -17,6 +17,7 @@ import {
   checkNoHttpClientCrates,
   checkNoNetworkApi,
   checkNetworkOnlyInRelease,
+  checkBrowserOpenOnlyInDesktop,
   checkCodeMirrorImports,
   checkCodeMirrorNoIpc,
   checkMermaidImports,
@@ -42,8 +43,8 @@ describe("違反の無い見本", () => {
     assert.deepEqual(violations.map(formatViolation), []);
   });
 
-  it("16 項目すべてを走らせる", () => {
-    assert.equal(CHECKS.length, 16);
+  it("17 項目すべてを走らせる", () => {
+    assert.equal(CHECKS.length, 17);
   });
 
   it("CLI として実行すると終了コード 0 を返す", () => {
@@ -352,6 +353,18 @@ describe("出力と終了コード", () => {
     assert.equal(result.status, 1);
     assert.match(result.stdout + result.stderr, /html-injection/);
     assert.match(result.stdout + result.stderr, /src\/ui\/Name\.tsx:2/);
+  });
+});
+
+describe("8c. URL を開くのは DesktopPort の実装だけ(ADR-025)", () => {
+  it("desktop の外の openURL と画面の window.open を見つけ_コメントと desktop の中は数えない", () => {
+    const violations = checkBrowserOpenOnlyInDesktop(fixture("browser-open"));
+    assert.deepEqual(places(violations), ["src-tauri/src/open.rs:3", "src/ui/Link.tsx:3"]);
+    assert.ok(violations.every((v) => v.rule === "browser-open"));
+  });
+
+  it("違反の無い見本では何も出さない", () => {
+    assert.deepEqual(checkBrowserOpenOnlyInDesktop(fixture("clean")), []);
   });
 });
 

@@ -30,6 +30,7 @@ use arin_core::ports::fs::{EntryKind, FileSystemPort};
 use arin_core::ports::pasteboard::PasteboardPort;
 use arin_core::project::{ProjectError, ProjectId};
 use arin_core::terminal::{TerminalError, TerminalId};
+use arin_core::web_url::check_web_url;
 use tauri::{AppHandle, Manager, Runtime};
 
 use crate::sessions::{SessionError, SessionRegistry};
@@ -74,6 +75,19 @@ impl Desktop {
                 "Finder で表示できませんでした",
             )
         })
+    }
+
+    /// ターミナルの URL を既定のブラウザで開く(本人の ⌘クリック。T61b。ADR-025)。
+    /// 開くのは `check_web_url` を通した `http`・`https` の URL だけ。
+    ///
+    /// # Errors
+    ///
+    /// 開かなかった理由(知らせに出す短い文。URL は載せない)。
+    pub fn open_url(&self, url: &str) -> Result<(), String> {
+        check_web_url(url).map_err(|reason| reason.message().to_owned())?;
+        self.desktop
+            .open_web_url(url)
+            .map_err(|_| "ブラウザで開けませんでした".to_owned())
     }
 
     /// ファイルを既定のアプリで開く(FR-018)。フォルダ・リンク・実行できるファイル・ルートは開かない。
@@ -491,4 +505,17 @@ pub async fn insert_project_path<R: Runtime>(
     terminal_id: TerminalId,
 ) -> Result<FileOpOutcome, String> {
     on_blocking_thread(app, move |d| d.insert_root_path(&project_id, &terminal_id)).await
+}
+
+/// 本人が ⌘クリックしたターミナルの URL を既定のブラウザで開く(T61b。ADR-025)。画面は URL の文字列を渡すだけで、
+/// 開いてよいかは Rust が決める。拒んだら何も開かず、理由の短い文を返す。
+///
+/// # Errors
+///
+/// 開かなかった理由(短い文)。
+#[tauri::command]
+pub async fn open_url<R: Runtime>(app: AppHandle<R>, url: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || app.state::<Desktop>().open_url(&url))
+        .await
+        .map_err(|_| "ブラウザで開けませんでした".to_owned())?
 }

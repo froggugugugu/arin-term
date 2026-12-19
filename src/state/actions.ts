@@ -74,6 +74,7 @@ export type ActionsBackend = Pick<
   | "openSettingsFile"
   | "dismissUpdateNotice"
   | "openReleasePage"
+  | "openUrl"
   | "setCheckUpdates"
   | "setMiddleClickPaste"
   | "confirmQuit"
@@ -219,6 +220,11 @@ export interface Actions {
   openReleasePage(): Promise<void>;
   /** 新しい版の知らせを閉じる(画面からすぐ消し、Rust の持つ知らせも消す)。 */
   dismissUpdateNotice(): Promise<void>;
+  /**
+   * 本人が ⌘クリックしたターミナルの URL を既定のブラウザで開く(T61b。ADR-025)。開いてよいかは Rust が決める。
+   * 拒まれた理由(http・https でない、ユーザー名を含む など)は知らせに出す(失敗の報告にしない)。
+   */
+  openUrl(url: string): Promise<void>;
 
   // ── ツリー(M3)。開閉・選択は表示中のプロジェクトのツリーに効く ──
   /** フォルダを開く(未読込なら中身を求める。FR-013)。 */
@@ -598,6 +604,13 @@ export function createActions({ ipc, ui, app, tree, treeController, reportError,
     setMiddleClickPaste: (enabled) =>
       run("真ん中クリックの貼り付けを切り替えられなかった", () => ipc.setMiddleClickPaste(enabled)),
     openReleasePage: () => run("Releases のページを開けなかった", () => ipc.openReleasePage()),
+    openUrl: async (url) => {
+      try {
+        await ipc.openUrl(url);
+      } catch (cause) {
+        ui.getState().showTreeNotice(describeError(cause));
+      }
+    },
     dismissUpdateNotice: () => {
       ui.getState().setUpdateNotice(null);
       return run("知らせを閉じられなかった", () => ipc.dismissUpdateNotice());

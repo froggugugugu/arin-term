@@ -35,6 +35,8 @@ export interface FakeSurface extends TerminalSurface {
   emitResize(cols: number, rows: number): void;
   /** 登録されたバイト列の入力の受け取り手へ、xterm.js の onBinary と同じ文字列を流す。 */
   emitBinary(data: string): void;
+  /** ⌘クリックしたリンクの行き先を受け取り手へ流す(xterm.js のリンクの activate で ⌘ を押していたときと同じ)。 */
+  emitOpenLink(url: string): void;
   /** resize に渡された順の行・桁数。 */
   readonly resized: TerminalSize[];
   /** selectAll が呼ばれた回数。 */
@@ -66,6 +68,7 @@ export function createFakeTerminalEngine(): FakeTerminalEngine {
       const resizeListeners: ((cols: number, rows: number) => void)[] = [];
       const binaryListeners: ((data: string) => void)[] = [];
       const selectionListeners: (() => void)[] = [];
+      const linkListeners: ((url: string) => void)[] = [];
       /** 隠しているあいだに覚えた文字の大きさ(XtermSurface と同じく、表示に戻すときに当てる)。 */
       let pendingFontSize: number | null = null;
       const surface: FakeSurface = {
@@ -110,6 +113,12 @@ export function createFakeTerminalEngine(): FakeTerminalEngine {
         },
         onBinary(listener) {
           binaryListeners.push(listener);
+        },
+        onOpenLink(listener) {
+          linkListeners.push(listener);
+        },
+        emitOpenLink(url) {
+          for (const listener of linkListeners) listener(url);
         },
         resize(size) {
           // xterm.js の resize と同じく、変われば寸法の受け取り手へ流す(隠していても変える)。

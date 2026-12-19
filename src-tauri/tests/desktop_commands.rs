@@ -207,6 +207,7 @@ enum DesktopCall {
     Reveal(PathBuf),
     Open(PathBuf),
     Page(String),
+    Url(String),
 }
 
 /// Finder もアプリも開かず、頼まれたパスと呼ばれたスレッドを記録する。`fail` を入れると次の 1 回をその失敗にする。
@@ -245,6 +246,10 @@ impl DesktopPort for FakeDesktop {
 
     fn open_release_page(&self, url: &str) -> Result<(), DesktopError> {
         self.record(DesktopCall::Page(url.to_owned()))
+    }
+
+    fn open_web_url(&self, url: &str) -> Result<(), DesktopError> {
+        self.record(DesktopCall::Url(url.to_owned()))
     }
 }
 
@@ -1403,6 +1408,68 @@ fn クリップボードの文字列を読み書きし_真ん中クリックの�
     assert!(snapshot(handle, window).middle_click_paste);
 }
 
+/// ターミナルの URL の ⌘クリック(T61b。ADR-025): 検査を通した URL だけを偽のポートに渡し、ほかは理由を返して渡さない。
+fn url_は検査を通したものだけをブラウザの口に渡し_ほかは理由を返す(
+    handle: &AppHandle<MockRuntime>,
+    window: &WebviewWindow<MockRuntime>,
+    ctx: &Ctx,
+) {
+    ctx.desktop.clear();
+    call(
+        handle,
+        window,
+        "open_url",
+        json!({ "url": "https://example.com/a?b=c" }),
+    )
+    .expect("開けなかった");
+    assert_eq!(
+        ctx.desktop.calls(),
+        vec![DesktopCall::Url("https://example.com/a?b=c".to_owned())]
+    );
+    assert_ne!(
+        lock(&ctx.desktop.threads).first().copied(),
+        Some(ctx.main_thread),
+        "ブラウザへの受け渡しはコマンドの受け口のスレッドの外で行う"
+    );
+
+    ctx.desktop.clear();
+    for (url, reason) in [
+        (
+            "file:///etc/passwd",
+            "http・https のほかの URL は開きません",
+        ),
+        (
+            "javascript:alert(1)",
+            "http・https のほかの URL は開きません",
+        ),
+        (
+            "https://user:pass@example.com/",
+            "ユーザー名やパスワードを含む URL は開きません",
+        ),
+        (
+            "https://example.com/\u{202e}gpj",
+            "URL に空白や見えない文字が含まれるため開きませんでした",
+        ),
+    ] {
+        let err =
+            call(handle, window, "open_url", json!({ "url": url })).expect_err("拒まなかった");
+        assert_eq!(err, json!(reason), "{url}");
+    }
+    assert!(ctx.desktop.calls().is_empty(), "拒んだ URL を渡した");
+
+    // OS が受け付けなかったときは短い文を返す(URL を載せない)
+    *lock(&ctx.desktop.fail) = Some(DesktopError::Failed("x".to_owned()));
+    let err = call(
+        handle,
+        window,
+        "open_url",
+        json!({ "url": "https://example.com/" }),
+    )
+    .expect_err("失敗にならなかった");
+    assert_eq!(err, json!("ブラウザで開けませんでした"));
+    ctx.desktop.clear();
+}
+
 const CHECKS: &[(&str, Check)] = &[
     (
         "相対パスのコピーで_src/a_b.ts_がペーストボードに入る",
@@ -1463,6 +1530,10 @@ const CHECKS: &[(&str, Check)] = &[
     (
         "クリップボードの文字列を読み書きし_真ん中クリックの切替は写しに出る",
         クリップボードの文字列を読み書きし_真ん中クリックの切替は写しに出る,
+    ),
+    (
+        "url_は検査を通したものだけをブラウザの口に渡し_ほかは理由を返す",
+        url_は検査を通したものだけをブラウザの口に渡し_ほかは理由を返す,
     ),
 ];
 

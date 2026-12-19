@@ -470,6 +470,7 @@ pub fn builder_with_settings_watcher<R: Runtime>(
             commands::desktop::copy_entry_paths,
             commands::desktop::insert_entry_path,
             commands::desktop::insert_project_path,
+            commands::desktop::open_url,
             commands::editor::open_document,
             commands::editor::save_document,
             commands::editor::check_document,

@@ -118,6 +118,11 @@ export interface CommandMap {
   write_clipboard_text: { args: { text: string }; result: null };
   /** クリップボードのプレーンテキスト(ターミナルの右クリックの「ペースト」)。無ければ空の文字列。 */
   read_clipboard_text: { args: undefined; result: string };
+  /**
+   * 本人が ⌘クリックしたターミナルの URL を既定のブラウザで開く(T61b。ADR-025)。開いてよいか(http・https だけ、
+   * ホストがある、ユーザー名を含まない、見えない文字を含まない、長さの上限)は Rust が決め、拒んだら理由の文で失敗する。
+   */
+  open_url: { args: { url: string }; result: null };
   next_tile_page: { args: undefined; result: null };
   previous_tile_page: { args: undefined; result: null };
   /** terminalId を渡すと、そのタイルにフォーカスしてから拡大する(タイトルバーのダブルクリック)。閉じたタイルなら何もしない。 */
@@ -420,6 +425,8 @@ export interface ArinIpc {
   writeClipboardText(text: string): Promise<void>;
   /** クリップボードのプレーンテキストを読む(ターミナルの右クリックの「ペースト」)。無ければ空の文字列。 */
   readClipboardText(): Promise<string>;
+  /** ターミナルの URL を既定のブラウザで開く(⌘クリック。T61b)。拒まれたら理由の文で失敗する。 */
+  openUrl(url: string): Promise<void>;
   /**
    * フォルダの中身を問い合わせる(ツリーの展開)。path はルート基準の相対パスで、ルートは空の文字列。
    * Rust が除外(隠しファイル表示が OFF のとき)と並び順を当てて返す。プロジェクトやフォルダが見つからなければ notFound、
@@ -664,6 +671,7 @@ export function createIpc(transport: IpcTransport): ArinIpc {
     setMiddleClickPaste: (enabled) => done(invoke("set_middle_click_paste", { enabled })),
     writeClipboardText: (text) => done(invoke("write_clipboard_text", { text })),
     readClipboardText: () => invoke("read_clipboard_text", undefined),
+    openUrl: (url) => done(invoke("open_url", { url })),
     listDirectory: (projectId, path) => invoke("list_directory", { projectId, path }),
     newTerminalAt: (projectId, path) => invoke("new_terminal_at", { projectId, path }),
     setShowHidden: (projectId, showHidden) => done(invoke("set_show_hidden", { projectId, showHidden })),

@@ -1067,6 +1067,30 @@ describe("actions(並べ替えとタブをまとめて閉じる。ADR-019)", () 
     });
   });
 
+  it("⌘クリックした URL をそのまま open_url に送り_拒まれた理由を知らせに出す(T61b)", async () => {
+    let fail = false;
+    const { fake, errors, actions, ui } = setup({
+      open_url: () => {
+        if (fail) throw "http・https のほかの URL は開きません";
+        return null;
+      },
+    });
+
+    await actions.openUrl("https://example.com/a?b=c");
+    expect(fake.calls.filter((c) => c.command === "open_url").map((c) => c.args)).toEqual([
+      { url: "https://example.com/a?b=c" },
+    ]);
+    expect(ui.getState().treeNotice).toBeNull();
+
+    fail = true;
+    await actions.openUrl("file:///etc/passwd");
+    expect(ui.getState().treeNotice).toMatchObject({
+      message: "http・https のほかの URL は開きません",
+      projectId: null,
+    });
+    expect(errors).toEqual([]);
+  });
+
   it("タブ名の変更は入力をそのまま送り_受け付けられなかった理由を知らせに出す(T57d)", async () => {
     let fail = false;
     const { fake, errors, actions, ui } = setup({

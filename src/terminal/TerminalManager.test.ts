@@ -1817,3 +1817,32 @@ describe("TerminalManager(選択と真ん中クリック・右クリックのメ
 function setupWith(read: () => string) {
   return setup({ read_clipboard_text: () => read() });
 }
+
+describe("TerminalManager(リンクの ⌘クリック。T61b、ADR-025)", () => {
+  it("⌘クリックしたリンクの行き先を openLink へ渡し_Rust のコマンドは自分では呼ばない", () => {
+    const engine = createFakeTerminalEngine();
+    const fake = createFakeIpc();
+    const opened: string[] = [];
+    const manager = new TerminalManager(engine, createIpc(fake.transport), { openLink: (url) => opened.push(url) });
+    manager.getOrCreate("t1");
+    engine.created[0]?.emitOpenLink("https://example.com/a?b=c");
+    expect(opened).toEqual(["https://example.com/a?b=c"]);
+    expect(commands(fake)).not.toContain("open_url");
+  });
+
+  it("破棄したターミナルのリンクは渡さず_openLink が無ければ何もしない", () => {
+    const engine = createFakeTerminalEngine();
+    const fake = createFakeIpc();
+    const opened: string[] = [];
+    const manager = new TerminalManager(engine, createIpc(fake.transport), { openLink: (url) => opened.push(url) });
+    manager.getOrCreate("t1");
+    const surface = engine.created[0];
+    manager.dispose("t1");
+    surface?.emitOpenLink("https://example.com/");
+    expect(opened).toEqual([]);
+
+    const { engine: other, manager: plain } = setup();
+    plain.getOrCreate("t2");
+    expect(() => other.created[0]?.emitOpenLink("https://example.com/")).not.toThrow();
+  });
+});

@@ -900,6 +900,43 @@ export function checkNetworkOnlyInRelease(root) {
   return violations;
 }
 
+/**
+ * 8c. 既定のブラウザ(や既定のアプリ)に URL を渡すのは `crates/arin-platform/src/desktop/` の `DesktopPort` の実装だけ
+ * (ADR-018・ADR-025)。Rust のほかの場所に `openURL` を書かない(URL の検査を通らない経路を作らない)。
+ * 画面のソースに `window.open`・`location.assign`・`location.replace` を書かない(URL は Rust の `open_url` に渡す)。
+ * コメントと文字列は見ない。
+ * @returns {Violation[]}
+ */
+export function checkBrowserOpenOnlyInDesktop(root) {
+  const rule = "browser-open";
+  const allowed = "crates/arin-platform/src/desktop/";
+  const violations = [];
+  const dirs = ["crates", "src-tauri/src"].map((d) => path.join(root, d)).filter((d) => fs.existsSync(d));
+  for (const dir of dirs) {
+    for (const file of walk(dir).filter((f) => f.endsWith(".rs"))) {
+      const rel = toPosix(path.relative(root, file));
+      if (rel.startsWith(allowed) || /\/tests\//.test(rel) || rel.includes("/target/")) continue;
+      const src = fs.readFileSync(file, "utf8");
+      const lines = src.split("\n");
+      stripRust(src)
+        .split("\n")
+        .forEach((code, i) => {
+          if (/\bopenURL\b/.test(code)) {
+            violations.push(
+              violation(rule, rel, i + 1, (lines[i] ?? "").trim(), `openURL は ${allowed} だけで使う(URL を開くのは DesktopPort の口だけ。ADR-025)`),
+            );
+          }
+        });
+    }
+  }
+  const frontend = checkForbiddenPatterns(root, rule, [
+    ["window.open", /\bwindow\s*\.\s*open\b/g],
+    ["location.assign", /\blocation\s*\.\s*assign\b/g],
+    ["location.replace", /\blocation\s*\.\s*replace\b/g],
+  ]);
+  return [...violations, ...frontend];
+}
+
 /** 9. 画面のソースに innerHTML・outerHTML・insertAdjacentHTML・document.write・dangerouslySetInnerHTML が無いこと(§12)。 */
 export function checkNoHtmlInjection(root) {
   return checkForbiddenPatterns(root, "html-injection", [
@@ -1090,6 +1127,7 @@ export const CHECKS = [
   { id: "http-client-crate", title: "HTTP クライアントのクレートが無い", run: checkNoHttpClientCrates },
   { id: "network-api", title: "画面のソースに通信の API が無い", run: checkNoNetworkApi },
   { id: "network-process", title: "Rust の通信は新しい版の確認だけ", run: checkNetworkOnlyInRelease },
+  { id: "browser-open", title: "URL を開くのは DesktopPort の実装だけ", run: checkBrowserOpenOnlyInDesktop },
   { id: "html-injection", title: "画面のソースに HTML の差し込みが無い", run: checkNoHtmlInjection },
   { id: "csp-connect-src", title: "CSP の connect-src が制限されている", run: checkCspConnectSrc },
   { id: "csp-script-style", title: "CSP のスクリプトが自アプリだけ、スタイルが自アプリとインラインだけ", run: checkCspScriptStyle },

@@ -463,6 +463,7 @@ const DEFAULT_REPLIES: TauriMockConfig = {
   set_middle_click_paste: { ok: null },
   write_clipboard_text: { ok: null },
   read_clipboard_text: { ok: "" },
+  open_url: { ok: null },
   list_directory: { ok: { kind: "listed", entries: [] } },
   new_terminal_at: { ok: "terminal-new" },
   set_show_hidden: { ok: null },

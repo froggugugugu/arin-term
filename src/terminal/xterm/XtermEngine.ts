@@ -8,12 +8,13 @@ import "./XtermEngine.css";
 
 import { FitAddon } from "@xterm/addon-fit";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
-import { Terminal } from "@xterm/xterm";
+import { type ILink, Terminal } from "@xterm/xterm";
 
 import { DEFAULT_SHORTCUT_TABLE } from "../../logic/keys/defaultShortcuts";
 import { terminalKeyOwner } from "../../logic/keys/keyOwner";
 import { isShiftEnter, newlineInput } from "../../logic/keys/newline";
 import type { ShortcutTable } from "../../logic/keys/shortcutTable";
+import { type CellText, findUrlRanges } from "../../logic/terminal/urlRanges";
 import type { SurfaceOptions, TerminalEngine, TerminalId, TerminalSize, TerminalSurface } from "../engine";
 
 /** スクロールバックの行数(FR-043、PRD C-09 で確定)。 */
@@ -21,6 +22,12 @@ export const SCROLLBACK_LINES = 10_000;
 
 /** xterm.js の地の色(完全な透明)。 */
 const TRANSPARENT = "#00000000";
+
+/** URL を探すために上下へたどる、折り返しでつながった行の上限(長い出力でホバーのたびに重くしない)。 */
+const MAX_LINK_ROWS = 64;
+
+/** リンクを開くのは ⌘ を押しながらのクリックだけ(ほかの修飾キーは問わない)。 */
+const isOpenClick = (event: MouseEvent) => event.metaKey;
 
 export interface XtermEngineOptions {
   /**
@@ -52,6 +59,10 @@ class XtermSurface implements TerminalSurface {
   #disposed = false;
   /** 隠しているあいだに求められた文字の大きさ。表示に戻すときに当てる(ADR-013 の 3)。 */
   #pendingFontSize: number | null = null;
+  /** ⌘クリックしたリンクの行き先を受け取る(T61b)。 */
+  readonly #linkListeners: ((url: string) => void)[] = [];
+  /** リンクの上にいるあいだ、行き先を出す小さな札(React の外。xterm.js の要素の中に置く)。 */
+  readonly #linkHint: HTMLElement;
 
   constructor(getShortcuts: () => ShortcutTable, options: SurfaceOptions) {
     // xterm.js の要素を入れる箱。UI はこの箱を置き場所に入れるだけ(ADR-003)。
@@ -73,6 +84,14 @@ class XtermSurface implements TerminalSurface {
       theme: { background: TRANSPARENT },
       // 指定が無ければ xterm.js の既定(15。ADR-013 の 1 の既定と同じ)のまま。
       ...(options.fontSize === undefined ? {} : { fontSize: options.fontSize }),
+      // OSC 8 のリンク(T61b。ADR-025)。xterm.js の既定(confirm と window.open)は使わない。表示の文字と行き先が
+      // 違いうるので、上にいるあいだ行き先を札に出し、⌘クリックのときだけ行き先を外へ渡す(開いてよいかは Rust が決める)。
+      linkHandler: {
+        allowNonHttpProtocols: false,
+        activate: (event, uri) => this.#activateLink(event, uri),
+        hover: (_event, uri) => this.#showLinkHint(uri),
+        leave: () => this.#hideLinkHint(),
+      },
     });
     this.#terminal.loadAddon(this.#fitAddon);
     this.#terminal.loadAddon(new Unicode11Addon());
@@ -93,6 +112,79 @@ class XtermSurface implements TerminalSurface {
       return terminalKeyOwner(getShortcuts(), event) === "terminal";
     });
     this.#terminal.open(this.element);
+    // ふつうの文字の URL(T61b)。折り返しでつながった行をまとめて探す。
+    this.#terminal.registerLinkProvider({
+      provideLinks: (y, callback) => callback(this.#linksAt(y)),
+    });
+    this.#linkHint = document.createElement("div");
+    // xterm-hover: 札の上のマウスの動きをリンクの判定に回さない(xterm.js の約束)
+    this.#linkHint.className = "xterm-hover arin-link-hint";
+    this.#linkHint.hidden = true;
+    (this.#terminal.element ?? this.element).appendChild(this.#linkHint);
+  }
+
+  /** 1 から数えた行 y を含む論理行(折り返しでつながった行)の URL のうち、行 y にかかるもの。 */
+  #linksAt(y: number): ILink[] | undefined {
+    if (this.#disposed) return undefined;
+    const buffer = this.#terminal.buffer.active;
+    const row = y - 1;
+    if (buffer.getLine(row) === undefined) return undefined;
+    let first = row;
+    while (first > 0 && row - first < MAX_LINK_ROWS && buffer.getLine(first)?.isWrapped === true) first -= 1;
+    let last = row;
+    while (last - first < MAX_LINK_ROWS && buffer.getLine(last + 1)?.isWrapped === true) last += 1;
+    const rows: CellText[][] = [];
+    const cell = buffer.getNullCell();
+    for (let r = first; r <= last; r += 1) {
+      const line = buffer.getLine(r);
+      const cells: CellText[] = [];
+      for (let x = 0; line !== undefined && x < line.length; x += 1) {
+        const c = line.getCell(x, cell);
+        cells.push({ chars: c?.getChars() ?? "", width: c?.getWidth() ?? 1 });
+      }
+      rows.push(cells);
+    }
+    const links = findUrlRanges(rows)
+      .map((range) => ({
+        ...range,
+        start: { x: range.start.x, y: range.start.y + first + 1 },
+        end: { x: range.end.x, y: range.end.y + first + 1 },
+      }))
+      .filter((range) => range.start.y <= y && y <= range.end.y)
+      .map(
+        (range): ILink => ({
+          range: { start: range.start, end: range.end },
+          text: range.url,
+          activate: (event, text) => this.#activateLink(event, text),
+          hover: (_event, text) => this.#showLinkHint(text),
+          leave: () => this.#hideLinkHint(),
+        }),
+      );
+    return links.length === 0 ? undefined : links;
+  }
+
+  /** ⌘クリックなら行き先を受け取り手へ渡す。⌘ の無いクリックは何もしない(選択などは xterm.js の既定のまま)。 */
+  #activateLink(event: MouseEvent, url: string): void {
+    if (this.#disposed || !isOpenClick(event)) return;
+    this.#hideLinkHint();
+    for (const listener of this.#linkListeners) listener(url);
+  }
+
+  #showLinkHint(url: string): void {
+    if (this.#disposed) return;
+    const target = document.createElement("span");
+    target.className = "arin-link-hint__url";
+    target.textContent = url;
+    const how = document.createElement("span");
+    how.className = "arin-link-hint__how";
+    how.textContent = "⌘クリックで開く";
+    this.#linkHint.replaceChildren(target, how);
+    this.#linkHint.hidden = false;
+  }
+
+  #hideLinkHint(): void {
+    this.#linkHint.hidden = true;
+    this.#linkHint.replaceChildren();
   }
 
   write(data: Uint8Array): Promise<number> {
@@ -115,6 +207,10 @@ class XtermSurface implements TerminalSurface {
 
   onBinary(listener: (data: string) => void): void {
     this.#terminal.onBinary(listener);
+  }
+
+  onOpenLink(listener: (url: string) => void): void {
+    this.#linkListeners.push(listener);
   }
 
   onResize(listener: (cols: number, rows: number) => void): void {
