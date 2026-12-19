@@ -359,8 +359,20 @@ describe("出力と終了コード", () => {
 describe("8c. URL を開くのは DesktopPort の実装だけ(ADR-025)", () => {
   it("desktop の外の openURL と画面の window.open を見つけ_コメントと desktop の中は数えない", () => {
     const violations = checkBrowserOpenOnlyInDesktop(fixture("browser-open"));
-    assert.deepEqual(places(violations), ["src-tauri/src/open.rs:3", "src/ui/Link.tsx:3"]);
+    assert.deepEqual(places(violations), [
+      "crates/arin-other/src/variants.rs:3",
+      "crates/arin-other/src/variants.rs:4",
+      "src-tauri/src/open.rs:3",
+      "src/ui/Link.tsx:3",
+    ]);
     assert.ok(violations.every((v) => v.rule === "browser-open"));
+  });
+
+  it("openURL_configuration_completionHandler・openURLs… など openURL で始まる呼び出しも見つける", () => {
+    const violations = checkBrowserOpenOnlyInDesktop(fixture("browser-open"));
+    assert.ok(places(violations).includes("crates/arin-other/src/variants.rs:3"));
+    assert.ok(places(violations).includes("crates/arin-other/src/variants.rs:4"));
+    assert.ok(!places(violations).some((p) => p.startsWith("crates/arin-platform/src/desktop/")));
   });
 
   it("違反の無い見本では何も出さない", () => {

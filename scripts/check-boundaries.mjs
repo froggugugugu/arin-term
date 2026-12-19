@@ -902,7 +902,8 @@ export function checkNetworkOnlyInRelease(root) {
 
 /**
  * 8c. 既定のブラウザ(や既定のアプリ)に URL を渡すのは `crates/arin-platform/src/desktop/` の `DesktopPort` の実装だけ
- * (ADR-018・ADR-025)。Rust のほかの場所に `openURL` を書かない(URL の検査を通らない経路を作らない)。
+ * (ADR-018・ADR-025)。Rust のほかの場所に `openURL` で始まる呼び出し(`openURL_configuration_completionHandler`・`openURLs…` も)を書かない
+ * (URL の検査を通らない経路を作らない)。
  * 画面のソースに `window.open`・`location.assign`・`location.replace` を書かない(URL は Rust の `open_url` に渡す)。
  * コメントと文字列は見ない。
  * @returns {Violation[]}
@@ -921,7 +922,7 @@ export function checkBrowserOpenOnlyInDesktop(root) {
       stripRust(src)
         .split("\n")
         .forEach((code, i) => {
-          if (/\bopenURL\b/.test(code)) {
+          if (/\bopenURL/.test(code)) {
             violations.push(
               violation(rule, rel, i + 1, (lines[i] ?? "").trim(), `openURL は ${allowed} だけで使う(URL を開くのは DesktopPort の口だけ。ADR-025)`),
             );
