@@ -179,9 +179,9 @@
 
 - **やったこと**: M6 を `PLAN_m6-polish.md` に分解し直し、決定を ADR-024 に記録した(T55a)。T57a(カードとタブのアテンションの印)・T59d(複数のパスを改行区切りでコピー)・T58a(表示名の変更)・T57b(実行中の印)・T57e(ブランチ名)・T59a(展開状態の保存と復元)・T59b(最近変わった項目の目印 30 秒)・T57c(タブ名に前面のプロセス名)・T57d(タブ名を手で変える)・T59c(絞り込み)・T59e(複製)を実装した。ブランチ `feat/m6-polish`(下書きの PR #37)
 - **同じ日の別件**: 週次のセキュリティ検査の指摘を直す PR #36(dompurify 3.5.1、serde_json 1.0.157、url 2.5.9 ほか)は CI 成功、本人のマージ待ち。ライセンスの PR #35 は #36 で置き換わるので閉じる予定(未実施)
-- **検証**: 手元で `npm run lint` 終了コード 0、`npx vitest run` 60 ファイル 903 件合格。コミット `19f81fe` の CI(lint・単体と結合のテスト・ビルド・E2E)は成功。修正後の `3c73732` の CI は記録の時点で実行中。照合(verifier)PASS・gap なし、コードレビュー MUST 0・SHOULD 4・CONSIDER 4、セキュリティ監査 CRITICAL 0・HIGH 0・MEDIUM 1・LOW 3・INFO 6(`output/reports/security/SECURITY_m6-polish.md`)。MEDIUM・SHOULD 4 件・LOW 2 件・照合の知らせ 2 件は直した
+- **検証**: 手元で `npm run lint` 終了コード 0、`npx vitest run` 60 ファイル 903 件合格。コミット `19f81fe` の CI(lint・単体と結合のテスト・ビルド・E2E)は成功。修正後の `3c73732` の CI も成功。照合(verifier)PASS・gap なし、コードレビュー MUST 0・SHOULD 4・CONSIDER 4、セキュリティ監査 CRITICAL 0・HIGH 0・MEDIUM 1・LOW 3・INFO 6(`output/reports/security/SECURITY_m6-polish.md`)。MEDIUM・SHOULD 4 件・LOW 2 件・照合の知らせ 2 件は直した
 - **手元で確かめられなかったこと**: Playwright 1.65.2 の WebKit がこの Mac でマウスの座標をずらすため、クリックを使う E2E は CI だけ。`src-tauri/tests/root_follow.rs` の後片付けの時間のテストは負荷が高いと `cargo test --workspace` の中で落ちる(単独と CI では通る)。実アプリ(`npm run app`・`smoke`・`perf`)は回していない
-- **未完了 / 申し送り**: `3c73732` の CI の結果。本人の実機の確認(`output/reports/test/M6_acceptance.md` の (1)〜(13))。止めた T58b・T61a・T61b・T56a・T56b・T60a・T59f・T57f(ADR-024 §3)。T62a は未着手。直していない: `gitdir:` の先が遅い共有だと見回りが待ちうる(`docs/development-patterns.md` に記載)、再リンクの直後に前のブランチ名が 1 秒出うる。Dependabot の #31・#27・#33・#26 は本人が見る
+- **未完了 / 申し送り**: 本人の実機の確認(`output/reports/test/M6_acceptance.md` の (1)〜(13))。止めた T58b・T61a・T61b・T56a・T56b・T60a・T59f・T57f(ADR-024 §3)。T62a は未着手。直していない: `gitdir:` の先が遅い共有だと見回りが待ちうる(`docs/development-patterns.md` に記載)、再リンクの直後に前のブランチ名が 1 秒出うる。Dependabot の #31・#27・#33・#26 は本人が見る
 - **判断・却下した案**: 【要確認】4・6・7 は A で仮に進めた(6 はキーなし、入力欄はツリーの下端の帯)。名前は 100 文字まで、切り離した HEAD は先頭 7 桁、絞り込みは開いているフォルダの中だけ、複製は複数選択で無効・番号は 1000 まで、展開状態は 200 件まで(いずれも【仮定】。`M6_acceptance.md`)。見送り: Finder へのドラッグ、⌘Z、Quick Look。法務の確認は依存を足していないので行っていない
 
 ### 2026-12-07 — カードをターミナルへドラッグしてルートのパスを挿入(ADR-023)
