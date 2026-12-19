@@ -1,7 +1,7 @@
 // テスト用の偽のターミナルエンジン。作ったサーフェスと、サーフェスへの操作を記録する。
 // xterm.js も DOM も使わない(Vitest は node の環境で動く)。
 
-import type { TerminalEngine, TerminalId, TerminalSize, TerminalSurface } from "../terminal/engine";
+import type { FindResults, TerminalEngine, TerminalId, TerminalSize, TerminalSurface } from "../terminal/engine";
 
 export interface FakeSurface extends TerminalSurface {
   readonly id: TerminalId;
@@ -37,6 +37,14 @@ export interface FakeSurface extends TerminalSurface {
   emitBinary(data: string): void;
   /** ⌘クリックしたリンクの行き先を受け取り手へ流す(xterm.js のリンクの activate で ⌘ を押していたときと同じ)。 */
   emitOpenLink(url: string): void;
+  /** 検索のキーを押したことにして、受け取り手へ流す。 */
+  emitFindRequested(): void;
+  /** 検索の結果を受け取り手へ流す。 */
+  emitFindResults(results: FindResults): void;
+  /** findNext・findPrevious・clearFind の呼び出しの記録。 */
+  readonly findCalls: { readonly kind: "next" | "previous" | "clear"; readonly query?: string; readonly incremental?: boolean }[];
+  /** findNext・findPrevious が返す値(既定は true)。 */
+  findFound: boolean;
   /** resize に渡された順の行・桁数。 */
   readonly resized: TerminalSize[];
   /** selectAll が呼ばれた回数。 */
@@ -69,6 +77,8 @@ export function createFakeTerminalEngine(): FakeTerminalEngine {
       const binaryListeners: ((data: string) => void)[] = [];
       const selectionListeners: (() => void)[] = [];
       const linkListeners: ((url: string) => void)[] = [];
+      const findRequestListeners: (() => void)[] = [];
+      const findResultListeners: ((results: FindResults) => void)[] = [];
       /** 隠しているあいだに覚えた文字の大きさ(XtermSurface と同じく、表示に戻すときに当てる)。 */
       let pendingFontSize: number | null = null;
       const surface: FakeSurface = {
@@ -119,6 +129,31 @@ export function createFakeTerminalEngine(): FakeTerminalEngine {
         },
         emitOpenLink(url) {
           for (const listener of linkListeners) listener(url);
+        },
+        findCalls: [],
+        findFound: true,
+        onFindRequested(listener) {
+          findRequestListeners.push(listener);
+        },
+        onFindResults(listener) {
+          findResultListeners.push(listener);
+        },
+        emitFindRequested() {
+          for (const listener of findRequestListeners) listener();
+        },
+        emitFindResults(results) {
+          for (const listener of findResultListeners) listener(results);
+        },
+        findNext(query, options = {}) {
+          surface.findCalls.push({ kind: "next", query, incremental: options.incremental ?? false });
+          return query !== "" && surface.findFound;
+        },
+        findPrevious(query) {
+          surface.findCalls.push({ kind: "previous", query });
+          return query !== "" && surface.findFound;
+        },
+        clearFind() {
+          surface.findCalls.push({ kind: "clear" });
         },
         resize(size) {
           // xterm.js の resize と同じく、変われば寸法の受け取り手へ流す(隠していても変える)。

@@ -14,6 +14,12 @@ export interface TerminalSize {
   readonly cols: number;
 }
 
+/** スクロールバックの検索の結果(T61a)。index は今の一致の位置(0 から)。数が多すぎて位置を出せないときは -1。 */
+export interface FindResults {
+  readonly index: number;
+  readonly count: number;
+}
+
 /** ターミナル 1 枚ぶんの表示と入出力。1 つの ID に 1 つ。 */
 export interface TerminalSurface {
   /** 置き場所に入れる要素。React の管理の外に置き、再描画で作り直さない(ADR-003)。 */
@@ -35,6 +41,22 @@ export interface TerminalSurface {
    * その行き先を受け取る(T61b。ADR-025)。⌘ の無いクリック・ホバーでは呼ばない。開いてよいかは受け取った側(Rust)が決める。
    */
   onOpenLink(listener: (url: string) => void): void;
+  /**
+   * 本人がこのターミナルの上で検索のキー(表の `terminal.find`。既定 ⌘F)を押したときに受け取る(T61a)。
+   * キーは xterm.js に処理させない。
+   */
+  onFindRequested(listener: () => void): void;
+  /**
+   * スクロールバックと画面の中で query の次の一致を探し、選んで見える位置へ送る(T61a)。一致の全部を強調する。
+   * incremental なら今の一致を広げられる限り広げる(打つたびの検索)。見つかれば true。空の文字列・破棄の後は false。
+   */
+  findNext(query: string, options?: { readonly incremental?: boolean }): boolean;
+  /** 前の一致を探す(findNext と同じ)。 */
+  findPrevious(query: string): boolean;
+  /** 検索の強調と選択を消す。 */
+  clearFind(): void;
+  /** 検索の結果(今の位置と数)が変わったときに受け取る。 */
+  onFindResults(listener: (results: FindResults) => void): void;
   /** 行・桁数が変わったときに受け取る(FR-043 のリサイズ追従)。 */
   onResize(listener: (cols: number, rows: number) => void): void;
   /**

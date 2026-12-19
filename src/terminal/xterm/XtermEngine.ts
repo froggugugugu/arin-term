@@ -7,6 +7,7 @@ import "@xterm/xterm/css/xterm.css";
 import "./XtermEngine.css";
 
 import { FitAddon } from "@xterm/addon-fit";
+import { SearchAddon } from "@xterm/addon-search";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { type ILink, Terminal } from "@xterm/xterm";
 
@@ -14,8 +15,16 @@ import { DEFAULT_SHORTCUT_TABLE } from "../../logic/keys/defaultShortcuts";
 import { terminalKeyOwner } from "../../logic/keys/keyOwner";
 import { isShiftEnter, newlineInput } from "../../logic/keys/newline";
 import type { ShortcutTable } from "../../logic/keys/shortcutTable";
+import { findDecorations } from "../../logic/terminal/findDecorations";
 import { type CellText, findUrlRanges } from "../../logic/terminal/urlRanges";
-import type { SurfaceOptions, TerminalEngine, TerminalId, TerminalSize, TerminalSurface } from "../engine";
+import type {
+  FindResults,
+  SurfaceOptions,
+  TerminalEngine,
+  TerminalId,
+  TerminalSize,
+  TerminalSurface,
+} from "../engine";
 
 /** スクロールバックの行数(FR-043、PRD C-09 で確定)。 */
 export const SCROLLBACK_LINES = 10_000;
@@ -53,6 +62,9 @@ class XtermSurface implements TerminalSurface {
   readonly element: HTMLElement;
   readonly #terminal: Terminal;
   readonly #fitAddon = new FitAddon();
+  /** スクロールバックの検索(T61a。@xterm/addon-search)。 */
+  readonly #searchAddon = new SearchAddon();
+  readonly #findRequestListeners: (() => void)[] = [];
   /** 取り込みの完了を待っている write。破棄のときに 0 で解決する。 */
   readonly #pending = new Set<(bytes: number) => void>();
   #visible = true;
@@ -94,6 +106,7 @@ class XtermSurface implements TerminalSurface {
       },
     });
     this.#terminal.loadAddon(this.#fitAddon);
+    this.#terminal.loadAddon(this.#searchAddon);
     this.#terminal.loadAddon(new Unicode11Addon());
     this.#terminal.unicode.activeVersion = "11";
     // 表の受け口がメニューの項目・「編集」の項目のキー(⌘C・⌘V など)は xterm.js に処理させず、取り消しもしない。
@@ -109,7 +122,16 @@ class XtermSurface implements TerminalSurface {
         }
         return false;
       }
-      return terminalKeyOwner(getShortcuts(), event) === "terminal";
+      const owner = terminalKeyOwner(getShortcuts(), event);
+      if (owner === "find") {
+        // 検索のキー(表の terminal.find。T61a)。押し下げのときだけ帯を開き、xterm.js には渡さない。
+        if (event.type === "keydown") {
+          event.preventDefault();
+          for (const listener of this.#findRequestListeners) listener();
+        }
+        return false;
+      }
+      return owner === "terminal";
     });
     this.#terminal.open(this.element);
     // ふつうの文字の URL(T61b)。折り返しでつながった行をまとめて探す。
@@ -207,6 +229,38 @@ class XtermSurface implements TerminalSurface {
 
   onBinary(listener: (data: string) => void): void {
     this.#terminal.onBinary(listener);
+  }
+
+  onFindRequested(listener: () => void): void {
+    this.#findRequestListeners.push(listener);
+  }
+
+  findNext(query: string, options: { readonly incremental?: boolean } = {}): boolean {
+    if (this.#disposed || query === "") return false;
+    return this.#searchAddon.findNext(query, { incremental: options.incremental ?? false, decorations: this.#decorations() });
+  }
+
+  findPrevious(query: string): boolean {
+    if (this.#disposed || query === "") return false;
+    return this.#searchAddon.findPrevious(query, { decorations: this.#decorations() });
+  }
+
+  clearFind(): void {
+    if (this.#disposed) return;
+    this.#searchAddon.clearDecorations();
+    this.#terminal.clearSelection();
+  }
+
+  onFindResults(listener: (results: FindResults) => void): void {
+    this.#searchAddon.onDidChangeResults(({ resultIndex, resultCount }) =>
+      listener({ index: resultIndex, count: resultCount }),
+    );
+  }
+
+  /** 一致の色(トークンから。ライト・ダークで替わるので、探すたびに読む)。 */
+  #decorations() {
+    const style = getComputedStyle(this.element.ownerDocument.documentElement);
+    return findDecorations((name) => style.getPropertyValue(name));
   }
 
   onOpenLink(listener: (url: string) => void): void {

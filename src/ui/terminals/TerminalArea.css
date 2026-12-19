@@ -215,6 +215,8 @@
 
 /* 表示中のターミナル。地はターミナルの背景色(下端の 1 行に満たない余りを目立たせない)。 */
 .terminal-area__panel {
+  /* 検索の帯(T61a)を右上に置くための基準 */
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -246,4 +248,89 @@
 
 .terminals-empty__body p {
   margin: 0;
+}
+
+/*
+ * ターミナルの検索の帯(T61a)。右上に小さく浮かべる(macOS の検索欄にならう: 細い枠の入力欄と、前へ・次へ・閉じるの
+ * 小さなボタン)。色はメニューとフィールドのトークンで、ライト・ダークに追従する。
+ */
+.terminal-find {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-3);
+  z-index: 8;
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  padding: 3px var(--space-1);
+  border-radius: var(--radius-menu);
+  background: var(--color-menu-bg);
+  box-shadow: var(--shadow-menu);
+  color: var(--color-fg);
+  font-family: var(--font-family);
+  font-size: var(--font-size-m);
+}
+
+.terminal-find__field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin-right: 2px;
+}
+
+.terminal-find__icon {
+  position: absolute;
+  left: 5px;
+  width: 12px;
+  height: 12px;
+  color: var(--color-muted);
+  pointer-events: none;
+}
+
+.terminal-find__input {
+  box-sizing: border-box;
+  width: 180px;
+  height: var(--icon-button-height);
+  padding: 0 72px 0 21px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: var(--color-field-bg);
+  box-shadow: var(--shadow-control);
+  color: var(--color-field-fg);
+  caret-color: var(--color-focus);
+  font: inherit;
+  outline: none;
+}
+
+.terminal-find__input::placeholder {
+  color: var(--color-muted);
+  opacity: 0.8;
+}
+
+.terminal-find__input:focus {
+  box-shadow:
+    0 0 0 1px var(--color-focus),
+    0 0 0 3px var(--color-focus-ring-soft);
+}
+
+.terminal-find__input::selection {
+  background: var(--color-text-selection);
+}
+
+.terminal-find__count {
+  position: absolute;
+  right: 6px;
+  max-width: 66px;
+  overflow: hidden;
+  color: var(--color-muted);
+  font-size: var(--font-size-s);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.terminal-find__button:disabled {
+  color: var(--color-menu-disabled);
+  background: transparent;
 }

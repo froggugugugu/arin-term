@@ -197,3 +197,31 @@ export function ClearFieldIcon({ className }: IconProps) {
     </svg>
   );
 }
+
+/** 上向きの山形(前の一致へ。ターミナルの検索の帯。T61a)。 */
+export function ChevronUpIcon({ className }: IconProps) {
+  return (
+    <svg {...common} className={className}>
+      <path d="M3.75 10 8 5.75 12.25 10" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/** 下向きの山形(次の一致へ。ターミナルの検索の帯。T61a)。 */
+export function ChevronDownIcon({ className }: IconProps) {
+  return (
+    <svg {...common} className={className}>
+      <path d="M3.75 6 8 10.25 12.25 6" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/** 虫めがね(ターミナルの検索の帯の入力欄の印。T61a)。 */
+export function SearchIcon({ className }: IconProps) {
+  return (
+    <svg {...common} className={className}>
+      <circle cx="7" cy="7" r="4.25" stroke="currentColor" strokeWidth="1.3" />
+      <path d="m10.25 10.25 3 3" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+    </svg>
+  );
+}

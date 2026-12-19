@@ -171,3 +171,24 @@ describe("terminalKeyOwner(M3 の表)", () => {
     expect(ownerFromTable([], chord("c", { metaKey: true }))).toBe("terminal");
   });
 });
+
+describe("terminalKeyOwner(ターミナルの検索。T61a)", () => {
+  it("表の terminal.find のキー(既定 ⌘F)は検索の帯を開く_find", () => {
+    expect(ownerFromTable(DEFAULT_SHORTCUT_TABLE, chord("f", { metaKey: true }))).toBe("find");
+    expect(ownerFromTable(DEFAULT_SHORTCUT_TABLE, chord("F", { metaKey: true }))).toBe("find");
+  });
+
+  it("修飾キーの違う F と_ほかの画面のキーはターミナルに任せる", () => {
+    expect(ownerFromTable(DEFAULT_SHORTCUT_TABLE, chord("f", { ctrlKey: true }))).toBe("terminal");
+    expect(ownerFromTable(DEFAULT_SHORTCUT_TABLE, chord("f", { metaKey: true, shiftKey: true }))).toBe("terminal");
+    expect(ownerFromTable(DEFAULT_SHORTCUT_TABLE, chord("n", { metaKey: true }))).toBe("terminal");
+  });
+
+  it("キーを替えた表では替えたキーが_find_になり_⌘F はターミナルに任せる", () => {
+    const table = DEFAULT_SHORTCUT_TABLE.map((binding) =>
+      binding.command === "terminal.find" ? { ...binding, accelerator: "Cmd+Shift+G" } : binding,
+    );
+    expect(ownerFromTable(table, chord("g", { metaKey: true, shiftKey: true }))).toBe("find");
+    expect(ownerFromTable(table, chord("f", { metaKey: true }))).toBe("terminal");
+  });
+});

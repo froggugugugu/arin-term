@@ -28,13 +28,13 @@ describe("src/ipc の包み", () => {
     expect(result).toEqual(table);
   });
 
-  it("偽の通信の_get_shortcuts_の既定の応答は既定の表_33_行", async () => {
+  it("偽の通信の_get_shortcuts_の既定の応答は既定の表_34_行", async () => {
     const ipc = createIpc(createFakeIpc().transport);
 
     const result = await ipc.getShortcuts();
 
-    // M4.8 で editor.save を足した(ADR-015 の 6)
-    expect(result).toHaveLength(33);
+    // M4.8 で editor.save を足した(ADR-015 の 6)。M6 で terminal.find を足した(T61a)
+    expect(result).toHaveLength(34);
     expect(result[0]).toEqual({ command: "terminal.new-tab", accelerator: "Cmd+T", receiver: "menu-item" });
     expect(result.find((b) => b.command === "edit.cut")).toEqual({
       command: "edit.cut",
