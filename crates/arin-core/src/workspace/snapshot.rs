@@ -57,6 +57,9 @@ pub struct AppSnapshot {
     /// 選択して真ん中クリックで貼り付けるか(`state.json` の `ui.middleClickPaste`。無ければ真。切替は
     /// `set_middle_click_paste`。ADR-020)。
     pub middle_click_paste: bool,
+    /// アテンションで macOS 通知を出すか(`state.json` の `ui.notifications`。無ければ偽。切替は `set_notifications`。
+    /// T57f、ADR-026)。
+    pub notifications: bool,
 }
 
 /// 写しに載せるエディタのタブ 1 つ(ADR-015 の 3)。版と絶対パスは載せない。

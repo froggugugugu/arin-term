@@ -18,6 +18,7 @@ pub mod fileops;
 pub mod launch;
 pub mod lifecycle;
 pub mod menu;
+pub mod notifications;
 pub mod patrol;
 pub mod persistence;
 pub mod projects;
@@ -45,6 +46,7 @@ use arin_core::workspace::{AppSnapshot, Workspace};
 use arin_platform::desktop::{MacDesktop, MacFilePasteboard};
 use arin_platform::fs::{LocalDocuments, LocalFileSystem};
 use arin_platform::git::FsGitInfo;
+use arin_platform::notification::MacNotifications;
 use arin_platform::pty::{FALLBACK_SHELL, NativePty, default_shell, system_locale};
 use arin_platform::release::CurlReleases;
 use arin_platform::watch::FsEventsWatcher;
@@ -271,6 +273,8 @@ pub fn builder_with_settings_watcher<R: Runtime>(
             Arc::new(CurlReleases::new()),
             Arc::clone(&desktop),
         ))
+        // アテンションの macOS 通知(T57f、ADR-026)。許可を求めるのは設定画面で ON にしたときだけ。
+        .manage(notifications::Notifier::new(Arc::new(MacNotifications::new())))
         .menu(menu::build)
         .on_menu_event(|app, event| menu::on_menu_event(app, event.id().as_ref()))
         .setup(move |app| {
@@ -313,6 +317,11 @@ pub fn builder_with_settings_watcher<R: Runtime>(
             // 写しに載らない値(ツリーの展開状態)は、写しを送らずに保存だけを予約する。
             let save_only = persistence.clone();
             sessions.set_save_listener(Arc::new(move || save_only.mark_changed()));
+            // アテンションの通知の出し口(T57f)。出すかは Workspace が決め、ここは口に渡すだけ。
+            let notifier = app.handle().clone();
+            sessions.set_notification_sink(Arc::new(move |content| {
+                notifier.state::<notifications::Notifier>().post(&content);
+            }));
             // 保存してあるテーマをアプリの外観に当てる(画面が描かれる前。ADR-016)。
             app.state::<ThemeApplier>().apply(sessions.theme());
             let source = sessions.clone();
@@ -444,6 +453,7 @@ pub fn builder_with_settings_watcher<R: Runtime>(
             commands::layout::reset_appearance,
             commands::layout::set_theme,
             commands::layout::set_middle_click_paste,
+            commands::notification::set_notifications,
             commands::clipboard::write_clipboard_text,
             commands::clipboard::read_clipboard_text,
             commands::update::get_update_notice,

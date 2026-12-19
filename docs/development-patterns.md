@@ -31,6 +31,7 @@
 | `[arin:fileops]` | `fileops.rs`(`report_staging_leftover`) | コピーの作業用フォルダ `.arin-copy-…` を片付けられずに残した(場所を出す。消す処理は無い) |
 | `[arin:watch]` | `tree_watch.rs` | ツリーの監視を張れなかった |
 | `[arin:editor]` | `commands/editor.rs`(`report_save_leftover`) | 保存の一時ファイル `.arin-save-…` を片付けられずに残した(場所を出す。ふつうは保存が自分で片付けるので出ない) |
+| `[arin:notify]` | `notifications.rs`(`Notifier::post`) | 通知を出せなかった(理由の種類だけ。題・本文は出さない。バンドルの外の開発起動では、通知が ON なら契機ごとに出る) |
 | `[arin:settings]` | `settings.rs`(`report` と「設定ファイルを開く…」)、`settings_watch.rs` | 設定ファイルの問題(1 つにつき 1 行)、開く・見本を作る処理の失敗、監視を張れなかった・メニューを作り直せなかった。ID・キーの文字列・行と列・理由の種類だけで、行の全文とパスは出さない |
 
 ## 2. 状態管理
@@ -64,6 +65,7 @@
 - 最近変わった項目の目印(T59b)は `tree-changed` の `paths` を `treeStore` の `recentChanges`(プロジェクトごと)に入れ、30 秒で消す。規則は `src/logic/tree/recentChanges.ts`(時刻は引数)。閉じたフォルダへの付け替えは描くとき(`selectors.activeRecentRows`)に決めるので、表には項目のパスのまま持つ。タイマーは目印があるあいだだけ 1 つ(`scheduleExpiry`。テストは偽の時計 `now`)。アプリ自身の操作の変更も監視から届くので同じく付く(【要確認】4 の A)
 - ファイル名の絞り込み(T59c)は画面だけ。文字列は `treeStore` の `filters`(プロジェクトごと。保存しない)に持ち、`selectors.activeTreeRows` が見えている行(`flattenRows`)を `src/logic/tree/treeFilter.ts` で絞る(閉じた・未読込のフォルダの中は探さない)。矢印・範囲の選択・メニュー・ドラッグはこの絞った行で動く。絞り込みで隠れた行は選択から外す。入力欄(`TreeFilterField`。下端の帯)は打鍵を 120 ms まとめてから当て、専用のキーは付けない(【要確認】6 の A)
 - ターミナルの検索(T61a)のキーは表の `terminal.find`(既定 ⌘F、受け口は画面)。ターミナルの上では `terminalKeyOwner` が `find` を返し、xterm.js に渡さず `TerminalManager.onFindRequested` でそのターミナルの置き場所(`TerminalHost`)が右上に帯(`TerminalFindBar`)を出す。エディタの上では `editorKeyOwner` が CodeMirror に渡すので CodeMirror の検索が開く。ツリーの上では何もしない。探すのは `@xterm/addon-search`(`src/terminal/xterm/` だけ)で、一致の色はトークン(`--color-highlight`・`--color-focus`)を `findDecorations` で #RRGGBB にして渡す(addon は #RRGGBB しか受けない)。帯のキーは `findBarKeys.ts`(変換中の Enter では動かさない)
+- アテンションの macOS 通知(T57f、ADR-026)は `UNUserNotificationCenter` を `crates/arin-platform/src/notification/` からだけ呼ぶ(`tauri-plugin-notification` は入れない)。出すか・連打の抑え・題と本文は `arin_core::notification` と `Workspace::note_attention_event` が決め、中身はプロジェクトの表示名とタブ名だけ(ターミナルの出力・OSC の本文を載せない)。許可を求めるのは設定画面で ON にしたときだけで、取れたときだけ `ui.notifications` を真にする。バンドル(`.app`)の外では通知の中心に触れずに「使えない」を返す(`bundle_ready`。触れると落ちることがある)
 - ターミナルの Shift+Enter は `ESC`+`CR` を送る(`src/logic/keys/newline.ts`。表より先に判定する。表には載せない)
 - 設定の知らせは写しの `notice` と別に持つ(Rust は `AppSettings`、画面は `uiStore` の `settingsNotice`)。中身は設定ファイルの問題と「設定ファイルを開く…」の結果(開けなかった・見本を作れなかった)の 2 つを 1 行にまとめたもの。開く結果の知らせは、次に開けたときと、読み直しで表か設定ファイルの問題の知らせが変わったときに消える。画面で閉じても、違う文の知らせが届けば出し直す
 

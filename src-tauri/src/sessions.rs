@@ -16,7 +16,8 @@
 //! アテンション(FR-055。計画書 T48c): 読み取りスレッドは検証用の記録の有無によらず、自分だけが持つ `AttentionScanner` で
 //! 出力を走査する(ロックを取らない)。契機があったチャンクのあとにだけ Workspace のロックを短く取って
 //! `Workspace::note_attention` を呼び、印が立ったときだけ、ロックを手放してから写しを送る。出力を閉じたあと
-//! (タブを閉じた・アプリの終了)の契機では何もしない。
+//! (タブを閉じた・アプリの終了)の契機では何もしない。同じ契機で macOS 通知を出すかも決め(`Workspace::note_attention_event`。
+//! T57f、ADR-026)、出すときはロックを手放してから通知の出し口(`set_notification_sink`)に渡す。
 //!
 //! セッションの後片付け(T33b): タブを閉じたとき(`close_terminal`)とシェルが終わってタブが閉じたとき
 //! (`Workspace::mark_exited` が閉じたタブを返したとき)に、セッションを一覧から外し、出力を閉じ(読み取りとまとめのスレッドが抜ける)、シェルを終わらせる。
@@ -39,6 +40,7 @@ use arin_core::layout::font_sizes::FontSizeTarget;
 use arin_core::layout::theme::ThemeMode;
 use arin_core::layout::tiles::DisplayMode;
 use arin_core::layout::translucency::TranslucencyTarget;
+use arin_core::notification::NotificationContent;
 use arin_core::paths::RelPath;
 use arin_core::persistence::codec::PersistedState;
 use arin_core::ports::{Foreground, PtyError, PtyPort, PtySession, SpawnedPty};
@@ -83,6 +85,10 @@ pub type SnapshotListener = Arc<dyn Fn(AppSnapshot) + Send + Sync>;
 
 /// 写しに載らない値(ツリーの展開状態)が変わったときに、保存だけを予約する関数(本物は `Persistence::mark_changed`)。
 pub type SaveListener = Arc<dyn Fn() + Send + Sync>;
+
+/// アテンションの契機で macOS 通知を出す関数(本物は `crate::notifications::Notifier::post`。T57f、ADR-026)。
+/// 読み取りスレッドが Workspace のロックを手放してから呼ぶ。中身はプロジェクトの表示名とタブ名だけ。
+pub type NotificationSink = Arc<dyn Fn(NotificationContent) + Send + Sync>;
 
 /// 流量制御とまとめの設定。既定値は `arin-core` の仮の値(T26 で決める)。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -200,6 +206,12 @@ struct Inner {
     listener: SnapshotListener,
     /// 保存だけの予約(`set_save_listener` で後から入れる。入っていなければ予約しない)。
     save_listener: OnceLock<SaveListener>,
+    /// 通知の出し口(`set_notification_sink` で後から入れる。入っていなければ出さない。T57f)。
+    notification_sink: OnceLock<NotificationSink>,
+    /// アプリ(ウィンドウ)が前面か(`lifecycle.rs` がウィンドウのフォーカスの変化で当てる。起動時は前面とみなす)。
+    app_active: AtomicBool,
+    /// 通知の間隔の判断に使う単調な時計の起点。
+    clock_origin: Instant,
     config: SessionConfig,
     sessions: Mutex<HashMap<TerminalId, Arc<Session>>>,
     /// 接続を 1 つずつ行う(同じターミナルを二重に起動しない)。入力・寸法・通知はこれを取らない。
@@ -286,6 +298,9 @@ impl SessionRegistry {
                 defaults: OnceLock::new(),
                 listener,
                 save_listener: OnceLock::new(),
+                notification_sink: OnceLock::new(),
+                app_active: AtomicBool::new(true),
+                clock_origin: Instant::now(),
                 config,
                 sessions: Mutex::new(HashMap::new()),
                 connect_serial: Mutex::new(()),
@@ -299,6 +314,34 @@ impl SessionRegistry {
     /// 写しに載らない値が変わったときの保存の予約を入れる(1 度だけ。2 度目からは無視する)。
     pub fn set_save_listener(&self, listener: SaveListener) {
         let _ = self.inner.save_listener.set(listener);
+    }
+
+    /// アテンションの通知の出し口を入れる(1 度だけ。2 度目からは無視する。T57f)。
+    pub fn set_notification_sink(&self, sink: NotificationSink) {
+        let _ = self.inner.notification_sink.set(sink);
+    }
+
+    /// アプリ(ウィンドウ)が前面かを当てる(ウィンドウのフォーカスの変化。T57f)。
+    pub fn set_app_active(&self, active: bool) {
+        self.inner.app_active.store(active, Ordering::Release);
+    }
+
+    /// アテンションの契機を処理する(読み取りスレッドから。T57f)。印が立てば写しを送り、通知を出す場面なら出し口に渡す。
+    /// どちらも Workspace のロックを手放してから行う。
+    fn handle_attention(&self, id: &TerminalId) {
+        let now_ms =
+            u64::try_from(self.inner.clock_origin.elapsed().as_millis()).unwrap_or(u64::MAX);
+        let active = self.inner.app_active.load(Ordering::Acquire);
+        let outcome = lock(&self.inner.workspace).note_attention_event(id, active, now_ms);
+        if outcome.marked {
+            // `notify` が自分でロックを取り直して写しを作る。
+            self.notify();
+        }
+        if let Some(content) = outcome.notification
+            && let Some(sink) = self.inner.notification_sink.get()
+        {
+            sink(content);
+        }
     }
 
     /// いまの状態の写し。
@@ -1262,6 +1305,22 @@ impl SessionRegistry {
         changed
     }
 
+    /// アテンションで macOS 通知を出すか(T57f)。
+    #[must_use]
+    pub fn notifications(&self) -> bool {
+        lock(&self.inner.workspace).notifications()
+    }
+
+    /// アテンションの macOS 通知を切り替える(T57f、ADR-026)。変わったときだけ写しを送り `true` を返す。
+    /// ON にするのは通知の許可が取れたあとだけ(`crate::notifications::enable`)。
+    pub fn set_notifications(&self, enabled: bool) -> bool {
+        let changed = lock(&self.inner.workspace).set_notifications(enabled);
+        if changed {
+            self.notify();
+        }
+        changed
+    }
+
     /// 選択して真ん中クリックで貼り付けるかを切り替える(ADR-020)。変わったときだけ写しを送り `true` を返す。
     pub fn set_middle_click_paste(&self, enabled: bool) -> bool {
         let changed = lock(&self.inner.workspace).set_middle_click_paste(enabled);
@@ -1607,11 +1666,7 @@ impl AttentionWatch {
         if state.is_closed() {
             return;
         }
-        let marked = lock(&self.registry.inner.workspace).note_attention(id);
-        if marked {
-            // ロックを手放してから送る(`notify` が自分でロックを取り直して写しを作る)。
-            self.registry.notify();
-        }
+        self.registry.handle_attention(id);
     }
 }
 

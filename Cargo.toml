@@ -29,7 +29,8 @@ portable-pty = "=0.9.0"
 # どちらも Tauri がすでに同じ版で使っているので、Cargo.lock に新しいクレートは増えない。
 # ゴミ箱(NSFileManager の trashItemAtURL。FR-028、ADR-007 の (a))は arin-platform/src/fs/trash.rs だけが使う。
 objc2 = "=0.6.5"
-objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSURL", "NSData", "NSError", "NSString", "NSArray", "NSFileManager"] }
+# NSBundle は通知の前に、アプリのバンドルから動いているかを確かめるのに使う(T57f、ADR-026)。
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSURL", "NSData", "NSError", "NSString", "NSArray", "NSFileManager", "NSBundle"] }
 # ブックマークのバイト列を state.json に入れる文字列に変える(標準の符号化)。Tauri が同じ版で使っている。
 base64 = "=0.23.1"
 # 開いたままにしたフォルダの現在のパスを fcntl の F_GETPATH で調べる(FR-007、設計書 §1.4 #13)。使うのは arin-platform/src/watch/ だけ。
@@ -43,6 +44,12 @@ libc = "=0.2.191"
 # (NSPasteboardItem。FR-027)の feature を足した。どちらも Tauri は有効にしていないが、版は同じで、
 # 新しいクレートは増えない(NSWorkspace が objc2-foundation の feature を推移的に足すだけ。ADR-007 の追記)。
 objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSPasteboard", "NSPasteboardItem", "NSOpenPanel", "NSSavePanel", "NSPanel", "NSWindow", "NSResponder", "NSApplication", "NSWorkspace"] }
+# アテンションの macOS 通知(UNUserNotificationCenter。FR-045、T57f、ADR-026)。使うのは arin-platform/src/notification/ だけ。
+# 0.3.2 は 2025-10-04 公開(Zlib OR Apache-2.0 OR MIT)。objc2-app-kit がすでに同じ版を Cargo.lock に載せているので、新しいクレートは増えない。
+# feature は通知の許可・中身・依頼に要るものだけ(UNNotificationTrigger は依頼を作る関数が求める)。
+objc2-user-notifications = { version = "=0.3.2", default-features = false, features = ["std", "block2", "UNUserNotificationCenter", "UNNotificationContent", "UNNotificationRequest", "UNNotificationTrigger"] }
+# 通知の許可の答えを受ける Objective-C のブロック(T57f)。Tauri(wry・objc2-app-kit)がすでに同じ版で使っている。
+block2 = { version = "=0.6.2", default-features = false, features = ["std"] }
 # ツリーのファイル監視(FSEvents。FR-014、PRD C7、ADR-007)。使うのは arin-platform/src/watch/ だけ。
 # 8.2.1 は 2026-10-25 公開(8.2.2 は 2026-11-08 公開で 2 週間未満のため避けた)。CC0-1.0。
 # 既定の feature は macos_fsevent だけ。kqueue・crossbeam-channel などは入れない。

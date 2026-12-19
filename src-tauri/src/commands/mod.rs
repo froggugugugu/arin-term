@@ -8,6 +8,7 @@ pub mod desktop;
 pub mod editor;
 pub mod fileops;
 pub mod layout;
+pub mod notification;
 pub mod project;
 pub mod terminal;
 pub mod tree;

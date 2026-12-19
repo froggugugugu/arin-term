@@ -74,4 +74,9 @@ checkUpdates: boolean,
  * 選択して真ん中クリックで貼り付けるか(`state.json` の `ui.middleClickPaste`。無ければ真。切替は
  * `set_middle_click_paste`。ADR-020)。
  */
-middleClickPaste: boolean, };
+middleClickPaste: boolean, 
+/**
+ * アテンションで macOS 通知を出すか(`state.json` の `ui.notifications`。無ければ偽。切替は `set_notifications`。
+ * T57f、ADR-026)。
+ */
+notifications: boolean, };

@@ -258,6 +258,7 @@ fn ペインの寸法は保存値に規則を当て_無ければ初期値() {
         theme: ThemeMode::System,
         check_updates: false,
         middle_click_paste: true,
+        notifications: false,
     };
     let ws = restore(Startup {
         state,
@@ -287,6 +288,7 @@ fn ペインの寸法は保存値に規則を当て_無ければ初期値() {
             theme: ThemeMode::System,
             check_updates: false,
             middle_click_paste: true,
+            notifications: false,
         }
     );
 }
@@ -318,6 +320,7 @@ fn 退避の知らせは写しに載り_保存する内容には入らない() {
                 theme: ThemeMode::System,
                 check_updates: false,
                 middle_click_paste: true,
+                notifications: false,
             },
         }
     );

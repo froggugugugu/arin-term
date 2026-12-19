@@ -32,6 +32,7 @@
 | `ui.theme` | 文字列 | テーマの選び方(ADR-016)。`"light"`・`"dark"` のときだけ書く。無い・知らない値はシステム(OS に追従。退避しない。版は 1 のまま)。「既定に戻す」(`reset_appearance`)では戻さない |
 | `ui.checkUpdates` | 真偽 | 起動時に新しい版を GitHub の Releases に問い合わせるか(ADR-018)。既定は偽。真のときだけ書く。無い・真偽値でないときは偽(退避しない。版は 1 のまま) |
 | `ui.middleClickPaste` | 真偽 | ターミナルで選んだ文字を真ん中クリックで貼るか(ADR-020)。既定は真。偽のときだけ書く。無い・真偽値でないときは真(退避しない。版は 1 のまま) |
+| `ui.notifications` | 真偽 | アテンションで macOS 通知を出すか(T57f、ADR-026)。既定は偽。真のときだけ書く。無い・真偽値でないときは偽(退避しない。版は 1 のまま)。真にするのは通知の許可が取れたときだけ |
 
 「見つからない」と表示用のパスは保存しない。エディタのタブも保存しない(再起動で開き直さない。ADR-015 の【要確認】2 の A)。
 
@@ -74,6 +75,7 @@ Rust から画面へ渡す状態の写し。画面は届いたもので丸ごと
 | `theme` | `ThemeMode` | `system`・`light`・`dark`(`ui.theme`。ADR-016) |
 | `checkUpdates` | 真偽 | 起動時に新しい版を確かめるか(`ui.checkUpdates`。ADR-018) |
 | `middleClickPaste` | 真偽 | 選択して真ん中クリックで貼り付けるか(`ui.middleClickPaste`。ADR-020) |
+| `notifications` | 真偽 | アテンションで macOS 通知を出すか(`ui.notifications`。T57f、ADR-026) |
 
 - `ProjectCardSnapshot`: `id`、`name`(表示名)、`color`、`displayPath`(ホームの中は `~` で始める)、`missing`、`showHidden`、`terminalIds`(タブの順)、`activeTerminalId`(0 枚なら `null`)、`editorIds`(開いた順)、`shownEditorId`(タブ表示でターミナルの代わりに出すエディタ。ターミナルのタブを選ぶ・作ると `null`)、`branch`(ルートの `.git/HEAD` のブランチ名。切り離した HEAD は先頭 7 桁。git でない・読めない・見つからないなら `null`。見回りが 1 秒ごとに読む。保存しない。T57e)
 - `EditorTabSnapshot`(タブと版の型は `crates/arin-core/src/editor/`): `id`(`"editor-<n>"`)、`projectId`、`path`(`RelPath`)、`label`(ファイル名)、`dirty`(未保存。画面が `set_document_dirty` で送る。Rust は保存でも消さない)、`readOnly`(`hard-link`・`not-owner`・`not-writable`・`folder-not-writable` / `null`)
@@ -94,6 +96,7 @@ Rust から画面へ渡す状態の写し。画面は届いたもので丸ごと
 - 文字の大きさ(M4.6): `step_font_size`(`target` は `terminal`/`interface`、`delta` だけ動かす。端で留め、変わったときだけ写しを送る)、`reset_appearance`(文字の大きさ 2 つと透過 2 つを既定に。M4.7 で `reset_font_sizes` から替えた)
 - 透過(M4.7): `step_translucency`(`target` は `window`/`terminal`、`delta` は % の差分。5 の倍数に丸めて端で留める)。タイルの番号キーにコマンドは無い(メニューの項目が `focus_tile_at` を呼ぶ)
 - テーマ(ADR-016): `set_theme({theme})`(`system`・`light`・`dark`。変わったら写しを送り、Rust がアプリの外観に当てる。知らない文字列は引数の読み取りで失敗する)
+- アテンションの macOS 通知(T57f、ADR-026): `set_notifications({enabled})`。ON は Rust が通知の許可を求め(待つ)、取れたときだけ ON にして写しを送る。取れなければ OFF のまま理由の文で失敗する。OFF は許可に触れずに切り替える
 - ターミナルの選択とクリップボード(ADR-020): `set_middle_click_paste({enabled})`(変わったら写しを送る)、`write_clipboard_text({text})`(右クリックの「コピー」。空の文字列は書かない)、`read_clipboard_text`(右クリックの「ペースト」。プレーンテキスト。無ければ空の文字列)
 - ツリー: `list_directory`(応答 `DirListing`)、`set_show_hidden`、`get_tree_expanded({projectId})`(展開状態の保存値)、`set_tree_expanded({projectId, paths})`(展開状態を置き換える。写しは送らず、変わったときだけ保存を予約する。T59a)
 - ファイル操作(応答 `FileOpOutcome`): `create_entry`、`rename_entry`、`move_entry`、`copy_entry`、`duplicate_entry`(同じフォルダに `a のコピー.ts`・`a のコピー 2.ts`。T59e)、`trash_entry`、`copy_entries`、`cut_entries`、`paste_entries`

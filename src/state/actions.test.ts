@@ -1091,6 +1091,25 @@ describe("actions(並べ替えとタブをまとめて閉じる。ADR-019)", () 
     expect(errors).toEqual([]);
   });
 
+  it("通知の切替は_set_notifications_に送り_許可が取れなかった理由を返して報告しない(T57f)", async () => {
+    let fail = false;
+    const { fake, errors, actions } = setup({
+      set_notifications: () => {
+        if (fail) throw "通知が許可されていません";
+        return null;
+      },
+    });
+
+    expect(await actions.setNotifications(true)).toBeNull();
+    fail = true;
+    expect(await actions.setNotifications(true)).toBe("通知が許可されていません");
+    expect(fake.calls.filter((c) => c.command === "set_notifications").map((c) => c.args)).toEqual([
+      { enabled: true },
+      { enabled: true },
+    ]);
+    expect(errors).toEqual([]);
+  });
+
   it("タブ名の変更は入力をそのまま送り_受け付けられなかった理由を知らせに出す(T57d)", async () => {
     let fail = false;
     const { fake, errors, actions, ui } = setup({

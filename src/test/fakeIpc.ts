@@ -95,6 +95,7 @@ export function sampleSnapshot(overrides: Partial<AppSnapshot> = {}): AppSnapsho
     theme: "system",
     checkUpdates: false,
     middleClickPaste: true,
+    notifications: false,
     ...overrides,
   };
 }
@@ -171,6 +172,7 @@ export function createFakeIpc(handlers: Partial<FakeHandlers> = {}): FakeIpc {
     open_release_page: () => null,
     set_check_updates: () => null,
     set_middle_click_paste: () => null,
+    set_notifications: () => null,
     write_clipboard_text: () => null,
     read_clipboard_text: () => "",
     open_url: () => null,

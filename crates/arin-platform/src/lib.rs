@@ -7,6 +7,7 @@ mod command;
 pub mod desktop;
 pub mod fs;
 pub mod git;
+pub mod notification;
 pub mod pty;
 pub mod release;
 pub mod storage;

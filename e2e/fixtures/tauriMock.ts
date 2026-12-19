@@ -103,6 +103,7 @@ export function sampleSnapshot(overrides: Partial<AppSnapshot> = {}): AppSnapsho
     theme: "system",
     checkUpdates: false,
     middleClickPaste: true,
+    notifications: false,
     ...overrides,
   };
 }
@@ -461,6 +462,7 @@ const DEFAULT_REPLIES: TauriMockConfig = {
   open_release_page: { ok: null },
   set_check_updates: { ok: null },
   set_middle_click_paste: { ok: null },
+  set_notifications: { ok: null },
   write_clipboard_text: { ok: null },
   read_clipboard_text: { ok: "" },
   open_url: { ok: null },

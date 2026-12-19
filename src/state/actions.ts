@@ -77,6 +77,7 @@ export type ActionsBackend = Pick<
   | "openUrl"
   | "setCheckUpdates"
   | "setMiddleClickPaste"
+  | "setNotifications"
   | "confirmQuit"
   | "setShowHidden"
   | "createEntry"
@@ -216,6 +217,11 @@ export interface Actions {
   setCheckUpdates(enabled: boolean): Promise<void>;
   /** 選択して真ん中クリックで貼り付けるかを切り替える(ADR-020)。結果は写しの middleClickPaste で届く。 */
   setMiddleClickPaste(enabled: boolean): Promise<void>;
+  /**
+   * アテンションの macOS 通知を切り替える(T57f、ADR-026)。結果は写しの notifications で届く。ON にして許可が取れなかったときは
+   * 理由の文を返す(設定画面に出す)。それ以外は null。
+   */
+  setNotifications(enabled: boolean): Promise<string | null>;
   /** Releases のページをブラウザで開く(新しい版の知らせのボタン)。 */
   openReleasePage(): Promise<void>;
   /** 新しい版の知らせを閉じる(画面からすぐ消し、Rust の持つ知らせも消す)。 */
@@ -603,6 +609,14 @@ export function createActions({ ipc, ui, app, tree, treeController, reportError,
     setCheckUpdates: (enabled) => run("アップデートの確認を切り替えられなかった", () => ipc.setCheckUpdates(enabled)),
     setMiddleClickPaste: (enabled) =>
       run("真ん中クリックの貼り付けを切り替えられなかった", () => ipc.setMiddleClickPaste(enabled)),
+    setNotifications: async (enabled) => {
+      try {
+        await ipc.setNotifications(enabled);
+        return null;
+      } catch (cause) {
+        return describeError(cause);
+      }
+    },
     openReleasePage: () => run("Releases のページを開けなかった", () => ipc.openReleasePage()),
     openUrl: async (url) => {
       try {

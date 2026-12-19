@@ -25,8 +25,10 @@ use std::thread::{self, ThreadId};
 use std::time::{Duration, Instant};
 
 use arin_core::fileops::{FileOpOutcome, NotAllowedReason};
+use arin_core::notification::NotificationContent;
 use arin_core::paths::shell::escape_shell_word;
 use arin_core::ports::desktop::{DesktopError, DesktopPort};
+use arin_core::ports::notification::{NotificationError, NotificationPort};
 use arin_core::ports::pasteboard::PasteboardPort;
 use arin_core::ports::release::{ReleaseFetchError, ReleasePort};
 use arin_core::ports::{ChildExit, PtyError, PtyPort, PtySession, PtySize, SpawnedPty};
@@ -34,6 +36,7 @@ use arin_core::terminal::ShellLaunchSpec;
 use arin_core::update::UpdateNotice;
 use arin_core::workspace::{AddProjectOutcome, AppSnapshot};
 use arin_lib::TreePorts;
+use arin_lib::notifications::Notifier;
 use arin_lib::persistence::PersistencePorts;
 use arin_lib::projects::{FolderPicker, FolderPurpose, ProjectPorts};
 use arin_lib::sessions::ShellDefaults;
@@ -1470,6 +1473,97 @@ fn url_は検査を通したものだけをブラウザの口に渡し_ほかは
     ctx.desktop.clear();
 }
 
+// ---------------------------------------------------------------------------
+// macOS 通知の設定(T57f、ADR-026。偽の通知の口)
+// ---------------------------------------------------------------------------
+
+struct FakeNotifications {
+    answer: Result<(), NotificationError>,
+    requests: Mutex<usize>,
+}
+
+impl NotificationPort for FakeNotifications {
+    fn request_authorization(&self) -> Result<(), NotificationError> {
+        *lock(&self.requests) += 1;
+        self.answer.clone()
+    }
+
+    fn post(&self, _content: &NotificationContent) -> Result<(), NotificationError> {
+        Ok(())
+    }
+}
+
+fn use_notifications(
+    handle: &AppHandle<MockRuntime>,
+    answer: Result<(), NotificationError>,
+) -> Arc<FakeNotifications> {
+    let fake = Arc::new(FakeNotifications {
+        answer,
+        requests: Mutex::new(0),
+    });
+    handle.state::<Notifier>().use_port(fake.clone());
+    fake
+}
+
+fn 通知は許可が取れたときだけ_on_になり_拒まれたら理由を返して_off_のまま(
+    handle: &AppHandle<MockRuntime>,
+    window: &WebviewWindow<MockRuntime>,
+    ctx: &Ctx,
+) {
+    ctx.reset();
+    // 既定は OFF。起動時に許可を求めていない(口を替える前の本物は呼ばれていない)
+    assert!(!snapshot(handle, window).notifications);
+
+    // 拒まれた: OFF のまま、理由の文が返る
+    let denied = use_notifications(handle, Err(NotificationError::Denied));
+    let reason = op_error(
+        handle,
+        window,
+        ctx,
+        "set_notifications",
+        json!({ "enabled": true }),
+    );
+    assert_eq!(reason, NotificationError::Denied.to_string());
+    assert_eq!(*lock(&denied.requests), 1);
+    assert!(!snapshot(handle, window).notifications);
+
+    // 使えない起動のしかた: 同じく OFF のまま
+    use_notifications(handle, Err(NotificationError::Unavailable));
+    let reason = op_error(
+        handle,
+        window,
+        ctx,
+        "set_notifications",
+        json!({ "enabled": true }),
+    );
+    assert_eq!(reason, NotificationError::Unavailable.to_string());
+    assert!(!snapshot(handle, window).notifications);
+
+    // 許可された: ON になり写しに出る
+    let granted = use_notifications(handle, Ok(()));
+    call(
+        handle,
+        window,
+        "set_notifications",
+        json!({ "enabled": true }),
+    )
+    .expect("切り替えられなかった");
+    assert_eq!(*lock(&granted.requests), 1);
+    assert!(snapshot(handle, window).notifications);
+
+    // OFF は許可に触れずに切り替える
+    call(
+        handle,
+        window,
+        "set_notifications",
+        json!({ "enabled": false }),
+    )
+    .expect("切り替えられなかった");
+    assert_eq!(*lock(&granted.requests), 1);
+    assert!(!snapshot(handle, window).notifications);
+    ctx.assert_untouched("通知の設定");
+}
+
 const CHECKS: &[(&str, Check)] = &[
     (
         "相対パスのコピーで_src/a_b.ts_がペーストボードに入る",
@@ -1534,6 +1628,9 @@ const CHECKS: &[(&str, Check)] = &[
     (
         "url_は検査を通したものだけをブラウザの口に渡し_ほかは理由を返す",
         url_は検査を通したものだけをブラウザの口に渡し_ほかは理由を返す,
+    ),    (
+        "通知は許可が取れたときだけ_on_になり_拒まれたら理由を返して_off_のまま",
+        通知は許可が取れたときだけ_on_になり_拒まれたら理由を返して_off_のまま,
     ),
 ];
 

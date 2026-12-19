@@ -20,6 +20,7 @@
 //!   (規則は `layout::translucency`)。既定のあいだはキーごとに書かない
 //! - `ui.editorVim` は真のときだけ書く。無い・真偽値でないときは退避せずに偽
 //! - `ui.checkUpdates`(ADR-018)も同じ。真のときだけ書く
+//! - `ui.notifications`(T57f、ADR-026)も同じ。真のときだけ書く
 //! - `ui.middleClickPaste`(ADR-020)は逆で、偽のときだけ書く。無い・真偽値でないときは退避せずに真
 //! - `ui.theme`(ADR-016)は `"light"`・`"dark"` のときだけ書く。無い・知らない値は退避せずにシステム
 //! - JSON として読めない・版が正しくない・新しすぎる・形が違うときは「退避する」を返す(決定 (d))。
@@ -72,6 +73,8 @@ pub struct PersistedLayout {
     pub check_updates: bool,
     /// 選択して真ん中クリックで貼り付けるか(`ui.middleClickPaste`。ADR-020)。無い・真偽値でなければ真。
     pub middle_click_paste: bool,
+    /// アテンションで macOS 通知を出すか(`ui.notifications`。T57f、ADR-026)。無い・真偽値でなければ偽。
+    pub notifications: bool,
 }
 
 impl Default for PersistedLayout {
@@ -87,6 +90,7 @@ impl Default for PersistedLayout {
             theme: ThemeMode::default(),
             check_updates: false,
             middle_click_paste: true,
+            notifications: false,
         }
     }
 }
@@ -230,6 +234,12 @@ struct UiSection {
         skip_serializing_if = "is_true"
     )]
     middle_click_paste: bool,
+    #[serde(
+        default,
+        deserialize_with = "lenient_bool",
+        skip_serializing_if = "is_false"
+    )]
+    notifications: bool,
 }
 
 impl Default for UiSection {
@@ -248,6 +258,7 @@ impl Default for UiSection {
             theme: ThemeMode::default(),
             check_updates: false,
             middle_click_paste: true,
+            notifications: false,
         }
     }
 }
@@ -430,6 +441,7 @@ pub fn encode(state: &PersistedState) -> Result<String, EncodeError> {
             theme: state.layout.theme,
             check_updates: state.layout.check_updates,
             middle_click_paste: state.layout.middle_click_paste,
+            notifications: state.layout.notifications,
         },
     };
     let mut text = serde_json::to_string_pretty(&file)
@@ -517,6 +529,7 @@ fn tidy(file: StateFile) -> LoadedState {
                 theme: file.ui.theme,
                 check_updates: file.ui.check_updates,
                 middle_click_paste: file.ui.middle_click_paste,
+                notifications: file.ui.notifications,
             },
         },
         rebuild_bookmarks,

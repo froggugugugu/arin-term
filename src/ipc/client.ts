@@ -114,6 +114,11 @@ export interface CommandMap {
   set_check_updates: { args: { enabled: boolean }; result: null };
   /** 選択して真ん中クリックで貼り付けるか(写しの middleClickPaste。ADR-020)。 */
   set_middle_click_paste: { args: { enabled: boolean }; result: null };
+  /**
+   * アテンションで macOS 通知を出すか(写しの notifications。T57f、ADR-026)。ON にするときは Rust が通知の許可を求め、
+   * 取れたときだけ ON にする。取れなければ理由の文で失敗する(OFF のまま)。
+   */
+  set_notifications: { args: { enabled: boolean }; result: null };
   /** 文字列をクリップボードに書く(ターミナルの右クリックの「コピー」。ADR-020)。空の文字列は書かない。 */
   write_clipboard_text: { args: { text: string }; result: null };
   /** クリップボードのプレーンテキスト(ターミナルの右クリックの「ペースト」)。無ければ空の文字列。 */
@@ -421,6 +426,8 @@ export interface ArinIpc {
   setCheckUpdates(enabled: boolean): Promise<void>;
   /** 選択して真ん中クリックで貼り付けるかを切り替える(ADR-020)。結果は写しの middleClickPaste で届く。 */
   setMiddleClickPaste(enabled: boolean): Promise<void>;
+  /** アテンションの macOS 通知を切り替える(T57f)。ON で許可が取れなければ理由の文で失敗する。結果は写しの notifications で届く。 */
+  setNotifications(enabled: boolean): Promise<void>;
   /** 文字列をクリップボードに書く(ターミナルの右クリックの「コピー」)。 */
   writeClipboardText(text: string): Promise<void>;
   /** クリップボードのプレーンテキストを読む(ターミナルの右クリックの「ペースト」)。無ければ空の文字列。 */
@@ -669,6 +676,7 @@ export function createIpc(transport: IpcTransport): ArinIpc {
     openReleasePage: () => done(invoke("open_release_page", undefined)),
     setCheckUpdates: (enabled) => done(invoke("set_check_updates", { enabled })),
     setMiddleClickPaste: (enabled) => done(invoke("set_middle_click_paste", { enabled })),
+    setNotifications: (enabled) => done(invoke("set_notifications", { enabled })),
     writeClipboardText: (text) => done(invoke("write_clipboard_text", { text })),
     readClipboardText: () => invoke("read_clipboard_text", undefined),
     openUrl: (url) => done(invoke("open_url", { url })),

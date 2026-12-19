@@ -71,6 +71,7 @@ fn sample_state() -> PersistedState {
             theme: ThemeMode::System,
             check_updates: false,
             middle_click_paste: true,
+            notifications: false,
         },
     }
 }
@@ -281,6 +282,7 @@ fn 欠けたキーは既定値で補う() {
                 theme: ThemeMode::System,
                 check_updates: false,
                 middle_click_paste: true,
+                notifications: false,
             },
         }
     );
@@ -427,6 +429,7 @@ fn tree_キーの無い状態ファイルも読める() {
                 theme: ThemeMode::System,
                 check_updates: false,
                 middle_click_paste: true,
+                notifications: false,
             },
         }
     );
@@ -637,6 +640,7 @@ fn m3_state() -> PersistedState {
             theme: ThemeMode::System,
             check_updates: false,
             middle_click_paste: true,
+            notifications: false,
         },
     }
 }
@@ -1356,5 +1360,32 @@ fn middle_click_paste_が真偽値でなければ退避せずに真() {
         value["ui"]["middleClickPaste"] = bad;
         let back = loaded(decode_str(&value.to_string()));
         assert!(back.state.layout.middle_click_paste);
+    }
+}
+
+// ── ui.notifications(T57f、ADR-026) ──
+
+#[test]
+fn notifications_は無ければ偽で_偽は書かず_真を書いて読み戻せる() {
+    let m3 = loaded(decode_str(M3_STATE_JSON));
+    assert!(!m3.state.layout.notifications);
+    let value: Value = serde_json::from_str(&encode(&m3.state).expect("書ける")).unwrap();
+    assert!(value["ui"].get("notifications").is_none(), "{value}");
+
+    let mut state = m3_state();
+    state.layout.notifications = true;
+    let text = encode(&state).expect("書ける");
+    let value: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(value["ui"]["notifications"], json!(true));
+    assert_eq!(loaded(decode_str(&text)).state, state);
+}
+
+#[test]
+fn notifications_が真偽値でなければ退避せずに偽() {
+    for bad in [json!("yes"), json!(null), json!(1)] {
+        let mut value: Value = serde_json::from_str(M3_STATE_JSON).unwrap();
+        value["ui"]["notifications"] = bad;
+        let back = loaded(decode_str(&value.to_string()));
+        assert!(!back.state.layout.notifications);
     }
 }
