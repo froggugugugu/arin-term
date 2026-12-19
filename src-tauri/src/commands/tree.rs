@@ -56,3 +56,24 @@ pub fn set_show_hidden<R: Runtime>(
     app.state::<Tree>()
         .set_show_hidden(&project_id, show_hidden)
 }
+
+/// ツリーの展開中のフォルダの保存値を返す(FR-020、計画書 T59a)。画面が起動後に初めてそのプロジェクトのツリーを出すときに読み、
+/// 浅い順に開き直す(無くなったフォルダは画面が黙って外す)。
+#[tauri::command]
+pub fn get_tree_expanded<R: Runtime>(
+    app: AppHandle<R>,
+    project_id: ProjectId,
+) -> Result<Vec<RelPath>, String> {
+    app.state::<Tree>().tree_expanded(&project_id)
+}
+
+/// ツリーの展開中のフォルダを保存する(FR-020、計画書 T59a)。画面が開閉のあと少し待ってまとめて送る。
+/// ルートと重なりを除き、浅い順に並べて上限の件数までにする。写しには載らない。
+#[tauri::command]
+pub fn set_tree_expanded<R: Runtime>(
+    app: AppHandle<R>,
+    project_id: ProjectId,
+    paths: Vec<RelPath>,
+) -> Result<(), String> {
+    app.state::<Tree>().set_tree_expanded(&project_id, paths)
+}

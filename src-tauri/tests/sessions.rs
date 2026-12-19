@@ -18,7 +18,9 @@ use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use arin_core::paths::RelPath;
 use arin_core::persistence::codec::PersistedState;
+use arin_core::ports::git::GitInfoPort;
 use arin_core::ports::{ChildExit, Foreground, PtyError, PtyPort, PtySession, PtySize, SpawnedPty};
 use arin_core::project::{Project, ProjectColor, ProjectId, RootReference};
 use arin_core::terminal::{ShellLaunchSpec, TerminalError, TerminalId, TerminalStatus};
@@ -26,6 +28,7 @@ use arin_core::workspace::{
     AppSnapshot, ConnectOutcome, RootResolution, Startup, Workspace, WorkspaceError,
 };
 use arin_lib::sessions::{OutputSink, SessionConfig, SessionError, SessionRegistry, ShellDefaults};
+use arin_lib::status_patrol::StatusPatrol;
 use arin_lib::verify_log::{FlowSummary, VerifyConfig, VerifyRecord, VerifySink};
 
 const WAIT: Duration = Duration::from_secs(10);
@@ -92,6 +95,8 @@ struct Control {
     held: AtomicUsize,
     /// 前面で動いているもの(`PtySession::foreground` が返す値)。
     foreground: Mutex<Foreground>,
+    /// 前面のプロセス名(`PtySession::foreground_name` が返す値)。
+    foreground_name: Mutex<Option<String>>,
     /// 入力・寸法・終了の操作(`FakeSession`)を捨てたか。
     session_dropped: AtomicBool,
     /// 出力(`FakeOutput`。読み取りスレッドが持つ)を捨てたか。
@@ -115,6 +120,7 @@ impl Control {
             release: Condvar::new(),
             held: AtomicUsize::new(0),
             foreground: Mutex::new(Foreground::Unknown),
+            foreground_name: Mutex::new(None),
             session_dropped: AtomicBool::new(false),
             output_dropped: AtomicBool::new(false),
         })
@@ -276,6 +282,10 @@ impl PtySession for FakeSession {
 
     fn foreground(&mut self) -> Foreground {
         *lock(&self.0.foreground)
+    }
+
+    fn foreground_name(&mut self) -> Option<String> {
+        lock(&self.0.foreground_name).clone()
     }
 }
 
@@ -1332,6 +1342,10 @@ struct ProjectFixture {
 
 impl ProjectFixture {
     fn new(count: usize) -> Self {
+        Self::with_config(count, test_config())
+    }
+
+    fn with_config(count: usize, config: SessionConfig) -> Self {
         let controls: Vec<Arc<Control>> = (0..count)
             .map(|_| Control::new(OutputMode::Scripted))
             .collect();
@@ -1348,7 +1362,7 @@ impl ProjectFixture {
                 locale: None,
             }),
             Arc::new(move |snapshot| lock(&seen).push(snapshot)),
-            test_config(),
+            config,
         );
         Self {
             registry,
@@ -1688,6 +1702,271 @@ fn 動作中の一覧は前面がシェル以外のものだけ() {
         .map(|t| t.terminal_id)
         .collect();
     assert_eq!(ids, vec![a2, b], "プロジェクトの並び順・タブの順");
+}
+
+fn running_ids(snapshot: &AppSnapshot) -> Vec<TerminalId> {
+    snapshot
+        .terminals
+        .iter()
+        .filter(|t| t.running)
+        .map(|t| t.id.clone())
+        .collect()
+}
+
+#[test]
+fn 見回りで前面がシェル以外になったら写しの実行中が立ち_戻ると消える() {
+    // 計画書 T57b、FR-012。見回りの 1 回分(`StatusPatrol::tick`)を直接呼ぶ
+    let f = ProjectFixture::new(2);
+    let a = f.tabs(0)[0].clone();
+    let b = f.tabs(1)[0].clone();
+    *lock(&f.controls[0].foreground) = Foreground::Shell;
+    *lock(&f.controls[1].foreground) = Foreground::Shell;
+    f.connect(&a, &CollectSink::new());
+    f.connect(&b, &CollectSink::new());
+    let mut patrol = StatusPatrol::new(Arc::new(FakeGit::default()));
+    patrol.tick(&f.registry);
+    let before = lock(&f.snapshots).len();
+
+    *lock(&f.controls[1].foreground) = Foreground::Other;
+    patrol.tick(&f.registry);
+
+    let sent = lock(&f.snapshots).clone();
+    assert_eq!(sent.len(), before + 1, "変わったので 1 回だけ送る");
+    assert_eq!(running_ids(sent.last().unwrap()), vec![b.clone()]);
+
+    patrol.tick(&f.registry);
+    assert_eq!(
+        lock(&f.snapshots).len(),
+        before + 1,
+        "変わらない見回りでは送らない"
+    );
+
+    *lock(&f.controls[1].foreground) = Foreground::Shell;
+    patrol.tick(&f.registry);
+    let sent = lock(&f.snapshots).clone();
+    assert_eq!(sent.len(), before + 2);
+    assert!(running_ids(sent.last().unwrap()).is_empty());
+}
+
+#[test]
+fn 前面を調べられないあいだは実行中の印を変えない() {
+    let f = ProjectFixture::new(1);
+    let a = f.tabs(0)[0].clone();
+    *lock(&f.controls[0].foreground) = Foreground::Other;
+    f.connect(&a, &CollectSink::new());
+    assert!(f.registry.refresh_running(), "立った");
+
+    // 調べられない(シェルの終了の前後など)
+    *lock(&f.controls[0].foreground) = Foreground::Unknown;
+    assert!(!f.registry.refresh_running());
+    assert_eq!(running_ids(&f.registry.snapshot()), vec![a.clone()]);
+
+    // 書き込みが止まって PTY のロックが取れない(待たずに飛ばす)
+    *lock(&f.controls[0].foreground) = Foreground::Shell;
+    f.controls[0].set_hold_writes(true);
+    let writer = {
+        let registry = f.registry.clone();
+        let id = a.clone();
+        thread::spawn(move || registry.write(&id, b"x"))
+    };
+    assert!(
+        wait_until(|| f.controls[0].held.load(Ordering::SeqCst) == 1),
+        "書き込みが止まらなかった"
+    );
+    let refreshed = within_wait({
+        let registry = f.registry.clone();
+        move || registry.refresh_running()
+    });
+    assert_eq!(refreshed, Some(false), "待たずに戻り、印を変えない");
+    assert_eq!(running_ids(&f.registry.snapshot()), vec![a.clone()]);
+    f.controls[0].set_hold_writes(false);
+    writer.join().unwrap().unwrap();
+
+    assert!(f.registry.refresh_running(), "ロックが取れたら消える");
+    assert!(running_ids(&f.registry.snapshot()).is_empty());
+}
+
+fn process_names(snapshot: &AppSnapshot) -> Vec<(TerminalId, Option<String>)> {
+    snapshot
+        .terminals
+        .iter()
+        .filter(|t| t.process_name.is_some())
+        .map(|t| (t.id.clone(), t.process_name.clone()))
+        .collect()
+}
+
+#[test]
+fn 前面のプロセス名を写しに載せ_変わったときだけ送る() {
+    let f = ProjectFixture::new(1);
+    let a = f.tabs(0)[0].clone();
+    f.connect(&a, &CollectSink::new());
+
+    *lock(&f.controls[0].foreground) = Foreground::Other;
+    *lock(&f.controls[0].foreground_name) = Some("vim".to_owned());
+    assert!(f.registry.refresh_running(), "印と名前が変わった");
+    assert_eq!(
+        process_names(&f.registry.snapshot()),
+        vec![(a.clone(), Some("vim".to_owned()))]
+    );
+    let after_first = lock(&f.snapshots).len();
+
+    // 印はそのままで名前だけが変わっても送る。
+    *lock(&f.controls[0].foreground_name) = Some("less\u{1b}".to_owned());
+    assert!(f.registry.refresh_running(), "名前が変わった");
+    assert_eq!(
+        process_names(&f.registry.snapshot()),
+        vec![(a.clone(), Some("less".to_owned()))]
+    );
+    assert_eq!(lock(&f.snapshots).len(), after_first + 1);
+
+    // 変わらない見回りでは送らない。
+    assert!(!f.registry.refresh_running());
+    assert_eq!(lock(&f.snapshots).len(), after_first + 1);
+
+    // 調べられないあいだは名前を変えない。
+    *lock(&f.controls[0].foreground) = Foreground::Unknown;
+    assert!(!f.registry.refresh_running());
+    assert_eq!(
+        process_names(&f.registry.snapshot()),
+        vec![(a.clone(), Some("less".to_owned()))]
+    );
+
+    // シェルに戻ると名前は消える(偽の PTY が名前を返しても使わない)。
+    *lock(&f.controls[0].foreground) = Foreground::Shell;
+    assert!(f.registry.refresh_running());
+    assert_eq!(process_names(&f.registry.snapshot()), vec![]);
+}
+
+#[test]
+fn シェルが終わって前面を調べられないターミナルは印と名前を消す() {
+    // 終了の見回り(check_exit)がタブを閉じる前に、前面の見回りが走る場合。
+    let f = ProjectFixture::with_config(
+        1,
+        SessionConfig {
+            exit_poll: Duration::from_secs(600),
+            ..test_config()
+        },
+    );
+    let a = f.tabs(0)[0].clone();
+    f.connect(&a, &CollectSink::new());
+    *lock(&f.controls[0].foreground) = Foreground::Other;
+    *lock(&f.controls[0].foreground_name) = Some("vim".to_owned());
+    assert!(f.registry.refresh_running(), "立った");
+
+    // シェルが終わると前面は「不明」になる。終わったことが確かめられれば、印と名前を消す。
+    *lock(&f.controls[0].foreground) = Foreground::Unknown;
+    *lock(&f.controls[0].exit) = Some(ChildExit {
+        exit_code: 0,
+        signal: None,
+    });
+    assert!(f.registry.refresh_running(), "消えた");
+    let snapshot = f.registry.snapshot();
+    assert!(running_ids(&snapshot).is_empty());
+    assert_eq!(process_names(&snapshot), vec![]);
+}
+
+#[test]
+fn 展開状態の保存は写しを送らず_変わらなければ保存も予約しない() {
+    let f = ProjectFixture::new(0);
+    let saves = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&saves);
+    f.registry.set_save_listener(Arc::new(move || {
+        counted.fetch_add(1, Ordering::SeqCst);
+    }));
+    let id = f.registry.snapshot().projects[0].id.clone();
+    let before = lock(&f.snapshots).len();
+    let paths = vec![RelPath::parse("src").unwrap()];
+
+    assert!(f.registry.set_tree_expanded(&id, paths.clone()).unwrap());
+    assert_eq!(saves.load(Ordering::SeqCst), 1, "保存が予約されなかった");
+    assert_eq!(lock(&f.snapshots).len(), before, "写しを送った");
+
+    assert!(!f.registry.set_tree_expanded(&id, paths).unwrap());
+    assert_eq!(
+        saves.load(Ordering::SeqCst),
+        1,
+        "変わらないのに保存を予約した"
+    );
+    assert_eq!(lock(&f.snapshots).len(), before);
+}
+
+/// HEAD の中身をルートのパスごとに返す偽物。読んだルートを記録する。
+#[derive(Default)]
+struct FakeGit {
+    heads: Mutex<Vec<(PathBuf, Vec<u8>)>>,
+    reads: Mutex<Vec<PathBuf>>,
+}
+
+impl FakeGit {
+    fn set(&self, root: &str, head: &[u8]) {
+        let mut heads = lock(&self.heads);
+        heads.retain(|(p, _)| p != Path::new(root));
+        heads.push((PathBuf::from(root), head.to_vec()));
+    }
+
+    fn clear(&self, root: &str) {
+        lock(&self.heads).retain(|(p, _)| p != Path::new(root));
+    }
+}
+
+impl GitInfoPort for FakeGit {
+    fn read_head(&self, root: &Path) -> Option<Vec<u8>> {
+        lock(&self.reads).push(root.to_path_buf());
+        lock(&self.heads)
+            .iter()
+            .find(|(p, _)| p == root)
+            .map(|(_, h)| h.clone())
+    }
+}
+
+fn branches_of(snapshot: &AppSnapshot) -> Vec<Option<String>> {
+    snapshot.projects.iter().map(|p| p.branch.clone()).collect()
+}
+
+#[test]
+fn 見回りでブランチ名が写しに載り_変わったときだけ送る() {
+    // 計画書 T57e、FR-011
+    let f = ProjectFixture::new(0);
+    let git = Arc::new(FakeGit::default());
+    git.set(ROOT_A, b"ref: refs/heads/main\n");
+    let mut patrol = StatusPatrol::new(Arc::clone(&git) as Arc<dyn GitInfoPort>);
+    let before = lock(&f.snapshots).len();
+
+    patrol.tick(&f.registry);
+    let sent = lock(&f.snapshots).clone();
+    assert_eq!(sent.len(), before + 1);
+    assert_eq!(
+        branches_of(sent.last().unwrap()),
+        vec![Some("main".to_owned()), None],
+        "B は git でない"
+    );
+    assert_eq!(
+        *lock(&git.reads),
+        vec![PathBuf::from(ROOT_A), PathBuf::from(ROOT_B)]
+    );
+
+    patrol.tick(&f.registry);
+    assert_eq!(
+        lock(&f.snapshots).len(),
+        before + 1,
+        "変わらなければ送らない"
+    );
+
+    // `git switch` のあと
+    git.set(ROOT_A, b"ref: refs/heads/feat/x\n");
+    git.set(ROOT_B, b"0123456789abcdef0123456789abcdef01234567\n");
+    patrol.tick(&f.registry);
+    assert_eq!(
+        branches_of(&f.registry.snapshot()),
+        vec![Some("feat/x".to_owned()), Some("0123456".to_owned())]
+    );
+
+    // .git が無くなった・壊れた
+    git.clear(ROOT_A);
+    git.set(ROOT_B, b"garbage");
+    patrol.tick(&f.registry);
+    assert_eq!(branches_of(&f.registry.snapshot()), vec![None, None]);
+    assert_eq!(lock(&f.snapshots).len(), before + 3);
 }
 
 #[test]

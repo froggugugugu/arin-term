@@ -35,6 +35,7 @@ interface TerminalAreaProps {
     | "selectTerminal"
     | "closeTerminal"
     | "moveTerminalTab"
+    | "renameTerminal"
     | "moveEditorTab"
     | "closeTabs"
     | "focusTile"
@@ -188,6 +189,7 @@ export function TerminalArea({ store, ui, actions, terminals, editor, editors }:
         onMoveTerminal={(id, toIndex) => void actions.moveTerminalTab(id, toIndex)}
         onMoveEditor={(id, toIndex) => void actions.moveEditorTab(id, toIndex)}
         onCloseTabs={(terminalIds, editorIds) => void actions.closeTabs(project.id, terminalIds, editorIds)}
+        onRenameTerminal={(id, name) => void actions.renameTerminal(id, name)}
       />
       {shownDocument !== null ? (
         <EditorPanel

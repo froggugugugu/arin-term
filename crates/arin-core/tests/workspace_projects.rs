@@ -10,7 +10,9 @@ use arin_core::layout::theme::ThemeMode;
 use arin_core::layout::tiles::DisplayMode;
 use arin_core::layout::translucency::Translucency;
 use arin_core::persistence::codec::{self, PersistedLayout, PersistedState};
-use arin_core::project::{Project, ProjectColor, ProjectError, ProjectId, RootReference};
+use arin_core::project::{
+    MAX_PROJECT_NAME_CHARS, Project, ProjectColor, ProjectError, ProjectId, RootReference,
+};
 use arin_core::terminal::{TerminalId, TerminalStatus};
 use arin_core::workspace::{
     RemoveOutcome, RootResolution, RunningTerminal, Startup, Workspace, WorkspaceError,
@@ -256,6 +258,7 @@ fn ペインの寸法は保存値に規則を当て_無ければ初期値() {
         theme: ThemeMode::System,
         check_updates: false,
         middle_click_paste: true,
+        notifications: false,
     };
     let ws = restore(Startup {
         state,
@@ -285,6 +288,7 @@ fn ペインの寸法は保存値に規則を当て_無ければ初期値() {
             theme: ThemeMode::System,
             check_updates: false,
             middle_click_paste: true,
+            notifications: false,
         }
     );
 }
@@ -316,6 +320,7 @@ fn 退避の知らせは写しに載り_保存する内容には入らない() {
                 theme: ThemeMode::System,
                 check_updates: false,
                 middle_click_paste: true,
+                notifications: false,
             },
         }
     );
@@ -642,4 +647,148 @@ fn 登録の無いプロジェクトの隠しファイル表示は変えられ�
         Err(ProjectError::NotFound(id(7)))
     );
     assert_eq!(ws.snapshot(), before);
+}
+
+// ---------------------------------------------------------------------------
+// 表示名の変更(T58a、FR-005)
+// ---------------------------------------------------------------------------
+
+fn name_of(ws: &Workspace, project: &ProjectId) -> String {
+    ws.snapshot()
+        .projects
+        .into_iter()
+        .find(|p| &p.id == project)
+        .map(|p| p.name)
+        .expect("写しにプロジェクトがある")
+}
+
+fn custom_name_of(ws: &Workspace, project: &ProjectId) -> Option<String> {
+    ws.persisted_state()
+        .projects
+        .iter()
+        .find(|p| p.id() == project)
+        .and_then(|p| p.custom_name().map(ToOwned::to_owned))
+}
+
+#[test]
+fn 表示名を変えると写しの名前が変わり_ルートと選択と色は変わらない() {
+    let mut ws = restore_abc();
+    let before = ws.snapshot();
+
+    ws.rename_project(&id(1), "お仕事").expect("変えられる");
+
+    assert_eq!(name_of(&ws, &id(1)), "お仕事");
+    assert_eq!(custom_name_of(&ws, &id(1)).as_deref(), Some("お仕事"));
+    let after = ws.snapshot();
+    let (b, a) = (&before.projects[0], &after.projects[0]);
+    assert_eq!(a.display_path, b.display_path, "ルートが変わった");
+    assert_eq!(a.color, b.color);
+    assert_eq!(after.selected_project_id, before.selected_project_id);
+    assert_eq!(
+        ws.project_root_path(&id(1)).unwrap(),
+        PathBuf::from("/Users/me/dev/a")
+    );
+    // ほかのプロジェクトは変わらない
+    assert_eq!(name_of(&ws, &id(2)), "b");
+}
+
+#[test]
+fn 表示名は前後の空白を除いて持つ() {
+    let mut ws = restore_abc();
+    ws.rename_project(&id(1), "  お仕事 \u{3000}")
+        .expect("変えられる");
+    assert_eq!(custom_name_of(&ws, &id(1)).as_deref(), Some("お仕事"));
+}
+
+#[test]
+fn 空の表示名はフォルダ名に戻す() {
+    let mut ws = restore_abc();
+    ws.rename_project(&id(1), "お仕事").unwrap();
+
+    for blank in ["", "   ", "\u{3000}"] {
+        ws.rename_project(&id(1), "お仕事").unwrap();
+        ws.rename_project(&id(1), blank).expect("空にできる");
+        assert_eq!(custom_name_of(&ws, &id(1)), None, "{blank:?}");
+        assert_eq!(name_of(&ws, &id(1)), "a");
+    }
+}
+
+#[test]
+fn 制御文字を含む表示名は拒み何も変えない() {
+    let mut ws = restore_abc();
+    ws.rename_project(&id(1), "お仕事").unwrap();
+    let before = ws.snapshot();
+
+    for bad in [
+        "a\nb",
+        "a\tb",
+        "a\u{7f}b",
+        "a\u{1b}[31mb",
+        "a\u{85}b",
+        "a\u{2028}b",
+        "a\u{202e}b",
+        "a\u{200b}b",
+        "a\u{2066}b",
+        "a\u{feff}b",
+    ] {
+        assert_eq!(
+            ws.rename_project(&id(1), bad),
+            Err(ProjectError::NameHasControl),
+            "{bad:?}"
+        );
+    }
+    assert_eq!(ws.snapshot(), before);
+}
+
+#[test]
+fn 長すぎる表示名は拒み何も変えない() {
+    let mut ws = restore_abc();
+    let before = ws.snapshot();
+    let longest = "あ".repeat(MAX_PROJECT_NAME_CHARS);
+    let too_long = "あ".repeat(MAX_PROJECT_NAME_CHARS + 1);
+
+    assert_eq!(
+        ws.rename_project(&id(1), &too_long),
+        Err(ProjectError::NameTooLong {
+            max: MAX_PROJECT_NAME_CHARS
+        })
+    );
+    assert_eq!(ws.snapshot(), before);
+    // 前後の空白は数えない。上限ちょうどは受け付ける。
+    ws.rename_project(&id(1), &format!(" {longest} "))
+        .expect("上限ちょうどは受け付ける");
+    assert_eq!(name_of(&ws, &id(1)), longest);
+}
+
+#[test]
+fn 無いプロジェクトの表示名は変えられない() {
+    let mut ws = restore_abc();
+    assert_eq!(
+        ws.rename_project(&id(9), "x"),
+        Err(ProjectError::NotFound(id(9)))
+    );
+}
+
+#[test]
+fn 表示名は保存する内容に載り起動時に戻る() {
+    let mut ws = restore_abc();
+    ws.rename_project(&id(3), "お仕事").unwrap();
+
+    let saved = ws.persisted_state();
+    let text = codec::encode(&saved).unwrap();
+    assert!(text.contains("\"customName\": \"お仕事\""), "{text}");
+    let codec::LoadOutcome::Loaded(loaded) = codec::decode(Some(text.as_bytes())) else {
+        panic!("読めるはず: {text}");
+    };
+    let roots = found_all(&loaded.state);
+    let ws = restore(Startup {
+        state: loaded.state,
+        roots,
+        notice: None,
+    });
+    assert_eq!(name_of(&ws, &id(3)), "お仕事");
+    assert_eq!(
+        ws.project_root_path(&id(3)).unwrap(),
+        PathBuf::from("/Users/me/dev/c")
+    );
 }

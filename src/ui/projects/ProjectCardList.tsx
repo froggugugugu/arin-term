@@ -6,6 +6,7 @@ import { useStore } from "zustand";
 
 import { buildCardMenu } from "../../logic/menu/cardMenu";
 import type { Actions } from "../../state/actions";
+import { projectAttentionIds, projectRunningIds } from "../../state/selectors";
 import type { AppStore } from "../../state/appStore";
 import type { UiStore } from "../../state/uiStore";
 import { ContextMenu, type ContextMenuEntry } from "../menu/ContextMenu";
@@ -42,11 +43,17 @@ interface ProjectCardListProps {
  * カードをターミナルの上へドラッグして離すと、そのプロジェクトのルートの絶対パスをターミナルの入力行に挿入する
  * (ADR-023。文字列は Rust が作る。Enter は送らない)。ターミナルの上では、カーソルに色の印と名前の写しが付く。
  * 見つからないプロジェクトのカードは落とせない(ターミナルを強調しない)。
+ * メニューの「名前を変更…」でカードの位置に名前の入力欄を出す(T58a。FR-005。確定は actions.renameProject)。
  */
 export function ProjectCardList({ store, ui, actions }: ProjectCardListProps) {
   const projects = useStore(store, (s) => s.snapshot?.projects ?? null);
   const selectedId = useStore(store, (s) => s.snapshot?.selectedProjectId ?? null);
+  // 写しは届くたびに丸ごと替わるので、写しが替わったときだけ数え直す。
+  const snapshot = useStore(store, (s) => s.snapshot);
+  const attentionIds = useMemo(() => projectAttentionIds(snapshot), [snapshot]);
+  const runningIds = useMemo(() => projectRunningIds(snapshot), [snapshot]);
   const cardMenu = useStore(ui, (s) => s.cardMenu);
+  const renamingId = useStore(ui, (s) => s.cardRename);
   const cardRefs = useRef(new Map<ProjectId, HTMLButtonElement>());
   // カード以外の場所の右クリックのメニュー(開いた位置)。表示だけの状態なので部品の中に持つ。
   const [areaMenu, setAreaMenu] = useState<{ x: number; y: number } | null>(null);
@@ -163,6 +170,16 @@ export function ProjectCardList({ store, ui, actions }: ProjectCardListProps) {
                 <ProjectCard
                   project={project}
                   selected={selected}
+                  attention={attentionIds.has(project.id)}
+                  running={runningIds.has(project.id)}
+                  renaming={project.id === renamingId}
+                  onRenameEnd={(end, name) => {
+                    ui.getState().closeCardRename();
+                    // 確定は名前が変わったときだけ送る(前後の空白は Rust が除く)。取り消し(Esc・外れた)は何も呼ばない。
+                    if (end === "commit" && name.trim() !== project.name) void actions.renameProject(project.id, name);
+                    // Return・Esc はカードへフォーカスを戻す(外れたときは移った先のまま)。ボタンは描き直したあとにできる。
+                    if (end !== "blur") requestAnimationFrame(() => cardRefs.current.get(project.id)?.focus());
+                  }}
                   buttonRef={(el) => {
                     if (el === null) cardRefs.current.delete(project.id);
                     else cardRefs.current.set(project.id, el);
@@ -187,7 +204,7 @@ export function ProjectCardList({ store, ui, actions }: ProjectCardListProps) {
           onClose={closeMenu}
           onSelect={(command) => {
             closeMenu(true);
-            void runCardMenuCommand(actions, menuProject.id, command);
+            void runCardMenuCommand(actions, ui, menuProject.id, command);
           }}
         />
       )}

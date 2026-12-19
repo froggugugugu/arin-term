@@ -71,6 +71,19 @@ pub fn set_project_color<R: Runtime>(
     app.state::<Projects>().set_color(&project_id, color)
 }
 
+/// 表示名を変える(T58a、FR-005)。前後の空白を除き、空ならフォルダ名に戻す(`customName` を `null`)。
+/// ルートのフォルダ名は変えない。制御文字・長すぎる名前は失敗(文言)にして何も変えない。
+#[tauri::command]
+pub fn rename_project(
+    sessions: State<'_, SessionRegistry>,
+    project_id: ProjectId,
+    name: String,
+) -> Result<(), String> {
+    sessions
+        .rename_project(&project_id, &name)
+        .map_err(|e| e.to_string())
+}
+
 /// ルートの絶対パスをクリップボードに書く(FR-064)。選択は変えない。パスは画面に返さない。
 #[tauri::command]
 pub fn copy_project_path<R: Runtime>(

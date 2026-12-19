@@ -29,6 +29,7 @@ use arin_core::workspace::{AppSnapshot, ProjectCardSnapshot, RootResolution, Sta
 use arin_lib::patrol::{PatrolThread, RootPatrol};
 use arin_lib::persistence::PersistencePorts;
 use arin_lib::sessions::{SessionConfig, SessionRegistry, ShellDefaults};
+use arin_lib::status_patrol::StatusPatrol;
 use arin_platform::bookmark::MacBookmarks;
 use arin_platform::watch::FsRootLocator;
 use serde_json::json;
@@ -548,8 +549,13 @@ fn 見回りのスレッドは間隔ごとに回り_止めるとすぐ終わる(
         patrol,
         ..
     } = f;
-    let thread = PatrolThread::spawn(sessions.clone(), patrol, Duration::from_millis(5))
-        .expect("見回りのスレッドを起動できなかった");
+    let thread = PatrolThread::spawn(
+        sessions.clone(),
+        patrol,
+        StatusPatrol::new(Arc::new(arin_platform::git::FsGitInfo::new())),
+        Duration::from_millis(5),
+    )
+    .expect("見回りのスレッドを起動できなかった");
     assert!(thread.is_running());
 
     world.rename(ALPHA, "/Users/someone/dev/alpha2");
@@ -572,8 +578,13 @@ fn 見回りのスレッドは間隔ごとに回り_止めるとすぐ終わる(
 
 fn 間隔が長くても止めるとすぐ終わる() {
     let f = Fixture::new(&[(1, ALPHA)], &[]);
-    let thread = PatrolThread::spawn(f.sessions.clone(), f.patrol, Duration::from_secs(3600))
-        .expect("見回りのスレッドを起動できなかった");
+    let thread = PatrolThread::spawn(
+        f.sessions.clone(),
+        f.patrol,
+        StatusPatrol::new(Arc::new(arin_platform::git::FsGitInfo::new())),
+        Duration::from_secs(3600),
+    )
+    .expect("見回りのスレッドを起動できなかった");
     let started = Instant::now();
     thread.stop();
     assert!(started.elapsed() < Duration::from_millis(500));

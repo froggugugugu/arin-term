@@ -76,12 +76,61 @@
   font-weight: var(--font-weight-strong);
 }
 
-.project-card__name {
+/* 名前とブランチ名(T57e)の行。名前のあとにブランチ名を小さく淡く並べる。ブランチ名は名前の残りの幅だけを使い(基準の幅 0)、
+   名前は自分が収まらないときだけ縮む。 */
+.project-card__label {
+  display: flex;
   flex: 1;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.project-card__name {
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.project-card__branch {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-muted);
+  font-size: var(--font-size-s);
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 表示名の入力中(T58a)。行の形と高さはそのまま、名前の位置にツリーと同じ入力欄(.tree-name-input)を置く。 */
+.project-card--renaming {
+  cursor: text;
+}
+
+.project-name-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* アテンションの印(T57a。名前の後ろ。輪が右端で切れないよう少し余白を取る)。 */
+.project-card__attention {
+  margin-right: 2px;
+}
+
+/*
+ * 実行中の印(T57b。FR-012)。アテンションの塗った青い点(.attention-dot)と見分けるため、塗らない細い輪を控えめな灰色で描く
+ * (Finder のサイドバーの小さな状態の印にならう)。読み上げの名前は部品が付ける。
+ */
+.running-ring {
+  flex: none;
+  box-sizing: border-box;
+  width: var(--running-ring-size);
+  height: var(--running-ring-size);
+  border: 1.5px solid var(--color-muted);
+  border-radius: 50%;
 }
 
 /* 見つからない: 名前を斜体の控えめな色にし、印を薄くし、「見つかりません」の小さな文字を出す。 */

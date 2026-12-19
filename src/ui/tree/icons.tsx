@@ -177,3 +177,51 @@ export function PlusIcon({ className }: IconProps) {
     </svg>
   );
 }
+
+/** 絞り込み(Xcode のナビゲータの絞り込み欄の印: 円の中に短くなっていく 3 本の線。T59c)。 */
+export function FilterIcon({ className }: IconProps) {
+  return (
+    <svg {...common} className={className}>
+      <circle cx="8" cy="8" r="6.25" stroke="currentColor" strokeWidth="1.1" />
+      <path d="M4.75 6h6.5M5.75 8h4.5M6.75 10h2.5" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** 入力を消す(塗った円の中の ×。macOS の検索欄の消すボタン。T59c)。× の色は CSS の .clear-field-icon__cross で欄の地の色にする。 */
+export function ClearFieldIcon({ className }: IconProps) {
+  return (
+    <svg {...common} className={className}>
+      <circle cx="8" cy="8" r="6" fill="currentColor" />
+      <path className="clear-field-icon__cross" d="m5.75 5.75 4.5 4.5m0-4.5-4.5 4.5" strokeWidth="1.3" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** 上向きの山形(前の一致へ。ターミナルの検索の帯。T61a)。 */
+export function ChevronUpIcon({ className }: IconProps) {
+  return (
+    <svg {...common} className={className}>
+      <path d="M3.75 10 8 5.75 12.25 10" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/** 下向きの山形(次の一致へ。ターミナルの検索の帯。T61a)。 */
+export function ChevronDownIcon({ className }: IconProps) {
+  return (
+    <svg {...common} className={className}>
+      <path d="M3.75 6 8 10.25 12.25 6" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/** 虫めがね(ターミナルの検索の帯の入力欄の印。T61a)。 */
+export function SearchIcon({ className }: IconProps) {
+  return (
+    <svg {...common} className={className}>
+      <circle cx="7" cy="7" r="4.25" stroke="currentColor" strokeWidth="1.3" />
+      <path d="m10.25 10.25 3 3" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+    </svg>
+  );
+}

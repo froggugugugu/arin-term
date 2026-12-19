@@ -8,6 +8,7 @@ mod attention;
 mod flow;
 mod launch;
 mod osc;
+mod process_name;
 mod state;
 mod store;
 
@@ -18,5 +19,9 @@ pub use flow::{
 };
 pub use launch::{ShellLaunchError, ShellLaunchSpec};
 pub use osc::{OSC_CLIPBOARD, OSC_NOTIFY_9, OSC_NOTIFY_777, OscEvent, OscScanner, OscTerminator};
-pub use state::{MAX_COLS, MAX_ROWS, TerminalError, TerminalId, TerminalStatus, validate_size};
+pub use process_name::{MAX_PROCESS_NAME_CHARS, sanitize_process_name};
+pub use state::{
+    MAX_COLS, MAX_ROWS, MAX_TERMINAL_NAME_CHARS, TerminalError, TerminalId, TerminalStatus,
+    custom_label_from_input, validate_size,
+};
 pub use store::{TerminalStore, TerminalTab};

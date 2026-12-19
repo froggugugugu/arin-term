@@ -325,6 +325,7 @@ fn プロジェクトを切り替えると前の監視をやめ新しいルー�
         [TreeChange {
             project_id: project_id(2),
             dirs: vec![RelPath::root()],
+            paths: vec![rel("b.txt")],
             full_reload: false,
         }]
     );
@@ -450,11 +451,18 @@ fn 変わったフォルダを相対パスでまとめて送る() {
             TreeChange {
                 project_id: project_id(1),
                 dirs: vec![rel(""), rel("docs/x"), rel("src")],
+                paths: vec![
+                    rel("docs/x/y.md"),
+                    rel("src/a.ts"),
+                    rel("src/b.ts"),
+                    rel("top.txt")
+                ],
                 full_reload: false,
             },
             TreeChange {
                 project_id: project_id(1),
                 dirs: Vec::new(),
+                paths: Vec::new(),
                 full_reload: true,
             },
         ]
@@ -501,6 +509,7 @@ fn 除外の中の変更は送らない() {
         [TreeChange {
             project_id: project_id(1),
             dirs: vec![rel("src")],
+            paths: vec![rel("src/c.txt")],
             full_reload: false,
         }]
     );
@@ -808,7 +817,12 @@ fn 画面へ_tree_changed_を送り終了で監視を捨てる() {
                 serde_json::from_str(&lock(&payloads)[0]).expect("中身が JSON でない");
             assert_eq!(
                 payload,
-                json!({ "projectId": project_id.as_str(), "dirs": ["src"], "fullReload": false })
+                json!({
+                    "projectId": project_id.as_str(),
+                    "dirs": ["src"],
+                    "paths": ["src/a.ts"],
+                    "fullReload": false
+                })
             );
         },
         move |handle| {

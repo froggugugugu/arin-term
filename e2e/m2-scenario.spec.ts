@@ -50,6 +50,7 @@ function snapshotOf(
       activeTerminalId: p.active === undefined ? (p.tabs[0]?.id ?? null) : p.active,
       editorIds: [],
       shownEditorId: null,
+      branch: null,
     })),
     selectedProjectId: selected,
     terminals: projects.flatMap((p) =>
@@ -59,6 +60,9 @@ function snapshotOf(
         label: t.label,
         status: { kind: "running" as const },
         attention: false,
+        running: false,
+        processName: null,
+        customLabel: false,
       })),
     ),
     ...overrides,

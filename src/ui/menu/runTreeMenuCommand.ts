@@ -31,10 +31,12 @@ export type TreeMenuActions = Pick<
   | "insertEntryPath"
   | "newTerminalAt"
   | "copyEntryPath"
+  | "copyEntryPaths"
   | "cutEntries"
   | "copyEntries"
   | "pasteEntries"
   | "trashEntry"
+  | "duplicateEntry"
   | "setShowHidden"
   | "collapseAllDirs"
 >;
@@ -99,6 +101,8 @@ export function runTreeMenuCommand(
       return actions.newTerminalAt(projectId, command.folder);
     case "copy-path":
       return actions.copyEntryPath(projectId, command.path, command.style);
+    case "copy-paths":
+      return actions.copyEntryPaths(projectId, [...command.paths], command.style);
     case "cut":
       return actions.cutEntries(projectId, [...command.paths]);
     case "copy":
@@ -110,6 +114,8 @@ export function runTreeMenuCommand(
       return Promise.resolve();
     case "trash":
       return actions.trashEntry(projectId, command.path);
+    case "duplicate":
+      return actions.duplicateEntry(projectId, command.path);
     case "new-file":
       ui.getState().startInlineEdit({ mode: "create", projectId, parent: command.parent, kind: "file" });
       return Promise.resolve();

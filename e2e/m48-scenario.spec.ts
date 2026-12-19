@@ -97,7 +97,7 @@ async function typeAtEnd(page: Page, text: string): Promise<void> {
 }
 
 /** 選択中のプロジェクトの docs が外で変わった(本物の Rust の監視の知らせ)。 */
-const docsChanged = (page: Page) => emitEvent(page, "tree-changed", { projectId: APP.id, dirs: ["docs"], fullReload: false });
+const docsChanged = (page: Page) => emitEvent(page, "tree-changed", { projectId: APP.id, dirs: ["docs"], paths: [], fullReload: false });
 
 // 各テストの終わりに、画面の失敗(例外、通信の失敗の報告)が無かったことを見る(AC-E13 の [arin:frontend-error] の元)。
 test.afterEach(async ({ page }) => {
@@ -384,9 +384,11 @@ test.describe("キーと Vim(AC-E08・E09)", () => {
     // ⇧⌘D(表示の切替。menu-item)はエディタが受けない(検索も開かない)
     await page.keyboard.press("Meta+Shift+d");
     await expect(searchPanel).toHaveCount(0);
-    // ⌘F は表に無いので CodeMirror の検索が開く(エディタが受けている印)
+    // ⌘F は表の terminal.find(受け口は画面。T61a)だが、エディタの上では CodeMirror の検索が開く(エディタが受けている印)。
+    // ターミナルの検索の帯は出ない
     await page.keyboard.press("Meta+f");
     await expect(searchPanel).toBeVisible();
+    await expect(page.getByTestId("terminal-find")).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(searchPanel).toHaveCount(0);
     await expect.poll(() => editorHasFocus(page)).toBe(true);

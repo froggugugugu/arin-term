@@ -190,6 +190,12 @@ export interface UiState {
   openCardMenu: (projectId: ProjectId, position: { readonly x: number; readonly y: number }) => void;
   /** カードのメニューを閉じる。 */
   closeCardMenu: () => void;
+  /** 表示名を入力しているカードのプロジェクト(T58a。FR-005)。無ければ null。1 枚だけ。 */
+  readonly cardRename: ProjectId | null;
+  /** カードの名前の入力を始める(カードのメニューは閉じる)。ほかのカードで入力中なら置き換える。 */
+  startCardRename: (projectId: ProjectId) => void;
+  /** カードの名前の入力を閉じる(確定・取り消しのどちらでも)。 */
+  closeCardRename: () => void;
   /**
    * 画面で閉じた知らせ(写しの `notice`)の文。無ければ null。Rust に「閉じた」を伝えるコマンドは無いので、
    * 閉じたことは画面だけが覚え、同じ文の知らせを出さない(知らせは保存されないので、次の起動では出ない)。
@@ -332,6 +338,9 @@ export function createUiStore(): UiStore {
     closeCloseTabsConfirmation: () => set({ closeTabsConfirmation: null }),
     openCardMenu: (projectId, { x, y }) => set({ cardMenu: { projectId, x, y } }),
     closeCardMenu: () => set({ cardMenu: null }),
+    cardRename: null,
+    startCardRename: (projectId) => set({ cardRename: projectId, cardMenu: null }),
+    closeCardRename: () => set((s) => (s.cardRename === null ? s : { cardRename: null })),
     dismissedNotice: null,
     dismissNotice: (notice) => set({ dismissedNotice: notice }),
     treeMenu: null,

@@ -8,7 +8,7 @@
 
 - `@tauri-apps/*` を import できるのは `src/ipc/` だけ。`@xterm/*` を import できるのは `src/terminal/xterm/` だけ。`codemirror`・`@codemirror/*`・`@lezer/*`・`@replit/*` を import できるのは `src/editor/codemirror/` だけ(M4.8)。`mermaid`・`@mermaid-js/*` を import できるのは `src/editor/mermaid/` だけ(ADR-017)。`src/ui/` は `src/ipc/`・`src/terminal/xterm/`・`src/editor/codemirror/`・`src/editor/mermaid/` を import しない(操作は `src/state`・`src/terminal`・`src/editor` 経由)。`src/terminal/xterm/`・`src/editor/codemirror/`・`src/editor/mermaid/` は `src/ipc/` を import しない
 - `arin-core` は `std::fs`・`std::process`・`std::net` を使わない。依存は serde・serde_json・thiserror・ts-rs だけ。入出力は `arin-platform` に置く
-- 外への通信は新しい版の確認の 1 か所だけ(ADR-018。NFR-008 の例外)。`crates/arin-platform/src/release/` が `/usr/bin/curl` で `arin_core::update::LATEST_RELEASE_API` に問い合わせる。HTTP の crate は入れない。ほかの場所に `curl`・NSURLSession・`std::net` を書かない(境界検査の `network-process`)。ブラウザで開くのは `DesktopPort::open_release_page` で、Releases のページの下だけ(URL は Rust が版から作る)
+- 外への通信は新しい版の確認の 1 か所だけ(ADR-018。NFR-008 の例外)。`crates/arin-platform/src/release/` が `/usr/bin/curl` で `arin_core::update::LATEST_RELEASE_API` に問い合わせる。HTTP の crate は入れない。ほかの場所に `curl`・NSURLSession・`std::net` を書かない(境界検査の `network-process`)。ブラウザで開くのは `DesktopPort` の 2 つの口だけ: `open_release_page`(Releases のページの下だけ。URL は Rust が版から作る)と `open_web_url`(ターミナルの URL を本人が ⌘クリックしたときだけ。ADR-025)。`open_web_url` に渡せるのは `arin_core::web_url::check_web_url` を通したもの(http・https、ホストがある、`user:pass@` を含まない、空白・制御文字・書字方向の制御・幅の無い文字・ASCII でない文字を含まない、2048 バイトまで)だけで、口の実装も確かめ直す。画面は URL の文字列を `open_url` に渡すだけ。`openURL` は `crates/arin-platform/src/desktop/` だけ、画面に `window.open` を書かない(境界検査の `browser-open`)。xterm.js の OSC 8 の既定(confirm と `window.open`)は `linkHandler` で置き換えている
 - 画面がクリップボードの文字列を読めるのは `read_clipboard_text` の 1 つだけ(ADR-020)。呼ぶのはターミナルの右クリックのメニューで本人が「ペースト」を選んだときだけにする(選択の入れ物・真ん中クリックはクリップボードを読み書きしない)
 - 環境変数を読むのは `src-tauri/src/launch.rs` だけ。`arin-core` は値を引数で受け取る
 - 画面のソースに通信の API(`fetch(` など)と HTML の差し込み(`innerHTML`・`dangerouslySetInnerHTML` など)を書かない
@@ -16,8 +16,9 @@
 - xterm.js と CodeMirror の要素は React の管理の外に置く(ADR-003。エディタは `EditorManager` が持ち、タブを替えても取り消しの履歴とカーソルが残る)。CodeMirror は初めてエディタを開くときに、Mermaid の描画は初めて図を描くときに動的 import で読む(静的に import しない)
 - WebKit の標準の右クリックのメニューは出さない(「再読み込み」で画面が読み込み直され、ターミナルの表示が消える)。`src/ui/shell/contextMenuGuard.ts` が文書全体で止め、文字の入力欄(input・textarea・contenteditable。ターミナルの中は除く)だけ残す。右クリックのメニューが要る場所は、部品が `ContextMenu` を開いて `preventDefault` する
 - プレビューは HTML の文字列を作らない。`markdownAst.ts` が自前の木(`markdownTypes.ts`)にし、`MarkdownPreview.tsx` が React の要素にする。`a[href]`・`img`・`input` を作らない。例外は Mermaid の図だけで、描画(`src/editor/mermaid/`)が作った SVG を blob: の URL にして `<picture>` の `<img>` で出す(ライト・ダークは `<source media>` で選ぶ。SVG を DOM に直接入れない。ADR-017)。`style` 属性はプレビューの外側の要素 1 つ(文字の大きさ)だけ
-- 画面から絶対パスを受け取らない・返さない(引数はプロジェクトの ID と相対パス)。ターミナルへ書く文字列は Rust が作る(`insertion_text`)
+- 画面から絶対パスを受け取らない・返さない(引数はプロジェクトの ID と相対パス)。ターミナルへ書く文字列は Rust が作る(`insertion_text`)。ペーストボードへ書くパス(`path_text`・`paths_text`・プロジェクトのパスのコピー)は、改行などの制御文字(`paths::shell::has_control_char`。挿入のエスケープと同じ判定)を 1 つでも含めば何も書かずに理由を返す
 - ファイルシステムの書き込みには実パスを渡す(途中にシンボリックリンクがあると失敗する)。削除と上書きの経路を作らない(置き換えはゴミ箱へ入れてから)。**例外は文書の保存 `save_document` の 1 つだけ**(ADR-015 の 5): 開いた `.md`・`.markdown` のふつうのファイルを、本人の保存の操作のときだけ、同じフォルダの新しい一時ファイル(`.arin-save-…`)に書き終えてから改名で置き換える。外で変わっていれば本人が「上書き保存」を選ばない限り置き換えない。ハードリンク・書けない・持ち主が違うファイルは読み取り専用で開く。「作る」は `RENAME_EXCL`(同じ名前ができていたら置き換えない)。消すのは、その保存が作って使わなかった一時ファイルだけ(`TempFile::discard`。押さえたままの fd と同じ項目がその名前にあるときだけ。本人が 2026-11-17 に了承)。ほかの項目を消す経路は作らない
+- 複製(`duplicate_entry`。T59e)はコピー(⌥ のドロップ)と同じ範囲の検査と口(`FileSystemPort::copy_entry`)だけを使う。名前は `arin_core::fileops::unique::duplicate_name`(拡張子の前に「 のコピー」、2 つめから番号)で、空いていなければ次の番号へ進み(置き換えない)、`MAX_DUPLICATE_NUMBER` まで埋まっていれば失敗を返す。足すと 255 バイトを超える名前は縮めずに「長すぎる」にする。メニューの項目はキーを持たず、ルートと複数の選択では無効
 
 ## 1.1 標準エラーの頭の文字列
 
@@ -30,6 +31,7 @@
 | `[arin:fileops]` | `fileops.rs`(`report_staging_leftover`) | コピーの作業用フォルダ `.arin-copy-…` を片付けられずに残した(場所を出す。消す処理は無い) |
 | `[arin:watch]` | `tree_watch.rs` | ツリーの監視を張れなかった |
 | `[arin:editor]` | `commands/editor.rs`(`report_save_leftover`) | 保存の一時ファイル `.arin-save-…` を片付けられずに残した(場所を出す。ふつうは保存が自分で片付けるので出ない) |
+| `[arin:notify]` | `notifications.rs`(`Notifier::post`) | 通知を出せなかった(理由の種類だけ。題・本文は出さない。バンドルの外の開発起動では、通知が ON なら契機ごとに出る) |
 | `[arin:settings]` | `settings.rs`(`report` と「設定ファイルを開く…」)、`settings_watch.rs` | 設定ファイルの問題(1 つにつき 1 行)、開く・見本を作る処理の失敗、監視を張れなかった・メニューを作り直せなかった。ID・キーの文字列・行と列・理由の種類だけで、行の全文とパスは出さない |
 
 ## 2. 状態管理
@@ -55,8 +57,15 @@
 - 並べ替えのコマンドは対象が無いとき失敗にしない(`ignore_closed` と同じ)。ドラッグのあいだに写しで組の並びが変わったら、画面は離しても送らない
 - ターミナルの選択(ADR-020)は `TerminalManager` が全ターミナルで共通の 1 つの入れ物に持ち、システムのクリップボードには書かない。真ん中クリックは `TerminalHost` が捕捉の段階の `mousedown` で xterm.js より先に受ける。右クリックのメニューのコピー・ペーストは `write_clipboard_text`・`read_clipboard_text`(画面から `copy`・`paste` のイベントは起こせない)。マウスを使うアプリが動いているあいだ(`appOwnsMouse`)は、Option を押していなければどちらもアプリに渡す(`src/logic/terminal/mouseRouting.ts`)
 - 右クリックのメニューの「新規ターミナル」(ADR-021): タブ・タブバーの余白・ターミナルの中は `new_terminal`(ルートで開く)、ツリーは `new_terminal_at`(相対パス。Rust が範囲の検査を通した実パスを作業フォルダにする)。作業フォルダは `Workspace` の中だけに持ち、保存しない。ツリーの項目にはキーを付けない(`shortcutId` を付けると ⌘T がツリーの操作として引かれる)
-- ツリーの複数の選択(ADR-022)は `TreeModel` の `selection`(選んでいる行のすべて)・`selected`(最後に触った行。矢印とメニューの相手)・`anchor`(範囲の起点)。部品は行の選択を `selection` で見る。複数に効くのはドラッグと切り取り・コピー(`cut_entries`・`copy_entries` に全部のパスを渡す。`selectors.multiSelectionPaths`)で、ドラッグは Rust のコマンドが 1 項目ずつのまま画面が順に呼ぶ(`actions.dropEntries`。衝突の確認が開いたら止まり、対処のあとに続ける)。メニューのほかの 1 つの項目が相手の操作は `TreeMenuContext.multiple` で無効にする(ショートカットも同じ表から引くので止まる)。⇧↑・⇧↓ は表に載せない
+- ツリーの複数の選択(ADR-022)は `TreeModel` の `selection`(選んでいる行のすべて)・`selected`(最後に触った行。矢印とメニューの相手)・`anchor`(範囲の起点)。部品は行の選択を `selection` で見る。複数に効くのはドラッグと切り取り・コピー(`cut_entries`・`copy_entries` に全部のパスを渡す。`selectors.multiSelectionPaths`)と相対パス・絶対パスのコピー(`copy_entry_paths`。改行でつなぐのは Rust の `paths_text`。1 件のときは今までどおり `copy_entry_path`。T59d)で、ドラッグは Rust のコマンドが 1 項目ずつのまま画面が順に呼ぶ(`actions.dropEntries`。衝突の確認が開いたら止まり、対処のあとに続ける)。メニューのほかの 1 つの項目が相手の操作は `TreeMenuContext.multiple` で無効にする(ショートカットも同じ表から引くので止まる)。⇧↑・⇧↓ は表に載せない
 - カードをターミナルへドラッグする挿入(ADR-023)は、並べ替えのドラッグ(`useReorderDrag`)の `outside`(並びの外の落とし先)で受ける。ポインタがターミナルの置き場所(`terminalDropZoneAt`)の上にあるあいだだけ挿入に切り替わる。挿入は `insert_project_path`(プロジェクトとターミナルの ID だけ。ルートの絶対パスの文字列は Rust が作る。同じプロジェクトのターミナルでも絶対パス)。`insert_entry_path` にルートを渡して代わりにしない(同じプロジェクトでは `.` になる)
+- カードの状態の見回り(`src-tauri/src/status_patrol.rs`。実行中の印 T57b・ブランチ名 T57e)はルートの見回りと同じスレッドで 1 秒ごとに回す(スレッドを増やさない)。前面は `try_with` で待たずに調べ、調べられないもの(`Unknown`・ロックが取れない)は印を変えない。値が変わったときだけ `notify` する。前面のプロセス名(T57c)は同じ `refresh_running` の同じロックのあいだに `PtySession::foreground_name`(`proc_name`。プロセスを起動しない)で読み、`sanitize_process_name` で整えて当てる。シェルが前面なら名前は無し。前面が不明でも `try_wait` でシェルの終了を確かめられれば印と名前を消す。名前とブランチ名・表示名・タブ名の表示できる文字の判定は `arin_core::text`(制御文字・書字方向の制御・幅の無い文字)で共通にする。画面のタブ名は `src/logic/terminal/tabTitle.ts` で決める(`label` を直接出さない。手で付けた名前(`customLabel`。T57d)→ プロセス名 →「ターミナル N」の順)
+- ブランチ名は `.git/HEAD` を読むだけ(`arin-platform/src/git/`。git のコマンドを実行しない)。worktree の `gitdir:` の先はルートの外でもよいが、読むのは `HEAD` という名前のふつうのファイル 1 つだけ(`O_NOFOLLOW`・`O_NONBLOCK`・大きさの上限)。`.git`・`HEAD` のシンボリックリンクは辿らない。**既知の制限**: `gitdir:` の先がルートの外の遅い場所(ネットワークの共有など)だと、その読み取りで見回りのスレッドが待ちうる(実行中の印・ルートの追従も遅れる。未対応)
+- ツリーの展開状態(T59a)は `treeStore` が保存値を読んで開き直し(`src/logic/tree/expandedRestore.ts`)、開き直しが済むまでは送らない(途中の状態で保存値を上書きしない)。送るのは見えている展開だけ(閉じたフォルダの下で覚えている展開は送らない)。送る間隔は `createCoalescer` でまとめる
+- 最近変わった項目の目印(T59b)は `tree-changed` の `paths` を `treeStore` の `recentChanges`(プロジェクトごと)に入れ、30 秒で消す。規則は `src/logic/tree/recentChanges.ts`(時刻は引数)。閉じたフォルダへの付け替えは描くとき(`selectors.activeRecentRows`)に決めるので、表には項目のパスのまま持つ。タイマーは目印があるあいだだけ 1 つ(`scheduleExpiry`。テストは偽の時計 `now`)。アプリ自身の操作の変更も監視から届くので同じく付く(【要確認】4 の A)
+- ファイル名の絞り込み(T59c)は画面だけ。文字列は `treeStore` の `filters`(プロジェクトごと。保存しない)に持ち、`selectors.activeTreeRows` が見えている行(`flattenRows`)を `src/logic/tree/treeFilter.ts` で絞る(閉じた・未読込のフォルダの中は探さない)。矢印・範囲の選択・メニュー・ドラッグはこの絞った行で動く。絞り込みで隠れた行は選択から外す。入力欄(`TreeFilterField`。下端の帯)は打鍵を 120 ms まとめてから当て、専用のキーは付けない(【要確認】6 の A)
+- ターミナルの検索(T61a)のキーは表の `terminal.find`(既定 ⌘F、受け口は画面)。ターミナルの上では `terminalKeyOwner` が `find` を返し、xterm.js に渡さず `TerminalManager.onFindRequested` でそのターミナルの置き場所(`TerminalHost`)が右上に帯(`TerminalFindBar`)を出す。エディタの上では `editorKeyOwner` が CodeMirror に渡すので CodeMirror の検索が開く。ツリーの上では何もしない。探すのは `@xterm/addon-search`(`src/terminal/xterm/` だけ)で、一致の色はトークン(`--color-highlight`・`--color-focus`)を `findDecorations` で #RRGGBB にして渡す(addon は #RRGGBB しか受けない)。帯のキーは `findBarKeys.ts`(変換中の Enter では動かさない)
+- アテンションの macOS 通知(T57f、ADR-026)は `UNUserNotificationCenter` を `crates/arin-platform/src/notification/` からだけ呼ぶ(`tauri-plugin-notification` は入れない)。出すか・連打の抑え・題と本文は `arin_core::notification` と `Workspace::note_attention_event` が決め、中身はプロジェクトの表示名とタブ名だけ(ターミナルの出力・OSC の本文を載せない)。許可を求めるのは設定画面で ON にしたときだけで、取れたときだけ `ui.notifications` を真にする。バンドル(`.app`)の外では通知の中心に触れずに「使えない」を返す(`bundle_ready`。触れると落ちることがある)
 - ターミナルの Shift+Enter は `ESC`+`CR` を送る(`src/logic/keys/newline.ts`。表より先に判定する。表には載せない)
 - 設定の知らせは写しの `notice` と別に持つ(Rust は `AppSettings`、画面は `uiStore` の `settingsNotice`)。中身は設定ファイルの問題と「設定ファイルを開く…」の結果(開けなかった・見本を作れなかった)の 2 つを 1 行にまとめたもの。開く結果の知らせは、次に開けたときと、読み直しで表か設定ファイルの問題の知らせが変わったときに消える。画面で閉じても、違う文の知らせが届けば出し直す
 
@@ -143,3 +152,5 @@
 | E2E で隙間を空ける動きの途中が撮れる | 160ms の `transition` | 画像を撮るテストは `emulateMedia({ reducedMotion: "reduce" })`(動きを減らす設定では滑らせない) |
 | IME の変換中の ⌘S で保存が走る | 保存のキーは変換中かを見ない | 未対応(合否一覧の残り) |
 | 既定のショートカットが JIS 配列で打てない(⇧⌘\ など) | US 配列の記号のキーは JIS で別の位置・別の組み合わせになる | JIS 配列で打てない記号のキーを既定にしない(M4 は ⇧⌘G に替え、のちに片手で押せる ⇧⌘D にした) |
+| Playwright のクリックを使う E2E が「`<html>` intercepts pointer events」で落ちる | Playwright 1.65.2 の WebKit(2388)が、この Mac(macOS 26.5.2、外付けディスプレイあり)でマウスの座標をずらして届ける | 手元ではマウスを使わない spec だけ回し、クリックを使う spec の合否は CI で見る |
+| `src-tauri/tests/root_follow.rs` の終了の後片付けの時間(1 秒)のテストが落ちる | Mac の負荷が高いと `cargo test --workspace` の中で時間を超えることがある(単独では通る) | 単独(`cargo test -p arin --test root_follow`)で再実行して確かめる |

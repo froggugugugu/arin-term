@@ -1817,3 +1817,81 @@ describe("TerminalManager(選択と真ん中クリック・右クリックのメ
 function setupWith(read: () => string) {
   return setup({ read_clipboard_text: () => read() });
 }
+
+describe("TerminalManager(リンクの ⌘クリック。T61b、ADR-025)", () => {
+  it("⌘クリックしたリンクの行き先を openLink へ渡し_Rust のコマンドは自分では呼ばない", () => {
+    const engine = createFakeTerminalEngine();
+    const fake = createFakeIpc();
+    const opened: string[] = [];
+    const manager = new TerminalManager(engine, createIpc(fake.transport), { openLink: (url) => opened.push(url) });
+    manager.getOrCreate("t1");
+    engine.created[0]?.emitOpenLink("https://example.com/a?b=c");
+    expect(opened).toEqual(["https://example.com/a?b=c"]);
+    expect(commands(fake)).not.toContain("open_url");
+  });
+
+  it("破棄したターミナルのリンクは渡さず_openLink が無ければ何もしない", () => {
+    const engine = createFakeTerminalEngine();
+    const fake = createFakeIpc();
+    const opened: string[] = [];
+    const manager = new TerminalManager(engine, createIpc(fake.transport), { openLink: (url) => opened.push(url) });
+    manager.getOrCreate("t1");
+    const surface = engine.created[0];
+    manager.dispose("t1");
+    surface?.emitOpenLink("https://example.com/");
+    expect(opened).toEqual([]);
+
+    const { engine: other, manager: plain } = setup();
+    plain.getOrCreate("t2");
+    expect(() => other.created[0]?.emitOpenLink("https://example.com/")).not.toThrow();
+  });
+});
+
+describe("TerminalManager(スクロールバックの検索。T61a)", () => {
+  it("検索のキーはそのターミナルの受け取り手にだけ届き_やめれば届かない", () => {
+    const { engine, manager } = setup();
+    manager.getOrCreate("t1");
+    manager.getOrCreate("t2");
+    const got: string[] = [];
+    const stop1 = manager.onFindRequested("t1", () => got.push("t1"));
+    manager.onFindRequested("t2", () => got.push("t2"));
+    engine.created[1]?.emitFindRequested();
+    engine.created[0]?.emitFindRequested();
+    expect(got).toEqual(["t2", "t1"]);
+    stop1();
+    engine.created[0]?.emitFindRequested();
+    expect(got).toEqual(["t2", "t1"]);
+  });
+
+  it("次・前・消すはそのターミナルのサーフェスへ渡し_結果はそのターミナルの受け取り手に届く", () => {
+    const { engine, manager } = setup();
+    manager.getOrCreate("t1");
+    const surface = engine.created[0];
+    const results: { index: number; count: number }[] = [];
+    manager.onFindResults("t1", (r) => results.push(r));
+    expect(manager.findNext("t1", "err", { incremental: true })).toBe(true);
+    expect(manager.findPrevious("t1", "err")).toBe(true);
+    manager.clearFind("t1");
+    expect(surface?.findCalls).toEqual([
+      { kind: "next", query: "err", incremental: true },
+      { kind: "previous", query: "err" },
+      { kind: "clear" },
+    ]);
+    surface?.emitFindResults({ index: 2, count: 5 });
+    expect(results).toEqual([{ index: 2, count: 5 }]);
+  });
+
+  it("持っていない ID・破棄したターミナルでは何もせず false", () => {
+    const { engine, manager } = setup();
+    expect(manager.findNext("none", "a")).toBe(false);
+    expect(manager.findPrevious("none", "a")).toBe(false);
+    expect(() => manager.clearFind("none")).not.toThrow();
+    manager.getOrCreate("t1");
+    const surface = engine.created[0];
+    const got: string[] = [];
+    manager.onFindRequested("t1", () => got.push("t1"));
+    manager.dispose("t1");
+    surface?.emitFindRequested();
+    expect(got).toEqual([]);
+  });
+});

@@ -20,7 +20,7 @@ fn chord(s: &str) -> KeyChord {
 /// 末尾の 9 行は M4.7 のタイルの番号キー(ADR-014 の 4)。
 /// `app.open-settings` は M4.5 で足した行(計画書 T64c。ADR-012 の 6)。M4.6 で意味を「設定…」(設定画面を開く)に替えた
 /// (ADR-013 の 6。ID・キー・受け口はそのまま)。最後の 1 行は M4.8 のエディタの保存(ADR-015 の 6)。
-const EXPECTED_DEFAULTS: [(&str, &str, ShortcutReceiver); 33] = [
+const EXPECTED_DEFAULTS: [(&str, &str, ShortcutReceiver); 34] = [
     ("terminal.new-tab", "Cmd+T", MenuItem),
     ("terminal.close-tab", "Cmd+W", MenuItem),
     ("terminal.previous-tab", "Cmd+Shift+[", MenuItem),
@@ -56,6 +56,8 @@ const EXPECTED_DEFAULTS: [(&str, &str, ShortcutReceiver); 33] = [
     ("view.focus-tile-9", "Cmd+9", MenuItem),
     // M4.8 のエディタの保存(ADR-015 の 6)。
     ("editor.save", "Cmd+S", Screen),
+    // M6 のターミナルの検索(T61a)。
+    ("terminal.find", "Cmd+F", Screen),
 ];
 
 /// 表示の 4 行(コマンドの ID・ID の文字列・既定のキー・受け口)。
@@ -186,9 +188,9 @@ fn 表示の_4_行の既定のキーと受け口() {
         assert_eq!(binding.receiver(), MenuItem, "{id}");
     }
     // 表示の 4 行がこの順で並ぶ(ID の順)。後ろには M4.7 のタイルの番号キーの 9 行(ADR-014 の 4)と
-    // M4.8 のエディタの保存の 1 行(ADR-015 の 6)が続く。
+    // M4.8 のエディタの保存の 1 行(ADR-015 の 6)と M6 のターミナルの検索の 1 行(T61a)が続く。
     let len = table.bindings().len();
-    let tail: Vec<ShortcutCommandId> = table.bindings()[len - 14..len - 10]
+    let tail: Vec<ShortcutCommandId> = table.bindings()[len - 15..len - 11]
         .iter()
         .map(ShortcutBinding::command)
         .collect();
@@ -221,8 +223,8 @@ fn 表示の_4_行の_id_の文字列() {
         );
         assert!(ShortcutCommandId::ALL.contains(&id), "{id} が ALL に無い");
     }
-    // M4.8 でエディタの保存(ADR-015 の 6)を足して 33 行。
-    assert_eq!(ShortcutCommandId::ALL.len(), 33);
+    // M4.8 でエディタの保存(ADR-015 の 6)を足して 33 行。M6 でターミナルの検索(T61a)を足して 34 行。
+    assert_eq!(ShortcutCommandId::ALL.len(), 34);
 }
 
 #[test]
@@ -294,9 +296,9 @@ fn 受け口ごとに行を引ける() {
         ]
     );
     assert_eq!(ids(EditItem), ["edit.copy", "edit.cut", "edit.paste"]);
-    // ツリーの 9 行と、M4.8 のエディタの保存(ADR-015 の 6)。
-    assert_eq!(ids(Screen).len(), 10);
-    assert_eq!(ids(Screen).last(), Some(&"editor.save"));
+    // ツリーの 9 行と、M4.8 のエディタの保存(ADR-015 の 6)と、M6 のターミナルの検索(T61a)。
+    assert_eq!(ids(Screen).len(), 11);
+    assert_eq!(ids(Screen).last(), Some(&"terminal.find"));
 }
 
 // ---- キーの文字列 ----
@@ -668,19 +670,20 @@ fn 見本に文字の大きさは設定画面で変える旨がある() {
 }
 
 #[test]
-fn 表の行は_33() {
+fn 表の行は_34() {
     // ADR-013 の 6(【要確認】2 の A): ⌘, を設定画面へ移しても、表の行は足さない(「設定ファイルを開く…」は表の外の項目)。
     // ADR-014 の 4: タイルの番号キー 9 行を足して 23 → 32 行。ADR-015 の 6: エディタの保存を足して 33 行。
-    assert_eq!(ShortcutCommandId::ALL.len(), 33);
+    // T61a: ターミナルの検索を足して 34 行。
+    assert_eq!(ShortcutCommandId::ALL.len(), 34);
     let table = ShortcutTable::default_table();
-    assert_eq!(table.bindings().len(), 33);
+    assert_eq!(table.bindings().len(), 34);
     assert!(
         ShortcutCommandId::from_id("app.open-settings-file").is_none(),
         "表の外の項目の ID が表にある"
     );
     assert_eq!(
         sample_rows(&sample_settings_toml(&table)).len(),
-        33 - 3,
+        34 - 3,
         "見本の行の数が変わった"
     );
 }
@@ -783,9 +786,9 @@ fn 見本に変えられないコマンドと予約のキーが書いてある()
 // ---- エディタの保存(ADR-015 の 6、計画書 T81e) ----
 
 #[test]
-fn 表は_33_行で_editor_save_は_cmd_s_の_screen() {
+fn 表は_34_行で_editor_save_は_cmd_s_の_screen() {
     let table = ShortcutTable::default_table();
-    assert_eq!(table.bindings().len(), 33);
+    assert_eq!(table.bindings().len(), 34);
     let command = ShortcutCommandId::from_id("editor.save").expect("editor.save が無い");
     assert_eq!(command, ShortcutCommandId::EditorSave);
     assert_eq!(command.as_str(), "editor.save");
@@ -852,4 +855,21 @@ fn f13_以上と_f0_は読めない() {
             "{bad}"
         );
     }
+}
+
+// ---- ターミナルの検索(M6 の T61a。FR-047) ----
+
+#[test]
+fn ターミナルの検索は_cmd_f_の_screen_で見本にも出る() {
+    let table = ShortcutTable::default_table();
+    let command = ShortcutCommandId::from_id("terminal.find").expect("terminal.find が無い");
+    assert_eq!(command, ShortcutCommandId::TerminalFind);
+    assert_eq!(command.tile_position(), None);
+    let binding = table.get(command);
+    assert_eq!(binding.accelerator(), chord("Cmd+F"));
+    assert_eq!(binding.receiver(), Screen, "メニューの項目は作らない");
+    assert!(
+        sample_settings_toml(&table).contains("# \"terminal.find\" = \"Cmd+F\""),
+        "見本に行が無い"
+    );
 }

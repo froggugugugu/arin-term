@@ -17,9 +17,13 @@ id: TerminalId,
  */
 projectId: ProjectId | null, 
 /**
- * タブの表示名(「ターミナル N」)。
+ * タブの表示名(手で付けた名前。無ければ「ターミナル N」。T57d)。
  */
 label: string, 
+/**
+ * `label` が手で付けた名前か(T57d、FR-046)。真なら画面は前面のプロセス名より先に `label` を出す。
+ */
+customLabel: boolean, 
 /**
  * 状態。
  */
@@ -28,4 +32,13 @@ status: TerminalStatus,
  * アテンションの印(フォーカス中でないあいだに BEL・OSC 9・OSC 777 があった。フォーカス中になると消える。
  * タイル表示では見えているタイルにも立つ。FR-055、計画書 T48b)。
  */
-attention: boolean, };
+attention: boolean, 
+/**
+ * 実行中の印(前面がシェル以外。見回りが 1 秒ごとに調べる。調べられないあいだは前の値のまま。FR-012、計画書 T57b)。
+ */
+running: boolean, 
+/**
+ * 前面のプロセス名(シェル以外が前面のとき。制御文字を除き、64 文字まで)。シェルが前面・分からないときは `null`。
+ * 画面はタブ名の代わりに出す。見回りが 1 秒ごとに調べる。保存しない(FR-046、計画書 T57c)。
+ */
+processName: string | null, };

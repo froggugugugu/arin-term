@@ -341,6 +341,7 @@ function twoProjects(selected: "A" | "B", terminalsOfB: string[] = ["t-b"]): App
     activeTerminalId: terminalIds[0] ?? null,
     editorIds: [],
     shownEditorId: null,
+    branch: null,
   });
   return sampleSnapshot({
     projects: [project("A", ["t-a"]), project("B", terminalsOfB)],

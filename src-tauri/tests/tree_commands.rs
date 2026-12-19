@@ -432,6 +432,102 @@ fn 隠しファイル表示をオンにすると_3_つも返り写しと状態�
     assert_eq!(snapshot(handle, window), before);
 }
 
+/// 状態ファイルに保存した `alpha` の展開状態(無ければ空)。読めなければ `None`。
+fn saved_expanded(ctx: &Ctx, id: &str) -> Option<Vec<String>> {
+    let text = fs::read_to_string(ctx.state_dir.join("state.json")).ok()?;
+    let saved: serde_json::Value = serde_json::from_str(&text).ok()?;
+    let project = saved["projects"]
+        .as_array()?
+        .iter()
+        .find(|p| p["id"] == json!(id))?;
+    Some(
+        project["tree"]["expanded"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|v| v.as_str().map(ToOwned::to_owned))
+                    .collect()
+            })
+            .unwrap_or_default(),
+    )
+}
+
+fn 展開状態を送ると状態ファイルに保存され_読み出せる(
+    handle: &AppHandle<MockRuntime>,
+    window: &WebviewWindow<MockRuntime>,
+    ctx: &Ctx,
+) {
+    // 計画書 T59a、FR-020
+    let before = snapshot(handle, window);
+    let id = project_id_by_name(&before, "alpha");
+    let get = || -> Vec<String> {
+        call(
+            handle,
+            window,
+            "get_tree_expanded",
+            json!({ "projectId": id }),
+        )
+        .unwrap_or_else(|e| panic!("get_tree_expanded が失敗した: {e}"))
+        .deserialize()
+        .expect("文字列の配列として読めなかった")
+    };
+    assert!(get().is_empty(), "既定で展開状態がある");
+
+    call(
+        handle,
+        window,
+        "set_tree_expanded",
+        json!({ "projectId": id, "paths": ["src/inner", "src", "src"] }),
+    )
+    .unwrap_or_else(|e| panic!("set_tree_expanded が失敗した: {e}"));
+    assert_eq!(get(), ["src", "src/inner"], "浅い順・重なりなし");
+    arin_lib::lifecycle::on_window_focus_changed(handle, false);
+    assert!(
+        wait_until(|| saved_expanded(ctx, &id).as_deref()
+            == Some(&["src".to_owned(), "src/inner".to_owned()][..])),
+        "状態ファイルに保存されなかった: {:?}",
+        fs::read_to_string(ctx.state_dir.join("state.json"))
+    );
+
+    // ドットドット・絶対パスはコマンドに届く前に拒否し、何も変えない
+    for bad in [json!(["../x"]), json!(["/etc"]), json!("src")] {
+        let text = error_text(call(
+            handle,
+            window,
+            "set_tree_expanded",
+            json!({ "projectId": id, "paths": bad }),
+        ));
+        assert!(!text.is_empty());
+    }
+    assert_eq!(get(), ["src", "src/inner"]);
+
+    // 全部閉じると空になり、`tree` は書かない
+    call(
+        handle,
+        window,
+        "set_tree_expanded",
+        json!({ "projectId": id, "paths": [] }),
+    )
+    .unwrap_or_else(|e| panic!("set_tree_expanded が失敗した: {e}"));
+    assert!(get().is_empty());
+    arin_lib::lifecycle::on_window_focus_changed(handle, false);
+    assert!(wait_until(
+        || saved_expanded(ctx, &id).is_some_and(|e| e.is_empty())
+    ));
+
+    // 知らない ID は失敗する
+    for cmd in ["get_tree_expanded", "set_tree_expanded"] {
+        let unknown = error_text(call(
+            handle,
+            window,
+            cmd,
+            json!({ "projectId": "00000000-0000-4000-8000-000000000000", "paths": [] }),
+        ));
+        assert!(unknown.contains("見つからない"), "{cmd}: {unknown}");
+    }
+    assert_eq!(snapshot(handle, window), before, "写しは変わらない");
+}
+
 fn ドットドットや絶対パスを渡すと拒否し何も読まない(
     handle: &AppHandle<MockRuntime>,
     window: &WebviewWindow<MockRuntime>,
@@ -769,6 +865,10 @@ const CHECKS: &[(&str, Check)] = &[
     (
         "隠しファイル表示をオンにすると_3_つも返り写しと状態ファイルに反映される",
         隠しファイル表示をオンにすると_3_つも返り写しと状態ファイルに反映される,
+    ),
+    (
+        "展開状態を送ると状態ファイルに保存され_読み出せる",
+        展開状態を送ると状態ファイルに保存され_読み出せる,
     ),
     (
         "ドットドットや絶対パスを渡すと拒否し何も読まない",

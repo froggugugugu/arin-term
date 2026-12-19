@@ -163,5 +163,10 @@
     "command": "editor.save",
     "accelerator": "Cmd+S",
     "receiver": "screen"
+  },
+  {
+    "command": "terminal.find",
+    "accelerator": "Cmd+F",
+    "receiver": "screen"
   }
 ]

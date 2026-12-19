@@ -49,6 +49,7 @@ export type ActionsBackend = Pick<
   | "relinkProject"
   | "setProjectColor"
   | "copyProjectPath"
+  | "renameProject"
   | "moveProject"
   | "insertProjectPath"
   | "newTerminal"
@@ -56,6 +57,7 @@ export type ActionsBackend = Pick<
   | "closeTerminal"
   | "selectTerminal"
   | "moveTerminalTab"
+  | "renameTerminal"
   | "moveEditorTab"
   | "closeTabs"
   | "setPaneSizes"
@@ -72,8 +74,10 @@ export type ActionsBackend = Pick<
   | "openSettingsFile"
   | "dismissUpdateNotice"
   | "openReleasePage"
+  | "openUrl"
   | "setCheckUpdates"
   | "setMiddleClickPaste"
+  | "setNotifications"
   | "confirmQuit"
   | "setShowHidden"
   | "createEntry"
@@ -81,12 +85,14 @@ export type ActionsBackend = Pick<
   | "moveEntry"
   | "copyEntry"
   | "trashEntry"
+  | "duplicateEntry"
   | "copyEntries"
   | "cutEntries"
   | "pasteEntries"
   | "revealEntry"
   | "openEntry"
   | "copyEntryPath"
+  | "copyEntryPaths"
   | "insertEntryPath"
 >;
 
@@ -127,6 +133,11 @@ export interface Actions {
   insertProjectPath(id: ProjectId, terminalId: TerminalId): Promise<void>;
   /** ターミナルのタブを同じプロジェクトのターミナルの中で動かす(タブのドラッグ。ADR-019)。 */
   moveTerminalTab(id: TerminalId, toIndex: number): Promise<void>;
+  /**
+   * タブ名を手で変える(T57d。FR-046)。空なら自動の名前に戻す(Rust)。受け付けられなかった理由(制御文字・長すぎる)は
+   * 知らせに出す(本人の入力の誤りなので、失敗の報告にしない。renameProject と同じ)。
+   */
+  renameTerminal(id: TerminalId, name: string): Promise<void>;
   /** エディタのタブを同じプロジェクトのエディタの中で動かす(タブのドラッグ。ADR-019)。 */
   moveEditorTab(id: EditorId, toIndex: number): Promise<void>;
   /**
@@ -150,6 +161,11 @@ export interface Actions {
   setProjectColor(id: ProjectId, color: ProjectColor): Promise<void>;
   /** ルートの絶対パスをクリップボードに入れる(FR-064。選択は変えない)。 */
   copyProjectPath(id: ProjectId): Promise<void>;
+  /**
+   * 表示名を変える(T58a。FR-005)。空ならフォルダ名に戻す(Rust)。受け付けられなかった理由(制御文字・長すぎる)は
+   * 知らせに出す(本人の入力の誤りなので、失敗の報告にしない)。
+   */
+  renameProject(id: ProjectId, name: string): Promise<void>;
   /** 選択中のプロジェクトに新しいタブを開く(FR-044。タブ 0 枚の「新規ターミナル」)。 */
   newTerminal(projectId?: ProjectId): Promise<void>;
   /** ルートの中のフォルダ(相対パス。空の文字列はルート)で新しいタブを開く(ツリーの右クリックの「新規ターミナル」)。 */
@@ -201,10 +217,20 @@ export interface Actions {
   setCheckUpdates(enabled: boolean): Promise<void>;
   /** 選択して真ん中クリックで貼り付けるかを切り替える(ADR-020)。結果は写しの middleClickPaste で届く。 */
   setMiddleClickPaste(enabled: boolean): Promise<void>;
+  /**
+   * アテンションの macOS 通知を切り替える(T57f、ADR-026)。結果は写しの notifications で届く。ON にして許可が取れなかったときは
+   * 理由の文を返す(設定画面に出す)。それ以外は null。
+   */
+  setNotifications(enabled: boolean): Promise<string | null>;
   /** Releases のページをブラウザで開く(新しい版の知らせのボタン)。 */
   openReleasePage(): Promise<void>;
   /** 新しい版の知らせを閉じる(画面からすぐ消し、Rust の持つ知らせも消す)。 */
   dismissUpdateNotice(): Promise<void>;
+  /**
+   * 本人が ⌘クリックしたターミナルの URL を既定のブラウザで開く(T61b。ADR-025)。開いてよいかは Rust が決める。
+   * 拒まれた理由(http・https でない、ユーザー名を含む など)は知らせに出す(失敗の報告にしない)。
+   */
+  openUrl(url: string): Promise<void>;
 
   // ── ツリー(M3)。開閉・選択は表示中のプロジェクトのツリーに効く ──
   /** フォルダを開く(未読込なら中身を求める。FR-013)。 */
@@ -221,6 +247,8 @@ export interface Actions {
   toggleTreeSelection(path: RelPath): void;
   /** 範囲の起点から path までを選ぶ(⇧クリック・⇧矢印)。 */
   extendTreeSelection(path: RelPath): void;
+  /** 表示中のツリーのファイル名の絞り込みの文字列を替える(T59c。空なら絞り込まない。保存しない)。 */
+  setTreeFilter(query: string): void;
   /** 隠しファイル表示を切り替え、済んだら読み込み済みのフォルダを読み直す(FR-017)。 */
   setShowHidden(projectId: ProjectId, showHidden: boolean): Promise<void>;
   /**
@@ -247,6 +275,8 @@ export interface Actions {
   copyEntry(projectId: ProjectId, source: RelPath, destDir: RelPath): Promise<void>;
   /** ゴミ箱に入れる(FR-028)。選んでいたら選択を外す。 */
   trashEntry(projectId: ProjectId, path: RelPath): Promise<void>;
+  /** 同じフォルダに複製する(FR-034。T59e)。済めば親を読み直して複製を選ぶ。衝突は返らない(空いている名前に置く)。 */
+  duplicateEntry(projectId: ProjectId, path: RelPath): Promise<void>;
   /** 項目をコピーする(ペーストボードにファイルの URL。FR-027)。 */
   copyEntries(projectId: ProjectId, paths: RelPath[]): Promise<void>;
   /** 項目を切り取る(FR-027)。 */
@@ -268,6 +298,8 @@ export interface Actions {
   openEntryExternally(projectId: ProjectId, path: RelPath): Promise<void>;
   /** パスをコピー(FR-015。Rust がクリップボードに書く)。 */
   copyEntryPath(projectId: ProjectId, path: RelPath, kind: PathKind): Promise<void>;
+  /** 複数の項目のパスを、渡した順に改行区切りでコピー(T59d。FR-033。Rust がクリップボードに書く)。 */
+  copyEntryPaths(projectId: ProjectId, paths: RelPath[], kind: PathKind): Promise<void>;
   /** パスをターミナル terminalId に挿入する(FR-016・FR-024。Enter は送らない)。 */
   insertEntryPath(projectId: ProjectId, paths: RelPath[], terminalId: TerminalId): Promise<void>;
 }
@@ -473,6 +505,13 @@ export function createActions({ ipc, ui, app, tree, treeController, reportError,
         else if (outcome.kind !== "done") ui.getState().showTreeNotice("プロジェクトのフォルダが見つかりません");
       }),
     moveTerminalTab: (id, toIndex) => run("タブの並びを変えられなかった", () => ipc.moveTerminalTab(id, toIndex)),
+    renameTerminal: async (id, name) => {
+      try {
+        await ipc.renameTerminal(id, name);
+      } catch (cause) {
+        ui.getState().showTreeNotice(`名前を変えられませんでした: ${describeError(cause)}`);
+      }
+    },
     moveEditorTab: (id, toIndex) => run("タブの並びを変えられなかった", () => ipc.moveEditorTab(id, toIndex)),
     closeTabs: (projectId, terminalIds, editorIds) => closeTabs(projectId, terminalIds, editorIds, null),
     confirmCloseTabs: async () => {
@@ -496,7 +535,23 @@ export function createActions({ ipc, ui, app, tree, treeController, reportError,
     cancelRemoveProject: () => ui.getState().closeRemoveConfirmation(),
     relinkProject: (id) => run("フォルダをつなぎ直せなかった", () => ipc.relinkProject(id)),
     setProjectColor: (id, color) => run("プロジェクトの色を変えられなかった", () => ipc.setProjectColor(id, color)),
-    copyProjectPath: (id) => run("パスをコピーできなかった", () => ipc.copyProjectPath(id)),
+    copyProjectPath: async (id) => {
+      try {
+        await ipc.copyProjectPath(id);
+      } catch (cause) {
+        // 改行などの制御文字を含むパスは Rust が書かずに理由を返す。プロジェクトに結び付けない知らせで出す。
+        reportError(`パスをコピーできなかった: ${describeError(cause)}`);
+        ui.getState().showTreeNotice(`パスをコピーできませんでした: ${describeError(cause)}`);
+      }
+    },
+    renameProject: async (id, name) => {
+      try {
+        await ipc.renameProject(id, name);
+      } catch (cause) {
+        // プロジェクトに結び付けない知らせ(表示中のツリーが別のプロジェクトでも出す。insertProjectPath と同じ)。
+        ui.getState().showTreeNotice(`名前を変えられませんでした: ${describeError(cause)}`);
+      }
+    },
     newTerminal: (projectId) => run("新しいターミナルを開けなかった", () => ipc.newTerminal(projectId)),
     newTerminalAt: async (projectId, path) => {
       try {
@@ -554,7 +609,22 @@ export function createActions({ ipc, ui, app, tree, treeController, reportError,
     setCheckUpdates: (enabled) => run("アップデートの確認を切り替えられなかった", () => ipc.setCheckUpdates(enabled)),
     setMiddleClickPaste: (enabled) =>
       run("真ん中クリックの貼り付けを切り替えられなかった", () => ipc.setMiddleClickPaste(enabled)),
+    setNotifications: async (enabled) => {
+      try {
+        await ipc.setNotifications(enabled);
+        return null;
+      } catch (cause) {
+        return describeError(cause);
+      }
+    },
     openReleasePage: () => run("Releases のページを開けなかった", () => ipc.openReleasePage()),
+    openUrl: async (url) => {
+      try {
+        await ipc.openUrl(url);
+      } catch (cause) {
+        ui.getState().showTreeNotice(describeError(cause));
+      }
+    },
     dismissUpdateNotice: () => {
       ui.getState().setUpdateNotice(null);
       return run("知らせを閉じられなかった", () => ipc.dismissUpdateNotice());
@@ -567,6 +637,7 @@ export function createActions({ ipc, ui, app, tree, treeController, reportError,
     selectTreePath: (path) => treeController.select(path),
     toggleTreeSelection: (path) => treeController.toggleSelect(path),
     extendTreeSelection: (path) => treeController.selectRange(path),
+    setTreeFilter: (query) => treeController.setFilter(query),
     setShowHidden: (projectId, showHidden) =>
       run("隠しファイルの表示を切り替えられなかった", async () => {
         await ipc.setShowHidden(projectId, showHidden);
@@ -612,6 +683,8 @@ export function createActions({ ipc, ui, app, tree, treeController, reportError,
         }
         return outcome;
       }),
+    duplicateEntry: (projectId, path) =>
+      runSimple("複製できなかった", projectId, path, [parentOf(path)], () => ipc.duplicateEntry(projectId, path)),
     copyEntries: (projectId, paths) =>
       runSimple("コピーできなかった", projectId, paths[0] ?? "", [], () => ipc.copyEntries(projectId, paths)),
     cutEntries: (projectId, paths) =>
@@ -639,6 +712,10 @@ export function createActions({ ipc, ui, app, tree, treeController, reportError,
       runSimple("開けなかった", projectId, path, [], () => ipc.openEntry(projectId, path)),
     copyEntryPath: (projectId, path, kind) =>
       runSimple("パスをコピーできなかった", projectId, path, [], () => ipc.copyEntryPath(projectId, path, kind)),
+    copyEntryPaths: (projectId, paths, kind) =>
+      runSimple("パスをコピーできなかった", projectId, paths[0] ?? "", [], () =>
+        ipc.copyEntryPaths(projectId, paths, kind),
+      ),
     insertEntryPath: (projectId, paths, terminalId) =>
       runSimple("パスを挿入できなかった", projectId, paths[0] ?? "", [], () =>
         ipc.insertEntryPath(projectId, paths, terminalId),

@@ -320,7 +320,7 @@ test.describe("ドラッグ中の更新の保留(FR-037)", () => {
     // 外から src に 100 ファイルが足された(AC-T25)。
     const added: Entries = Array.from({ length: 100 }, (_, i) => [`new-${String(i).padStart(3, "0")}.ts`, "file"] as const);
     await setMockListing(page, listingKey(APP.id, "src"), listed([["lib", "directory"], ...added, ["main.ts", "file"]]));
-    await emitEvent(page, "tree-changed", { projectId: APP.id, dirs: ["src"], fullReload: false });
+    await emitEvent(page, "tree-changed", { projectId: APP.id, dirs: ["src"], paths: [], fullReload: false });
     await page.waitForTimeout(300);
     expect(await rowPaths(page)).toEqual(before);
     await expect(row(page, "docs")).toHaveAttribute("data-drop-active", "true");
@@ -355,7 +355,7 @@ test.describe("取り消しとクリック", () => {
 
     // 保留も解けている(届いた変更がすぐ反映される)。
     await setMockListing(page, listingKey(APP.id, ""), listed([...ROOT_ENTRIES, ["zz-new.ts", "file"]]));
-    await emitEvent(page, "tree-changed", { projectId: APP.id, dirs: [""], fullReload: false });
+    await emitEvent(page, "tree-changed", { projectId: APP.id, dirs: [""], paths: [], fullReload: false });
     await expect(row(page, "zz-new.ts")).toBeVisible();
   });
 
@@ -386,7 +386,7 @@ test.describe("取り消しとクリック", () => {
     expect(await fileCommands(page)).toEqual([]);
     // 保留も解けている。
     await setMockListing(page, listingKey(APP.id, ""), listed([...ROOT_ENTRIES, ["zz-new.ts", "file"]]));
-    await emitEvent(page, "tree-changed", { projectId: APP.id, dirs: [""], fullReload: false });
+    await emitEvent(page, "tree-changed", { projectId: APP.id, dirs: [""], paths: [], fullReload: false });
     await expect(row(page, "zz-new.ts")).toBeVisible();
   });
 

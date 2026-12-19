@@ -267,7 +267,7 @@ describe("startApp(画面側の起動の手順)", () => {
     const seen: TreeChange[] = [];
 
     await ctx.run({ onTreeChanged: (change) => seen.push(change) });
-    const change: TreeChange = { projectId: "p1", dirs: ["src"], fullReload: false };
+    const change: TreeChange = { projectId: "p1", dirs: ["src"], paths: [], fullReload: false };
     ctx.fake.emit("tree-changed", change);
 
     expect(listenersAtReady).toBe(1);

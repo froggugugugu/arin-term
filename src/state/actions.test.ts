@@ -453,6 +453,7 @@ async function treeSetup(handlers: Partial<FakeHandlers> = {}) {
           activeTerminalId: null,
           editorIds: [],
           shownEditorId: null,
+          branch: null,
         },
       ],
       selectedProjectId: "p1",
@@ -485,6 +486,15 @@ describe("actions(ツリーの開閉と選択)", () => {
     t.actions.collapseAllDirs();
     expect(activeTreeRows(t.tree.getState()).map((r) => r.path)).toEqual(["src", "docs", "a.md"]);
   });
+
+  it("ファイル名の絞り込みは表示中のツリーの行に効く(T59c)", async () => {
+    const t = await treeSetup();
+
+    t.actions.setTreeFilter("md");
+    expect(activeTreeRows(t.tree.getState()).map((r) => r.path)).toEqual(["a.md"]);
+    t.actions.setTreeFilter("");
+    expect(activeTreeRows(t.tree.getState()).map((r) => r.path)).toContain("docs");
+  });
 });
 
 describe("actions(ファイル操作の応答)", () => {
@@ -501,6 +511,29 @@ describe("actions(ファイル操作の応答)", () => {
     expect(t.lists()).toEqual(["src"]);
     expect(t.selected()).toBe("src/new.ts");
     expect(activeTreeRows(t.tree.getState()).map((r) => r.path)).toContain("src/new.ts");
+  });
+
+  it("複製が済んだら親を読み直して複製を選ぶ(T59e)", async () => {
+    const t = await treeSetup({ duplicate_entry: () => ({ kind: "done", select: "src/a のコピー.ts" }) });
+    t.fs.set("p1:src", listed(file("a.ts"), file("a のコピー.ts")));
+
+    await t.actions.duplicateEntry("p1", "src/a.ts");
+    await settle();
+
+    expect(t.ops()).toEqual([{ command: "duplicate_entry", args: { projectId: "p1", path: "src/a.ts" } }]);
+    expect(t.lists()).toEqual(["src"]);
+    expect(t.selected()).toBe("src/a のコピー.ts");
+  });
+
+  it("複製の失敗はツリーの知らせに出す(T59e)", async () => {
+    const t = await treeSetup({
+      duplicate_entry: () => ({ kind: "failed", message: "複製の名前に使える番号がありません" }),
+    });
+
+    await t.actions.duplicateEntry("p1", "src/a.ts");
+    await settle();
+
+    expect(t.ui.getState().treeNotice?.message).toBe("複製の名前に使える番号がありません");
   });
 
   it("閉じたフォルダに作ったら祖先を開いて選ぶ", async () => {
@@ -791,6 +824,7 @@ describe("actions(ファイル操作の応答)", () => {
     await t.actions.revealEntry("p1", "src");
     await t.actions.openEntry("p1", "a.md");
     await t.actions.copyEntryPath("p1", "src/a.ts", "relative");
+    await t.actions.copyEntryPaths("p1", ["a.md", "src/a.ts"], "absolute");
     await t.actions.insertEntryPath("p1", ["src/a.ts"], "t1");
     await t.actions.copyEntries("p1", ["a.md"]);
     await t.actions.cutEntries("p1", ["a.md"]);
@@ -799,6 +833,7 @@ describe("actions(ファイル操作の応答)", () => {
       { command: "reveal_entry", args: { projectId: "p1", path: "src" } },
       { command: "open_entry", args: { projectId: "p1", path: "a.md" } },
       { command: "copy_entry_path", args: { projectId: "p1", path: "src/a.ts", kind: "relative" } },
+      { command: "copy_entry_paths", args: { projectId: "p1", paths: ["a.md", "src/a.ts"], kind: "absolute" } },
       { command: "insert_entry_path", args: { projectId: "p1", paths: ["src/a.ts"], terminalId: "t1" } },
       { command: "copy_entries", args: { projectId: "p1", paths: ["a.md"] } },
       { command: "cut_entries", args: { projectId: "p1", paths: ["a.md"] } },
@@ -847,6 +882,7 @@ describe("actions(切り替えたあとに届いた前のプロジェクトの�
     activeTerminalId: null,
     editorIds: [],
     shownEditorId: null,
+    branch: null,
   });
   const select = (t: ReturnType<typeof setup>, selectedProjectId: string) =>
     t.app.getState().replaceSnapshot(sampleSnapshot({ projects: [card("p1"), card("p2")], selectedProjectId }));
@@ -914,7 +950,9 @@ describe("actions(切り替えたあとに届いた前のプロジェクトの�
     await t.actions.dropEntries("p1", ["src"], "", false);
 
     expect(t.ui.getState().moveConfirmation).toBeNull();
-    expect(t.fake.calls.filter((c) => c.command !== "list_directory")).toEqual([]);
+    // ツリーの読み込み(中身と展開状態の保存値。T59a)のほかは呼ばない
+    const reads = new Set(["list_directory", "get_tree_expanded"]);
+    expect(t.fake.calls.filter((c) => !reads.has(c.command))).toEqual([]);
   });
 
   it("表示中のプロジェクトの応答なら今までどおり確認を開く", async () => {
@@ -984,6 +1022,113 @@ describe("actions(並べ替えとタブをまとめて閉じる。ADR-019)", () 
       { command: "move_terminal_tab", args: { terminalId: "t3", toIndex: 0 } },
       { command: "move_editor_tab", args: { editorId: "e2", toIndex: 1 } },
     ]);
+    expect(errors).toEqual([]);
+  });
+
+  it("表示名の変更は入力をそのまま送り_受け付けられなかった理由を知らせに出す(T58a)", async () => {
+    let fail = false;
+    const { fake, errors, actions, ui } = setup({
+      rename_project: () => {
+        if (fail) throw "名前に改行やタブなどの制御文字は使えません";
+        return null;
+      },
+    });
+
+    await actions.renameProject("p1", " お仕事 ");
+    expect(fake.calls).toEqual([{ command: "rename_project", args: { projectId: "p1", name: " お仕事 " } }]);
+    expect(ui.getState().treeNotice).toBeNull();
+
+    fail = true;
+    await actions.renameProject("p1", "a\tb");
+    expect(ui.getState().treeNotice).toMatchObject({
+      message: "名前を変えられませんでした: 名前に改行やタブなどの制御文字は使えません",
+      projectId: null,
+    });
+    expect(errors).toEqual([]);
+  });
+
+  it("プロジェクトのパスをコピーできなかった理由を知らせに出す", async () => {
+    let fail = false;
+    const { actions, ui } = setup({
+      copy_project_path: () => {
+        if (fail) throw "改行などの制御文字を含むパスはコピーできません";
+        return null;
+      },
+    });
+
+    await actions.copyProjectPath("p1");
+    expect(ui.getState().treeNotice).toBeNull();
+
+    fail = true;
+    await actions.copyProjectPath("p1");
+    expect(ui.getState().treeNotice).toMatchObject({
+      message: "パスをコピーできませんでした: 改行などの制御文字を含むパスはコピーできません",
+      projectId: null,
+    });
+  });
+
+  it("⌘クリックした URL をそのまま open_url に送り_拒まれた理由を知らせに出す(T61b)", async () => {
+    let fail = false;
+    const { fake, errors, actions, ui } = setup({
+      open_url: () => {
+        if (fail) throw "http・https のほかの URL は開きません";
+        return null;
+      },
+    });
+
+    await actions.openUrl("https://example.com/a?b=c");
+    expect(fake.calls.filter((c) => c.command === "open_url").map((c) => c.args)).toEqual([
+      { url: "https://example.com/a?b=c" },
+    ]);
+    expect(ui.getState().treeNotice).toBeNull();
+
+    fail = true;
+    await actions.openUrl("file:///etc/passwd");
+    expect(ui.getState().treeNotice).toMatchObject({
+      message: "http・https のほかの URL は開きません",
+      projectId: null,
+    });
+    expect(errors).toEqual([]);
+  });
+
+  it("通知の切替は_set_notifications_に送り_許可が取れなかった理由を返して報告しない(T57f)", async () => {
+    let fail = false;
+    const { fake, errors, actions } = setup({
+      set_notifications: () => {
+        if (fail) throw "通知が許可されていません";
+        return null;
+      },
+    });
+
+    expect(await actions.setNotifications(true)).toBeNull();
+    fail = true;
+    expect(await actions.setNotifications(true)).toBe("通知が許可されていません");
+    expect(fake.calls.filter((c) => c.command === "set_notifications").map((c) => c.args)).toEqual([
+      { enabled: true },
+      { enabled: true },
+    ]);
+    expect(errors).toEqual([]);
+  });
+
+  it("タブ名の変更は入力をそのまま送り_受け付けられなかった理由を知らせに出す(T57d)", async () => {
+    let fail = false;
+    const { fake, errors, actions, ui } = setup({
+      rename_terminal: () => {
+        if (fail) throw "名前は 100 文字までです";
+        return null;
+      },
+    });
+
+    await actions.renameTerminal("terminal-1", " ビルド ");
+    expect(fake.calls).toEqual([{ command: "rename_terminal", args: { terminalId: "terminal-1", name: " ビルド " } }]);
+    expect(ui.getState().treeNotice).toBeNull();
+
+    fail = true;
+    await actions.renameTerminal("terminal-1", "あ".repeat(101));
+    expect(ui.getState().treeNotice).toMatchObject({
+      message: "名前を変えられませんでした: 名前は 100 文字までです",
+      projectId: null,
+    });
     expect(errors).toEqual([]);
   });
 

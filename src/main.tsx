@@ -76,7 +76,11 @@ export async function boot(ipc: ArinIpc, container: HTMLElement): Promise<StartA
     // Rust から受け取った表(startApp の onShortcuts。設定が変わると置き換わる)。届くまでは uiStore の既定の表の見本。
     getShortcuts: () => ui.getState().shortcuts,
   });
-  const terminals = new TerminalManager(engine, ipc, { reportError: reporter.report });
+  const terminals = new TerminalManager(engine, ipc, {
+    reportError: reporter.report,
+    // ⌘クリックしたリンク(T61b。ADR-025)。Rust が確かめてから既定のブラウザで開き、拒んだら知らせを出す。
+    openLink: (url) => void actions.openUrl(url),
+  });
   // 写しの状態(終わったシェルには入力と寸法を送らない)、消えたターミナルの破棄、表示中と隠すものを伝える。
   syncTerminals(store, terminals);
   // ⌘C・⌘X・⌘V(メニューの「編集」から来る copy・cut・paste のイベント)を、フォーカス位置で振り分ける

@@ -120,6 +120,16 @@ impl FileOps {
         })
     }
 
+    /// 項目 `target` を同じフォルダに複製する(FR-034、計画 T59e)。名前は `a のコピー.ts`・`a のコピー 2.ts`。
+    /// コピーと同じ検査と口を使い、既存の項目は上書きしない。済めば複製を選ぶ。
+    ///
+    /// # Errors
+    ///
+    /// その ID のプロジェクトが無いとき。
+    pub fn duplicate(&self, id: &ProjectId, target: &RelPath) -> Result<FileOpOutcome, String> {
+        self.with_root(id, |service, root| service.duplicate(root, target))
+    }
+
     /// 項目 `target` をゴミ箱に入れる(FR-028)。
     ///
     /// # Errors

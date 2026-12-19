@@ -244,7 +244,8 @@ test.describe("タブの右クリックのメニュー", () => {
     // 開いているタブのメニューの上を右クリックしても、余白のメニューに入れ替わらない。
     await terminalItem(page, "p-app-t2").click({ button: "right" });
     await menuItem(page, "タブを閉じる").click({ button: "right" });
-    await expect(menu(page).getByRole("menuitem")).toHaveCount(4);
+    // ターミナルのタブは最後に「名前を変更…」が付く(T57d)。
+    await expect(menu(page).getByRole("menuitem")).toHaveCount(5);
     // 余白のメニューを Esc で閉じると、フォーカスはタブへ戻る(body に落ちない)。
     await page.keyboard.press("Escape");
     await page.mouse.click(list.x + list.width - 6, list.y + list.height / 2, { button: "right" });

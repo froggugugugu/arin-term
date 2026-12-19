@@ -64,6 +64,8 @@ export interface CommandMap {
   select_terminal: { args: { terminalId: TerminalId }; result: null };
   /** タブの並べ替え(ADR-019)。toIndex は同じプロジェクトの同じ種類のタブの並びで、動かしたあとの位置。 */
   move_terminal_tab: { args: { terminalId: TerminalId; toIndex: number }; result: null };
+  /** タブ名を手で変える(T57d。FR-046)。前後の空白の除去・空なら自動の名前に戻す・制御文字と長さの検査は Rust。 */
+  rename_terminal: { args: { terminalId: TerminalId; name: string }; result: null };
   move_editor_tab: { args: { editorId: EditorId; toIndex: number }; result: null };
   /**
    * タブをまとめて閉じる(タブの右クリックのメニュー。ADR-019)。dirtyEditorIds は画面が未保存と知っているエディタ。
@@ -78,6 +80,8 @@ export interface CommandMap {
   remove_project: { args: { projectId: ProjectId; confirmed: boolean }; result: RemoveProjectOutcome };
   relink_project: { args: { projectId: ProjectId }; result: boolean };
   set_project_color: { args: { projectId: ProjectId; color: ProjectColor }; result: null };
+  /** 表示名の変更(T58a。FR-005)。前後の空白の除去・空ならフォルダ名に戻す・制御文字と長さの検査は Rust。 */
+  rename_project: { args: { projectId: ProjectId; name: string }; result: null };
   copy_project_path: { args: { projectId: ProjectId }; result: null };
   /** プロジェクトの並べ替え(カードのドラッグ。ADR-019)。toIndex は動かしたあとの位置。変わったら保存が予約される。 */
   move_project: { args: { projectId: ProjectId; toIndex: number }; result: null };
@@ -110,10 +114,20 @@ export interface CommandMap {
   set_check_updates: { args: { enabled: boolean }; result: null };
   /** 選択して真ん中クリックで貼り付けるか(写しの middleClickPaste。ADR-020)。 */
   set_middle_click_paste: { args: { enabled: boolean }; result: null };
+  /**
+   * アテンションで macOS 通知を出すか(写しの notifications。T57f、ADR-026)。ON にするときは Rust が通知の許可を求め、
+   * 取れたときだけ ON にする。取れなければ理由の文で失敗する(OFF のまま)。
+   */
+  set_notifications: { args: { enabled: boolean }; result: null };
   /** 文字列をクリップボードに書く(ターミナルの右クリックの「コピー」。ADR-020)。空の文字列は書かない。 */
   write_clipboard_text: { args: { text: string }; result: null };
   /** クリップボードのプレーンテキスト(ターミナルの右クリックの「ペースト」)。無ければ空の文字列。 */
   read_clipboard_text: { args: undefined; result: string };
+  /**
+   * 本人が ⌘クリックしたターミナルの URL を既定のブラウザで開く(T61b。ADR-025)。開いてよいか(http・https だけ、
+   * ホストがある、ユーザー名を含まない、見えない文字を含まない、長さの上限)は Rust が決め、拒んだら理由の文で失敗する。
+   */
+  open_url: { args: { url: string }; result: null };
   next_tile_page: { args: undefined; result: null };
   previous_tile_page: { args: undefined; result: null };
   /** terminalId を渡すと、そのタイルにフォーカスしてから拡大する(タイトルバーのダブルクリック)。閉じたタイルなら何もしない。 */
@@ -122,6 +136,10 @@ export interface CommandMap {
   list_directory: { args: { projectId: ProjectId; path: RelPath }; result: DirListing };
   new_terminal_at: { args: { projectId: ProjectId; path: RelPath }; result: TerminalId };
   set_show_hidden: { args: { projectId: ProjectId; showHidden: boolean }; result: null };
+  /** ツリーの展開中のフォルダの保存値(浅い順。T59a)。 */
+  get_tree_expanded: { args: { projectId: ProjectId }; result: RelPath[] };
+  /** ツリーの展開中のフォルダを保存する(T59a)。写しには載らない。 */
+  set_tree_expanded: { args: { projectId: ProjectId; paths: RelPath[] }; result: null };
   /**
    * ファイル操作。項目はルート基準の相対パス(ルートは空の文字列)で指す。resolution は衝突したあとの呼び直しでだけ付ける
    * (省略=衝突なら何も変えずに conflict を返す)。
@@ -143,6 +161,7 @@ export interface CommandMap {
     result: FileOpOutcome;
   };
   trash_entry: { args: { projectId: ProjectId; path: RelPath }; result: FileOpOutcome };
+  duplicate_entry: { args: { projectId: ProjectId; path: RelPath }; result: FileOpOutcome };
   copy_entries: { args: { projectId: ProjectId; paths: RelPath[] }; result: FileOpOutcome };
   cut_entries: { args: { projectId: ProjectId; paths: RelPath[] }; result: FileOpOutcome };
   paste_entries: {
@@ -153,6 +172,8 @@ export interface CommandMap {
   reveal_entry: { args: { projectId: ProjectId; path: RelPath }; result: FileOpOutcome };
   open_entry: { args: { projectId: ProjectId; path: RelPath }; result: FileOpOutcome };
   copy_entry_path: { args: { projectId: ProjectId; path: RelPath; kind: PathKind }; result: FileOpOutcome };
+  /** 複数の項目のパスを改行区切りでコピー(T59d。FR-033)。 */
+  copy_entry_paths: { args: { projectId: ProjectId; paths: RelPath[]; kind: PathKind }; result: FileOpOutcome };
   insert_entry_path: {
     args: { projectId: ProjectId; paths: RelPath[]; terminalId: TerminalId };
     result: FileOpOutcome;
@@ -312,6 +333,11 @@ export interface ArinIpc {
   selectTerminal(id: TerminalId): Promise<void>;
   /** ターミナルのタブを、同じプロジェクトのターミナルのタブの中で toIndex(動かしたあとの位置)へ動かす。 */
   moveTerminalTab(id: TerminalId, toIndex: number): Promise<void>;
+  /**
+   * タブ名を手で変える(T57d。FR-046)。入力をそのまま送る(前後の空白の除去・空なら自動の名前に戻すのは Rust)。
+   * 制御文字・長すぎる名前は失敗(文言)。結果は写しの label・customLabel で届く。
+   */
+  renameTerminal(id: TerminalId, name: string): Promise<void>;
   /** エディタのタブを、同じプロジェクトのエディタのタブの中で toIndex(動かしたあとの位置)へ動かす。 */
   moveEditorTab(id: EditorId, toIndex: number): Promise<void>;
   /**
@@ -341,6 +367,11 @@ export interface ArinIpc {
   setProjectColor(id: ProjectId, color: ProjectColor): Promise<void>;
   /** ルートの絶対パスを Rust がクリップボードに書く。選択は変えない。パスは画面に届かない。 */
   copyProjectPath(id: ProjectId): Promise<void>;
+  /**
+   * 表示名を変える(T58a。FR-005)。入力をそのまま送る(前後の空白の除去・空ならフォルダ名に戻すのは Rust)。
+   * 制御文字・長すぎる名前は失敗(文言)。結果は写しの name で届く。
+   */
+  renameProject(id: ProjectId, name: string): Promise<void>;
   /** プロジェクトを toIndex(動かしたあとの位置)へ動かす。結果は写しの並びで届く。 */
   moveProject(id: ProjectId, toIndex: number): Promise<void>;
   /**
@@ -395,10 +426,14 @@ export interface ArinIpc {
   setCheckUpdates(enabled: boolean): Promise<void>;
   /** 選択して真ん中クリックで貼り付けるかを切り替える(ADR-020)。結果は写しの middleClickPaste で届く。 */
   setMiddleClickPaste(enabled: boolean): Promise<void>;
+  /** アテンションの macOS 通知を切り替える(T57f)。ON で許可が取れなければ理由の文で失敗する。結果は写しの notifications で届く。 */
+  setNotifications(enabled: boolean): Promise<void>;
   /** 文字列をクリップボードに書く(ターミナルの右クリックの「コピー」)。 */
   writeClipboardText(text: string): Promise<void>;
   /** クリップボードのプレーンテキストを読む(ターミナルの右クリックの「ペースト」)。無ければ空の文字列。 */
   readClipboardText(): Promise<string>;
+  /** ターミナルの URL を既定のブラウザで開く(⌘クリック。T61b)。拒まれたら理由の文で失敗する。 */
+  openUrl(url: string): Promise<void>;
   /**
    * フォルダの中身を問い合わせる(ツリーの展開)。path はルート基準の相対パスで、ルートは空の文字列。
    * Rust が除外(隠しファイル表示が OFF のとき)と並び順を当てて返す。プロジェクトやフォルダが見つからなければ notFound、
@@ -408,6 +443,13 @@ export interface ArinIpc {
   listDirectory(projectId: ProjectId, path: RelPath): Promise<DirListing>;
   /** ツリーの隠しファイル表示を切り替える(プロジェクトごと)。結果は写しの showHidden で届き、保存が予約される。 */
   setShowHidden(projectId: ProjectId, showHidden: boolean): Promise<void>;
+  /**
+   * ツリーの展開中のフォルダの保存値(浅い順。FR-020、T59a)。起動後に初めてそのプロジェクトのツリーを出すときに読む。
+   * 無くなったフォルダが含まれうる(開くときに黙って外す)。
+   */
+  getTreeExpanded(projectId: ProjectId): Promise<RelPath[]>;
+  /** ツリーの展開中のフォルダを保存する(FR-020、T59a)。Rust が重なりを除き、浅い順に並べて上限の件数までにする。 */
+  setTreeExpanded(projectId: ProjectId, paths: readonly RelPath[]): Promise<void>;
   /**
    * 選択中のプロジェクトのツリーで外からの変更が届くたびに listener を呼ぶ(Rust は選択中のプロジェクトのルートだけを監視する)。
    * 中身はプロジェクト ID と、中身が変わったフォルダの相対パス(ルートは空の文字列)、全部読み直しの印。絶対パスは届かない。
@@ -452,6 +494,8 @@ export interface ArinIpc {
   ): Promise<FileOpOutcome>;
   /** 項目 path をゴミ箱に入れる(ゴミ箱を経由しない削除は無い)。 */
   trashEntry(projectId: ProjectId, path: RelPath): Promise<FileOpOutcome>;
+  /** 項目 path を同じフォルダに複製する(`a のコピー.ts`・`a のコピー 2.ts`。既存は上書きしない。FR-034)。 */
+  duplicateEntry(projectId: ProjectId, path: RelPath): Promise<FileOpOutcome>;
   /** 項目 paths をファイルの URL としてペーストボードに書く(Finder にペーストできる)。 */
   copyEntries(projectId: ProjectId, paths: RelPath[]): Promise<FileOpOutcome>;
   /** 項目 paths を切り取る(ファイルはペーストまで動かない)。 */
@@ -477,6 +521,11 @@ export interface ArinIpc {
    * ルートの絶対パスは path を空の文字列にして呼ぶ(ルートの相対パスは notAllowed)。
    */
   copyEntryPath(projectId: ProjectId, path: RelPath, kind: PathKind): Promise<FileOpOutcome>;
+  /**
+   * 項目 paths のパスを、渡した順に改行(`\n`)でつないで Rust がクリップボードに書く(T59d。FR-033。末尾に改行は付けない)。
+   * パスは画面に届かない。どれか 1 つでも範囲の外・見つからないなら何も書かない。
+   */
+  copyEntryPaths(projectId: ProjectId, paths: RelPath[], kind: PathKind): Promise<FileOpOutcome>;
   /**
    * 項目 paths のパスを、Rust がエスケープして末尾に空白を 1 つ付け、ターミナル terminalId の入力行に書く。Enter は送らない。
    * 宛先が同じプロジェクトのターミナルなら相対パス、違えば絶対パス。宛先が無い・動いていなければ何も書かず failed。
@@ -592,6 +641,7 @@ export function createIpc(transport: IpcTransport): ArinIpc {
     closeTerminal: (terminalId) => done(invoke("close_terminal", { terminalId })),
     selectTerminal: (terminalId) => done(invoke("select_terminal", { terminalId })),
     moveTerminalTab: (terminalId, toIndex) => done(invoke("move_terminal_tab", { terminalId, toIndex })),
+    renameTerminal: (terminalId, name) => done(invoke("rename_terminal", { terminalId, name })),
     moveEditorTab: (editorId, toIndex) => done(invoke("move_editor_tab", { editorId, toIndex })),
     closeTabs: (projectId, request) => invoke("close_tabs", { projectId, ...request }),
     ackTerminalOutput: (terminalId, bytes) =>
@@ -604,6 +654,7 @@ export function createIpc(transport: IpcTransport): ArinIpc {
     relinkProject: (projectId) => invoke("relink_project", { projectId }),
     setProjectColor: (projectId, color) => done(invoke("set_project_color", { projectId, color })),
     copyProjectPath: (projectId) => done(invoke("copy_project_path", { projectId })),
+    renameProject: (projectId, name) => done(invoke("rename_project", { projectId, name })),
     moveProject: (projectId, toIndex) => done(invoke("move_project", { projectId, toIndex })),
     setPaneSizes: (sidebarWidth, cardAreaHeight) =>
       done(invoke("set_pane_sizes", { sidebarWidth, cardAreaHeight })),
@@ -625,11 +676,15 @@ export function createIpc(transport: IpcTransport): ArinIpc {
     openReleasePage: () => done(invoke("open_release_page", undefined)),
     setCheckUpdates: (enabled) => done(invoke("set_check_updates", { enabled })),
     setMiddleClickPaste: (enabled) => done(invoke("set_middle_click_paste", { enabled })),
+    setNotifications: (enabled) => done(invoke("set_notifications", { enabled })),
     writeClipboardText: (text) => done(invoke("write_clipboard_text", { text })),
     readClipboardText: () => invoke("read_clipboard_text", undefined),
+    openUrl: (url) => done(invoke("open_url", { url })),
     listDirectory: (projectId, path) => invoke("list_directory", { projectId, path }),
     newTerminalAt: (projectId, path) => invoke("new_terminal_at", { projectId, path }),
     setShowHidden: (projectId, showHidden) => done(invoke("set_show_hidden", { projectId, showHidden })),
+    getTreeExpanded: (projectId) => invoke("get_tree_expanded", { projectId }),
+    setTreeExpanded: (projectId, paths) => done(invoke("set_tree_expanded", { projectId, paths: [...paths] })),
     onTreeChanged: (listener) => transport.listen("tree-changed", listener),
     createEntry: (projectId, parent, name, kind, resolution) =>
       invoke("create_entry", withResolution({ projectId, parent, name, kind }, resolution)),
@@ -640,6 +695,7 @@ export function createIpc(transport: IpcTransport): ArinIpc {
     copyEntry: (projectId, source, destDir, resolution) =>
       invoke("copy_entry", withResolution({ projectId, source, destDir }, resolution)),
     trashEntry: (projectId, path) => invoke("trash_entry", { projectId, path }),
+    duplicateEntry: (projectId, path) => invoke("duplicate_entry", { projectId, path }),
     copyEntries: (projectId, paths) => invoke("copy_entries", { projectId, paths }),
     cutEntries: (projectId, paths) => invoke("cut_entries", { projectId, paths }),
     pasteEntries: (projectId, destDir, resolution) =>
@@ -647,6 +703,7 @@ export function createIpc(transport: IpcTransport): ArinIpc {
     revealEntry: (projectId, path) => invoke("reveal_entry", { projectId, path }),
     openEntry: (projectId, path) => invoke("open_entry", { projectId, path }),
     copyEntryPath: (projectId, path, kind) => invoke("copy_entry_path", { projectId, path, kind }),
+    copyEntryPaths: (projectId, paths, kind) => invoke("copy_entry_paths", { projectId, paths, kind }),
     insertEntryPath: (projectId, paths, terminalId) =>
       invoke("insert_entry_path", { projectId, paths, terminalId }),
     insertProjectPath: (projectId, terminalId) => invoke("insert_project_path", { projectId, terminalId }),

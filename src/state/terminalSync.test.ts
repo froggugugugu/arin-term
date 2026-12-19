@@ -40,6 +40,7 @@ const twoProjects = (selected: string) =>
         activeTerminalId: "a1",
         editorIds: [],
         shownEditorId: null,
+        branch: null,
       },
       {
         id: "B",
@@ -52,6 +53,7 @@ const twoProjects = (selected: string) =>
         activeTerminalId: "b1",
         editorIds: [],
         shownEditorId: null,
+        branch: null,
       },
     ],
     selectedProjectId: selected,
@@ -102,6 +104,7 @@ describe("syncTerminals(写しをターミナルの管理へ伝える)", () => {
             activeTerminalId: null,
             editorIds: [],
             shownEditorId: null,
+            branch: null,
           },
         ],
         selectedProjectId: "A",

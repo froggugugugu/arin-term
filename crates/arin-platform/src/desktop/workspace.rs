@@ -44,18 +44,28 @@ impl DesktopPort for MacDesktop {
                 "開いてよいページではない: {url}"
             )));
         }
-        autoreleasepool(|_| {
-            let ns_url = NSURL::URLWithString(&NSString::from_str(url))
-                .ok_or_else(|| DesktopError::Failed(format!("URL を作れなかった: {url}")))?;
-            if NSWorkspace::sharedWorkspace().openURL(&ns_url) {
-                Ok(())
-            } else {
-                Err(DesktopError::Failed(format!(
-                    "ブラウザで開けなかった: {url}"
-                )))
-            }
-        })
+        request_open_url(url)
     }
+
+    fn open_web_url(&self, url: &str) -> Result<(), DesktopError> {
+        // 呼び出し側(src-tauri)も確かめるが、口の側でも必ず確かめる(ほかの経路から呼ばれても開かない)
+        arin_core::web_url::check_web_url(url)
+            .map_err(|reason| DesktopError::Failed(reason.message().to_owned()))?;
+        request_open_url(url)
+    }
+}
+
+/// 検査を通した URL を既定のブラウザ(`http`・`https` の既定のアプリ)で開かせる。シェルもプロセスも使わない。
+fn request_open_url(url: &str) -> Result<(), DesktopError> {
+    autoreleasepool(|_| {
+        let ns_url = NSURL::URLWithString(&NSString::from_str(url))
+            .ok_or_else(|| DesktopError::Failed("URL を作れなかった".to_owned()))?;
+        if NSWorkspace::sharedWorkspace().openURL(&ns_url) {
+            Ok(())
+        } else {
+            Err(DesktopError::Failed("ブラウザで開けなかった".to_owned()))
+        }
+    })
 }
 
 /// Finder で表示する前の検査。絶対パスで、項目そのものがあること(リンクはたどらない。
@@ -201,6 +211,25 @@ mod tests {
                 Some("/tmp/a b")
             );
         });
+    }
+
+    #[test]
+    fn 検査を通らない_url_はブラウザに渡さない() {
+        // 検査で止まるので OS には渡らない(ブラウザは開かない)
+        for bad in [
+            "file:///etc/passwd",
+            "javascript:alert(1)",
+            "https://user:pass@example.com/",
+            "https://example.com/a b",
+        ] {
+            assert!(
+                matches!(
+                    MacDesktop::new().open_web_url(bad),
+                    Err(DesktopError::Failed(_))
+                ),
+                "{bad}"
+            );
+        }
     }
 
     #[test]

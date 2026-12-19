@@ -216,6 +216,30 @@
   color: var(--color-tree-folder);
 }
 
+/*
+ * 最近変わった項目の目印(T59b。FR-038)。行の右端の小さな塗りの点(Xcode のナビゲータの変更の印のように控えめに)。
+ * 現れるときだけ短く浮かび上がる。動きを減らす設定では浮かび上がらせない。読み上げの名前は部品が付ける。
+ */
+.tree-row__changed {
+  flex: none;
+  width: var(--tree-changed-dot-size);
+  height: var(--tree-changed-dot-size);
+  margin-left: auto;
+  border-radius: 50%;
+  background-color: var(--color-tree-changed);
+  animation: tree-changed-in 240ms ease-out;
+}
+
+.file-tree[data-focused="true"] .tree-row--selected .tree-row__changed {
+  background-color: var(--color-selection-active-fg);
+}
+
+@keyframes tree-changed-in {
+  from {
+    opacity: 0;
+  }
+}
+
 /* 読み込み中の印(フォルダの行の右端の小さな輪)。 */
 .tree-spinner {
   flex: none;
@@ -242,6 +266,10 @@
 
   .tree-row__chevron {
     transition: none;
+  }
+
+  .tree-row__changed {
+    animation: none;
   }
 }
 
@@ -319,4 +347,87 @@
 .tree-notice__close:focus-visible {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: -1px;
+}
+
+/*
+ * ファイル名の絞り込みの入力欄(T59c)。Xcode のナビゲータの下端の絞り込み欄にならい、帯の残りの幅を使う小さく控えめな欄:
+ * 角の丸い細い枠、左に絞り込みの印、入力があるときだけ右に塗った円の消すボタン。フォーカス中は枠をアクセント色にする。
+ */
+.tree-filter {
+  display: flex;
+  position: relative;
+  flex: 1 1 auto;
+  align-items: center;
+  min-width: 0;
+  height: var(--tree-input-height);
+  margin-right: var(--space-1);
+}
+
+.tree-filter__icon {
+  position: absolute;
+  left: 4px;
+  width: 12px;
+  height: 12px;
+  color: var(--color-muted);
+  pointer-events: none;
+}
+
+.tree-filter__input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  padding: 0 18px 0 19px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: var(--color-field-bg);
+  color: var(--color-field-fg);
+  caret-color: var(--color-focus);
+  font: inherit;
+  font-size: var(--font-size-m);
+  line-height: var(--tree-input-height);
+  outline: none;
+  box-shadow: 0 0 0 0.5px var(--color-separator), inset 0 0.5px 1px var(--color-separator);
+}
+
+.tree-filter__input::placeholder {
+  color: var(--color-muted);
+  opacity: 0.8;
+}
+
+.tree-filter__input:focus {
+  box-shadow:
+    0 0 0 1px var(--color-focus),
+    0 0 0 3px var(--color-focus-ring-soft);
+}
+
+.tree-filter__input::selection {
+  background: var(--color-text-selection);
+}
+
+.tree-filter__clear {
+  display: flex;
+  position: absolute;
+  right: 2px;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-muted);
+}
+
+.tree-filter__clear svg {
+  width: 12px;
+  height: 12px;
+}
+
+.tree-filter__clear:hover {
+  color: var(--color-fg);
+}
+
+.clear-field-icon__cross {
+  stroke: var(--color-field-bg);
 }

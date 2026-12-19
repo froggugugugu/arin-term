@@ -608,6 +608,10 @@ impl DesktopPort for FakeDesktop {
     fn open_release_page(&self, url: &str) -> Result<(), DesktopError> {
         self.record(DesktopCall::Page(url.to_owned()), false)
     }
+
+    fn open_web_url(&self, url: &str) -> Result<(), DesktopError> {
+        self.record(DesktopCall::Page(url.to_owned()), false)
+    }
 }
 
 /// どこにも張らない監視(ツリーと設定ファイルの監視。読み直しは各テストが自分で頼む)。

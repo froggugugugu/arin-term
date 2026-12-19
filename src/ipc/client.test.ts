@@ -28,13 +28,13 @@ describe("src/ipc の包み", () => {
     expect(result).toEqual(table);
   });
 
-  it("偽の通信の_get_shortcuts_の既定の応答は既定の表_33_行", async () => {
+  it("偽の通信の_get_shortcuts_の既定の応答は既定の表_34_行", async () => {
     const ipc = createIpc(createFakeIpc().transport);
 
     const result = await ipc.getShortcuts();
 
-    // M4.8 で editor.save を足した(ADR-015 の 6)
-    expect(result).toHaveLength(33);
+    // M4.8 で editor.save を足した(ADR-015 の 6)。M6 で terminal.find を足した(T61a)
+    expect(result).toHaveLength(34);
     expect(result[0]).toEqual({ command: "terminal.new-tab", accelerator: "Cmd+T", receiver: "menu-item" });
     expect(result.find((b) => b.command === "edit.cut")).toEqual({
       command: "edit.cut",
@@ -147,12 +147,12 @@ describe("src/ipc の包み", () => {
     const fake = createFakeIpc();
     const ipc = createIpc(fake.transport);
     const seen: TreeChange[] = [];
-    const change: TreeChange = { projectId: "p1", dirs: ["", "src"], fullReload: false };
+    const change: TreeChange = { projectId: "p1", dirs: ["", "src"], paths: [], fullReload: false };
 
     const unlisten = await ipc.onTreeChanged((c) => seen.push(c));
     fake.emit("tree-changed", change);
     unlisten();
-    fake.emit("tree-changed", { projectId: "p1", dirs: [], fullReload: true });
+    fake.emit("tree-changed", { projectId: "p1", dirs: [], paths: [], fullReload: true });
 
     expect(seen).toEqual([change]);
     expect(fake.listenerCount("tree-changed")).toBe(0);
@@ -311,11 +311,15 @@ describe("プロジェクトの操作(T33c)", () => {
     await expect(ipc.selectProject(PROJECT)).resolves.toBeUndefined();
     await expect(ipc.setProjectColor(PROJECT, "teal")).resolves.toBeUndefined();
     await expect(ipc.copyProjectPath(PROJECT)).resolves.toBeUndefined();
+    await expect(ipc.renameProject(PROJECT, "お仕事")).resolves.toBeUndefined();
+    await expect(ipc.renameTerminal("terminal-1", "ビルド")).resolves.toBeUndefined();
 
     expect(fake.calls).toEqual([
       { command: "select_project", args: { projectId: PROJECT } },
       { command: "set_project_color", args: { projectId: PROJECT, color: "teal" } },
       { command: "copy_project_path", args: { projectId: PROJECT } },
+      { command: "rename_project", args: { projectId: PROJECT, name: "お仕事" } },
+      { command: "rename_terminal", args: { terminalId: "terminal-1", name: "ビルド" } },
     ]);
   });
 
@@ -349,6 +353,19 @@ describe("プロジェクトの操作(T33c)", () => {
     expect(fake.calls).toEqual([
       { command: "set_show_hidden", args: { projectId: PROJECT, showHidden: true } },
       { command: "set_show_hidden", args: { projectId: PROJECT, showHidden: false } },
+    ]);
+  });
+
+  it("展開状態の取得と保存は get_tree_expanded・set_tree_expanded に camelCase の引数で届く(T59a)", async () => {
+    const fake = createFakeIpc({ get_tree_expanded: () => ["src", "src/a"] });
+    const ipc = createIpc(fake.transport);
+
+    await expect(ipc.getTreeExpanded(PROJECT)).resolves.toEqual(["src", "src/a"]);
+    await expect(ipc.setTreeExpanded(PROJECT, ["src"])).resolves.toBeUndefined();
+
+    expect(fake.calls).toEqual([
+      { command: "get_tree_expanded", args: { projectId: PROJECT } },
+      { command: "set_tree_expanded", args: { projectId: PROJECT, paths: ["src"] } },
     ]);
   });
 
@@ -411,12 +428,14 @@ describe("プロジェクトの操作(T33c)", () => {
     await expect(ipc.copyEntries(PROJECT, ["a.md", "src"])).resolves.toEqual({ kind: "done", select: null });
     await expect(ipc.cutEntries(PROJECT, ["a.md"])).resolves.toEqual({ kind: "done", select: null });
     await expect(ipc.pasteEntries(PROJECT, "")).resolves.toEqual({ kind: "done", select: null });
+    await expect(ipc.duplicateEntry(PROJECT, "src/a.ts")).resolves.toEqual({ kind: "done", select: null });
 
     expect(fake.calls).toEqual([
       { command: "trash_entry", args: { projectId: PROJECT, path: "gone.txt" } },
       { command: "copy_entries", args: { projectId: PROJECT, paths: ["a.md", "src"] } },
       { command: "cut_entries", args: { projectId: PROJECT, paths: ["a.md"] } },
       { command: "paste_entries", args: { projectId: PROJECT, destDir: "" } },
+      { command: "duplicate_entry", args: { projectId: PROJECT, path: "src/a.ts" } },
     ]);
   });
 
@@ -448,6 +467,20 @@ describe("プロジェクトの操作(T33c)", () => {
     expect(fake.calls).toEqual([
       { command: "copy_entry_path", args: { projectId: PROJECT, path: "src/a b.ts", kind: "relative" } },
       { command: "copy_entry_path", args: { projectId: PROJECT, path: "", kind: "absolute" } },
+    ]);
+  });
+
+  it("複数のパスのコピーは_copy_entry_paths_に相対パスの並びと相対か絶対かを渡す", async () => {
+    const fake = createFakeIpc();
+    const ipc = createIpc(fake.transport);
+
+    await expect(ipc.copyEntryPaths(PROJECT, ["a.ts", "b/c.ts"], "relative")).resolves.toEqual({
+      kind: "done",
+      select: null,
+    });
+
+    expect(fake.calls).toEqual([
+      { command: "copy_entry_paths", args: { projectId: PROJECT, paths: ["a.ts", "b/c.ts"], kind: "relative" } },
     ]);
   });
 

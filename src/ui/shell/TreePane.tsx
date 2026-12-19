@@ -1,5 +1,7 @@
 import { useStore } from "zustand";
 
+import { activeTreeFilter } from "../../state/selectors";
+
 import type { Actions } from "../../state/actions";
 import type { TreeStore } from "../../state/treeStore";
 import type { UiStore } from "../../state/uiStore";
@@ -9,6 +11,7 @@ import type { TreeMenuActions } from "../menu/runTreeMenuCommand";
 import type { ProjectCard } from "../snapshotTypes";
 import { FileTreeView } from "../tree/FileTreeView";
 import { CloseIcon, CollapseAllIcon, EyeIcon } from "../tree/icons";
+import { TreeFilterField } from "../tree/TreeFilterField";
 import { TreeHeader } from "../tree/TreeHeader";
 
 interface TreePaneProps {
@@ -34,12 +37,14 @@ interface TreePaneProps {
       | "confirmMove"
       | "cancelMove"
       | "focusTile"
+      | "setTreeFilter"
     >;
 }
 
 /**
  * 左ペインの下段(設計書 §9.1)。選択中のプロジェクトのファイルツリー(FileTreeView)と、下端の小さな道具の帯
- * (すべて折りたたむ・隠しファイルを表示。Xcode のナビゲータの下端の帯にならう)、ツリーの知らせ(1 行)を出す。
+ * (ファイル名の絞り込みの入力欄(T59c)・すべて折りたたむ・隠しファイルを表示。Xcode のナビゲータの下端の帯にならう)、
+ * ツリーの知らせ(1 行)を出す。
  * ファイル操作の名前の衝突の確認(ConflictDialog。モーダル。T43c)と、ドロップでの移動の確認(MoveConfirmDialog。T43d)もここに置く。
  * 選択中のプロジェクトが見つからないときは、ツリーの代わりに案内と「再リンク…」「一覧から削除」を出す(設計書 §8「見つからない」)。
  */
@@ -73,6 +78,12 @@ export function TreePane({ project, tree, ui, actions }: TreePaneProps) {
       <MoveConfirmDialog ui={ui} actions={actions} rootName={project.name} />
       <ConflictDialog ui={ui} actions={actions} />
       <div className="tree-toolbar" data-testid="tree-toolbar">
+        <TreeFilterField
+          key={project.id}
+          initialQuery={activeTreeFilter(tree.getState())}
+          onQuery={(query) => actions.setTreeFilter(query)}
+          onSubmit={() => document.querySelector<HTMLElement>("[data-tree-root]")?.focus()}
+        />
         <button
           type="button"
           className="tree-toolbar__button"

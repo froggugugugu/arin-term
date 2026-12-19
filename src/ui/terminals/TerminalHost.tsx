@@ -6,6 +6,7 @@ import type { TerminalId } from "../../terminal/engine";
 import type { TerminalManager, TerminalMenuContext } from "../../terminal/TerminalManager";
 import { ContextMenu } from "../menu/ContextMenu";
 import { TERMINAL_FOCUS_REQUEST, terminalDropZoneAttributes } from "../tree/dropZones";
+import { TerminalFindBar } from "./TerminalFindBar";
 
 /** 置き場所の大きさの変化がこの時間だけ止んだら、寸法を合わせ直す(ウィンドウのドラッグ中に PTY へ寸法を送り続けない)。 */
 export const RESIZE_SETTLE_MS = 50;
@@ -29,6 +30,7 @@ interface TerminalHostProps {
  * (TERMINAL_FOCUS_REQUEST)を受けてこのターミナルにフォーカスを移す(T43d。xterm.js の要素には手を入れない)。
  * 真ん中クリックは xterm.js より先に(捕捉の段階で)受け、持っている選択を貼る。右クリックはコピー・ペースト・新規ターミナルのメニューを出す
  * (どちらも、マウスを使うアプリが動いているあいだは Option を押していなければアプリに渡す。ADR-020)。
+ * 検索のキー(表の terminal.find。既定 ⌘F)を押すと、右上に検索の帯を出す(T61a。親の要素が position: relative)。
  */
 export function TerminalHost({ manager, terminalId, onNewTerminal, canAddTerminal = true }: TerminalHostProps) {
   const slotRef = useRef<HTMLDivElement>(null);
@@ -38,6 +40,20 @@ export function TerminalHost({ manager, terminalId, onNewTerminal, canAddTermina
     readonly y: number;
     readonly context: TerminalMenuContext;
   } | null>(null);
+  /** 検索の帯(T61a)。開いているターミナルの ID と、入力欄へ移り直す印。 */
+  const [find, setFind] = useState<{ readonly terminalId: TerminalId; readonly focusToken: number } | null>(null);
+
+  // このターミナルの上で検索のキー(表の terminal.find)を押したら帯を開く。開いていれば入力欄へ移り直す。
+  useEffect(
+    () =>
+      manager.onFindRequested(terminalId, () =>
+        setFind((current) => ({
+          terminalId,
+          focusToken: current !== null && current.terminalId === terminalId ? current.focusToken + 1 : 0,
+        })),
+      ),
+    [manager, terminalId],
+  );
 
   useEffect(() => {
     const slot = slotRef.current;
@@ -102,8 +118,9 @@ export function TerminalHost({ manager, terminalId, onNewTerminal, canAddTermina
     }
     void manager.runTerminalMenu(menu.terminalId, command, menu.context);
   };
-  // 同じ部品に別のターミナルが渡されたら、前のターミナルのメニューは出さない。
+  // 同じ部品に別のターミナルが渡されたら、前のターミナルのメニューと検索の帯は出さない。
   const shownMenu = menu !== null && menu.terminalId === terminalId ? menu : null;
+  const shownFind = find !== null && find.terminalId === terminalId ? find : null;
 
   return (
     <>
@@ -114,6 +131,17 @@ export function TerminalHost({ manager, terminalId, onNewTerminal, canAddTermina
         onContextMenu={onContextMenu}
         {...terminalDropZoneAttributes(terminalId)}
       />
+      {shownFind !== null && (
+        <TerminalFindBar
+          manager={manager}
+          terminalId={terminalId}
+          focusToken={shownFind.focusToken}
+          onClose={() => {
+            setFind(null);
+            manager.focus(terminalId);
+          }}
+        />
+      )}
       {shownMenu !== null && (
         <ContextMenu
           key={`${shownMenu.x}:${shownMenu.y}`}

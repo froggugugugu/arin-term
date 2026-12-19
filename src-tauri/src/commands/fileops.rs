@@ -85,6 +85,16 @@ pub async fn copy_entry<R: Runtime>(
     .await
 }
 
+/// 項目 `path` を同じフォルダに複製する(FR-034)。名前は `a のコピー.ts`・`a のコピー 2.ts` で、既存は上書きしない。
+#[tauri::command]
+pub async fn duplicate_entry<R: Runtime>(
+    app: AppHandle<R>,
+    project_id: ProjectId,
+    path: RelPath,
+) -> Result<FileOpOutcome, String> {
+    on_blocking_thread(app, move |ops| ops.duplicate(&project_id, &path)).await
+}
+
 /// 項目 `path` をゴミ箱に入れる(FR-028。ゴミ箱を経由しない削除は無い)。
 #[tauri::command]
 pub async fn trash_entry<R: Runtime>(

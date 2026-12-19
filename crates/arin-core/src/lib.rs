@@ -7,7 +7,9 @@
 
 pub mod editor;
 pub mod fileops;
+pub mod git;
 pub mod layout;
+pub mod notification;
 pub mod paths;
 pub mod persistence;
 pub mod ports;
@@ -16,8 +18,10 @@ mod reorder;
 pub mod settings;
 pub mod shortcuts;
 pub mod terminal;
+pub mod text;
 pub mod tree;
 pub mod update;
+pub mod web_url;
 pub mod workspace;
 
 /// このクレートの版。

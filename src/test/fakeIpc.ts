@@ -95,6 +95,7 @@ export function sampleSnapshot(overrides: Partial<AppSnapshot> = {}): AppSnapsho
     theme: "system",
     checkUpdates: false,
     middleClickPaste: true,
+    notifications: false,
     ...overrides,
   };
 }
@@ -105,7 +106,7 @@ export function sampleTerminal(
   status: TerminalStatus,
   overrides: Partial<TerminalTabSnapshot> = {},
 ): TerminalTabSnapshot {
-  return { id, projectId: null, label: "ターミナル 1", status, attention: false, ...overrides };
+  return { id, projectId: null, label: "ターミナル 1", status, attention: false, running: false, processName: null, customLabel: false, ...overrides };
 }
 
 /** 外から解決・失敗させられる Promise(遅れて届く応答を作るため)。 */
@@ -143,6 +144,7 @@ export function createFakeIpc(handlers: Partial<FakeHandlers> = {}): FakeIpc {
     close_terminal: () => null,
     select_terminal: () => null,
     move_terminal_tab: () => null,
+    rename_terminal: () => null,
     move_editor_tab: () => null,
     close_tabs: () => ({ kind: "closed" }),
     add_project_by_dialog: () => ({ kind: "cancelled" }),
@@ -150,6 +152,7 @@ export function createFakeIpc(handlers: Partial<FakeHandlers> = {}): FakeIpc {
     remove_project: () => ({ kind: "removed" }),
     relink_project: () => false,
     set_project_color: () => null,
+    rename_project: () => null,
     copy_project_path: () => null,
     move_project: () => null,
     set_pane_sizes: () => null,
@@ -169,22 +172,28 @@ export function createFakeIpc(handlers: Partial<FakeHandlers> = {}): FakeIpc {
     open_release_page: () => null,
     set_check_updates: () => null,
     set_middle_click_paste: () => null,
+    set_notifications: () => null,
     write_clipboard_text: () => null,
     read_clipboard_text: () => "",
+    open_url: () => null,
     list_directory: () => ({ kind: "listed", entries: [] }),
     new_terminal_at: () => "terminal-new",
     set_show_hidden: () => null,
+    get_tree_expanded: () => [],
+    set_tree_expanded: () => null,
     create_entry: () => ({ kind: "done", select: null }),
     rename_entry: () => ({ kind: "done", select: null }),
     move_entry: () => ({ kind: "done", select: null }),
     copy_entry: () => ({ kind: "done", select: null }),
     trash_entry: () => ({ kind: "done", select: null }),
+    duplicate_entry: () => ({ kind: "done", select: null }),
     copy_entries: () => ({ kind: "done", select: null }),
     cut_entries: () => ({ kind: "done", select: null }),
     paste_entries: () => ({ kind: "done", select: null }),
     reveal_entry: () => ({ kind: "done", select: null }),
     open_entry: () => ({ kind: "done", select: null }),
     copy_entry_path: () => ({ kind: "done", select: null }),
+    copy_entry_paths: () => ({ kind: "done", select: null }),
     insert_entry_path: () => ({ kind: "done", select: null }),
     insert_project_path: () => ({ kind: "done", select: null }),
     // エディタ(M4.8)。開くは「見つからない」、保存は「保存できた」、確かめるは「変わっていない」、閉じるは「閉じた」

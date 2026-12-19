@@ -43,6 +43,35 @@ pub fn keep_both_name<S: AsRef<str>>(
     unreachable!("{last} 個の候補のどれかは空いている")
 }
 
+/// 複製(FR-034、計画 T59e)で番号を試す上限。ここまで埋まっていれば複製をあきらめる(探し続けない)。
+pub const MAX_DUPLICATE_NUMBER: usize = 1000;
+
+/// 複製(FR-034、計画 T59e、ADR-024 の【要確認】7 の A)の `number` 番目の名前を返す。
+///
+/// Finder の日本語にならい、拡張子の前に「 のコピー」を足し、2 つめからはさらに「空白 + 番号」を足す
+/// (`a.ts` → `a のコピー.ts`・`a のコピー 2.ts`)。拡張子の分け方は両方残すと同じ(`keep_both_name`):
+/// ファイルは最後の `.` から(先頭の `.` は区切りにしない。`.env` → `.env のコピー`、`a.tar.gz` → `a.tar のコピー.gz`)、
+/// フォルダとフォルダへのリンクは全体を名前とみなして末尾に足す。`number` が 1 以下なら番号を付けない。
+///
+/// # Errors
+///
+/// 元の名前が正しくないとき、足すと 255 バイトを超えるとき(縮めない)は、その理由。
+pub fn duplicate_name(
+    name: &str,
+    kind: EntryKind,
+    number: usize,
+) -> Result<String, InvalidNameReason> {
+    validate_name(name)?;
+    let (stem, extension) = split_extension(name, kind);
+    let candidate = if number <= 1 {
+        format!("{stem} のコピー{extension}")
+    } else {
+        format!("{stem} のコピー {number}{extension}")
+    };
+    validate_name(&candidate)?;
+    Ok(candidate)
+}
+
 /// 名前を番号を足す前と後(拡張子。`.` を含む)に分ける。
 fn split_extension(name: &str, kind: EntryKind) -> (&str, &str) {
     if matches!(kind, EntryKind::Directory | EntryKind::DirectoryLink) {
@@ -55,6 +84,6 @@ fn split_extension(name: &str, kind: EntryKind) -> (&str, &str) {
 }
 
 /// 大文字・小文字を区別せずに比べるための形。
-fn fold_case(name: &str) -> String {
+pub(crate) fn fold_case(name: &str) -> String {
     name.to_lowercase()
 }

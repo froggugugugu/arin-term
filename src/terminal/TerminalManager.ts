@@ -14,6 +14,9 @@
 // - 選択と真ん中クリック(ADR-020 の 1・2): 選択が変わるたびに、選んだ文字列を全ターミナルで共通の 1 つの入れ物に持つ
 //   (システムのクリップボードには書かない)。真ん中クリックでクリックしたターミナルに貼る。設定が OFF なら持たない
 // - 右クリックのメニュー(ADR-020 の 3): コピーはクリップボードに書き、ペーストはクリップボードを読んで貼る(Rust を通す)
+// - スクロールバックの検索(T61a): 検索のキー(表の terminal.find)はそのターミナルの受け取り手(onFindRequested。
+//   置き場所の部品が帯を開く)へ届ける。次・前・消すはそのターミナルのサーフェスへ渡す
+// - リンク(T61b。ADR-025): ⌘クリックしたリンクの行き先を options.openLink へ渡す(開いてよいかは Rust が決める)
 // - バイト列の入力: surface.onBinary → write_terminal_bytes。文字列の入力と同じ直列の列に入れる(順序を保つ)
 // - 写しとの同期(M2): retain で写しから消えたターミナルを破棄する(タブを閉じた・シェルが終わってタブが閉じた。
 //   状態は exited を経ずに消えることがある)。present で見えるターミナルの並び(タブ表示は 1 枚、タイル表示は
@@ -35,7 +38,7 @@ import type { TerminalMenuCommand } from "../logic/menu/terminalMenu";
 import { arinTakesMouse, middleClickAction } from "../logic/terminal/mouseRouting";
 import { createSerialSender, INPUT_QUEUE_LIMIT, latest, type SerialSender } from "../logic/serialSender";
 import type { TerminalStatus } from "../ipc/generated/TerminalStatus";
-import type { TerminalEngine, TerminalId, TerminalSize, TerminalSurface } from "./engine";
+import type { FindResults, TerminalEngine, TerminalId, TerminalSize, TerminalSurface } from "./engine";
 import { binaryToBytes, type InputBatch, inputBatchMerger } from "./inputQueue";
 
 /** 画面のコピー・ペーストのイベントの clipboardData のうち、使う部分(DataTransfer はこの形を満たす)。 */
@@ -78,6 +81,11 @@ export interface TerminalManagerOptions {
    * 既定は requestAnimationFrame(無い環境では setTimeout)。テストでは手で流す偽物を渡す。
    */
   scheduleFrame?: Schedule;
+  /**
+   * 本人が ⌘クリックしたリンクの行き先を渡す先(T61b。ADR-025)。main.tsx が actions.openUrl をつなぐ
+   * (Rust が確かめてから既定のブラウザで開き、拒んだら知らせを出す)。渡さなければ何もしない。
+   */
+  openLink?: (url: string) => void;
 }
 
 /** 既定のフレームの予約。 */
@@ -125,10 +133,22 @@ interface Entry {
 
 const sameSize = (a: TerminalSize, b: TerminalSize) => a.rows === b.rows && a.cols === b.cols;
 
+/** ID ごとの受け取り手の集まりに足し、外す関数を返す(空になったら ID ごと外す)。 */
+function addListener<L>(map: Map<TerminalId, Set<L>>, id: TerminalId, listener: L): () => void {
+  const set = map.get(id) ?? new Set<L>();
+  set.add(listener);
+  map.set(id, set);
+  return () => {
+    set.delete(listener);
+    if (set.size === 0 && map.get(id) === set) map.delete(id);
+  };
+}
+
 export class TerminalManager {
   readonly #engine: TerminalEngine;
   readonly #backend: TerminalBackend;
   readonly #reportError: (message: string) => void;
+  readonly #openLink: ((url: string) => void) | undefined;
   readonly #entries = new Map<TerminalId, Entry>();
   /** 写しで伝えられた状態の種類(サーフェスを作る前に伝えられたものも持つ)。 */
   readonly #statuses = new Map<TerminalId, TerminalStatus["kind"]>();
@@ -145,11 +165,16 @@ export class TerminalManager {
   #middleClickPaste = true;
   /** 最後に選んだ文字列(全ターミナルで共通。選択を外しても残す)。無ければ空。 */
   #selectionBuffer = "";
+  /** ターミナルごとの、検索のキーの受け取り手(T61a)。 */
+  readonly #findRequestListeners = new Map<TerminalId, Set<() => void>>();
+  /** ターミナルごとの、検索の結果の受け取り手(T61a)。 */
+  readonly #findResultListeners = new Map<TerminalId, Set<(results: FindResults) => void>>();
 
   constructor(engine: TerminalEngine, backend: TerminalBackend, options: TerminalManagerOptions = {}) {
     this.#engine = engine;
     this.#backend = backend;
     this.#reportError = options.reportError ?? ((message) => console.error(message));
+    this.#openLink = options.openLink;
     this.#fontSizeFrame = createCoalescer(() => this.#applyFontSize(), options.scheduleFrame ?? defaultScheduleFrame);
   }
 
@@ -371,6 +396,40 @@ export class TerminalManager {
     }
   }
 
+  /**
+   * ID のターミナルの上で検索のキーを押したときに listener を呼ぶ(T61a。置き場所の部品が帯を開く)。やめる関数を返す。
+   * サーフェスがまだ無くても登録できる。
+   */
+  onFindRequested(id: TerminalId, listener: () => void): () => void {
+    return addListener(this.#findRequestListeners, id, listener);
+  }
+
+  /** ID のターミナルの検索の結果(今の位置と数)が変わったときに listener を呼ぶ。やめる関数を返す。 */
+  onFindResults(id: TerminalId, listener: (results: FindResults) => void): () => void {
+    return addListener(this.#findResultListeners, id, listener);
+  }
+
+  /** ID のターミナルで query の次の一致を探す。見つかれば true。持っていない ID・破棄の後は false。 */
+  findNext(id: TerminalId, query: string, options: { readonly incremental?: boolean } = {}): boolean {
+    const entry = this.#entries.get(id);
+    if (entry === undefined || entry.disposed) return false;
+    return entry.surface.findNext(query, options);
+  }
+
+  /** ID のターミナルで query の前の一致を探す。 */
+  findPrevious(id: TerminalId, query: string): boolean {
+    const entry = this.#entries.get(id);
+    if (entry === undefined || entry.disposed) return false;
+    return entry.surface.findPrevious(query);
+  }
+
+  /** ID のターミナルの検索の強調と選択を消す。 */
+  clearFind(id: TerminalId): void {
+    const entry = this.#entries.get(id);
+    if (entry === undefined || entry.disposed) return;
+    entry.surface.clearFind();
+  }
+
   /** ID のサーフェスへ入力のフォーカスを移す。持っていない ID なら何もしない。 */
   focus(id: TerminalId): void {
     this.#entries.get(id)?.surface.focus();
@@ -581,6 +640,17 @@ export class TerminalManager {
     };
     surface.onInput((data) => pushInput([{ kind: "text", data }]));
     surface.onBinary((data) => pushInput([{ kind: "bytes", data: binaryToBytes(data) }]));
+    surface.onFindRequested(() => {
+      if (entry.disposed) return;
+      for (const listener of [...(this.#findRequestListeners.get(id) ?? [])]) listener();
+    });
+    surface.onFindResults((results) => {
+      if (entry.disposed) return;
+      for (const listener of [...(this.#findResultListeners.get(id) ?? [])]) listener(results);
+    });
+    surface.onOpenLink((url) => {
+      if (!entry.disposed) this.#openLink?.(url);
+    });
     surface.onSelectionChange(() => {
       if (entry.disposed || !this.#middleClickPaste) return;
       const text = surface.getSelection();

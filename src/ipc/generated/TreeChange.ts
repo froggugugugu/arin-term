@@ -15,6 +15,11 @@ projectId: ProjectId,
  */
 dirs: Array<RelPath>, 
 /**
+ * 変わった項目(ルート基準。ルートは含まない。最近変わった項目の目印。FR-038、T59b)。
+ * 上限を超えたとき・`fullReload` が真のときは空。
+ */
+paths: Array<RelPath>, 
+/**
  * 全部読み直す(変更が多すぎた、OS が個々の変更を伝えきれなかった)。
  */
 fullReload: boolean, };

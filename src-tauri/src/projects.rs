@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc;
 
+use arin_core::paths::shell::has_control_char;
 use arin_core::ports::pasteboard::PasteboardPort;
 use arin_core::ports::{BookmarkPort, IdSource, RootError, RootLocatorPort};
 use arin_core::project::{ProjectColor, ProjectError, ProjectId, RootReference};
@@ -232,19 +233,26 @@ impl Projects {
         Ok(true)
     }
 
-    /// ルートの絶対パスをペーストボードに書く(FR-064)。選択は変えない。
+    /// ルートの絶対パスをペーストボードに書く(FR-064)。選択は変えない。改行などの制御文字を含むパスは、
+    /// 貼り付けた先のシェルでコマンドとして走りうるので書かない(項目のパスのコピーと同じ判定)。
     ///
     /// # Errors
     ///
-    /// その ID が無いとき、ペーストボードに書けないとき。
+    /// その ID が無いとき、制御文字を含むとき(`COPY_CONTROL_CHARACTER_MESSAGE`)、ペーストボードに書けないとき。
     pub fn copy_path(&self, id: &ProjectId) -> Result<(), String> {
         let path = self.sessions.project_root_path(id).map_err(text)?;
         let path = path
             .to_str()
             .ok_or_else(|| "UTF-8 でないパスはコピーできない".to_owned())?;
+        if has_control_char(path) {
+            return Err(COPY_CONTROL_CHARACTER_MESSAGE.to_owned());
+        }
         self.pasteboard.write_text(path).map_err(text)
     }
 }
+
+/// プロジェクトのパスのコピーで、制御文字を含むパスを拒んだときの文言(画面はこの文を知らせに出す)。
+pub const COPY_CONTROL_CHARACTER_MESSAGE: &str = "改行などの制御文字を含むパスはコピーできません";
 
 /// 登録・再リンクの途中の失敗(文言)。
 #[derive(Debug)]

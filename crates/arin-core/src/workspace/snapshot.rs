@@ -57,6 +57,9 @@ pub struct AppSnapshot {
     /// 選択して真ん中クリックで貼り付けるか(`state.json` の `ui.middleClickPaste`。無ければ真。切替は
     /// `set_middle_click_paste`。ADR-020)。
     pub middle_click_paste: bool,
+    /// アテンションで macOS 通知を出すか(`state.json` の `ui.notifications`。無ければ偽。切替は `set_notifications`。
+    /// T57f、ADR-026)。
+    pub notifications: bool,
 }
 
 /// 写しに載せるエディタのタブ 1 つ(ADR-015 の 3)。版と絶対パスは載せない。
@@ -228,6 +231,9 @@ pub struct ProjectCardSnapshot {
     /// 表示中のエディタ。`null` でなければ、タブ表示ではこれを表示中のターミナルの代わりに出す
     /// (タイル表示ではエディタを出さない。ターミナルのタブを選ぶ・作ると `null` に戻る)。
     pub shown_editor_id: Option<EditorId>,
+    /// ルートの git のブランチ名(切り離した HEAD なら短いハッシュ)。git でない・読めない・見つからないときは `null`。
+    /// 見回りが 1 秒ごとに `.git/HEAD` を読む。保存しない(FR-011、計画書 T57e)。
+    pub branch: Option<String>,
 }
 
 /// 写しに載せるターミナル(タブ)1 枚。
@@ -239,11 +245,18 @@ pub struct TerminalTabSnapshot {
     /// 持ち主のプロジェクト。いまは必ず値がある(M1 の 9 枚の検証画面の `null` は M4 の T49d で無くなった。
     /// 写しの形を変えないため、型は `null` を取りうるままにしてある)。
     pub project_id: Option<ProjectId>,
-    /// タブの表示名(「ターミナル N」)。
+    /// タブの表示名(手で付けた名前。無ければ「ターミナル N」。T57d)。
     pub label: String,
+    /// `label` が手で付けた名前か(T57d、FR-046)。真なら画面は前面のプロセス名より先に `label` を出す。
+    pub custom_label: bool,
     /// 状態。
     pub status: TerminalStatus,
     /// アテンションの印(フォーカス中でないあいだに BEL・OSC 9・OSC 777 があった。フォーカス中になると消える。
     /// タイル表示では見えているタイルにも立つ。FR-055、計画書 T48b)。
     pub attention: bool,
+    /// 実行中の印(前面がシェル以外。見回りが 1 秒ごとに調べる。調べられないあいだは前の値のまま。FR-012、計画書 T57b)。
+    pub running: bool,
+    /// 前面のプロセス名(シェル以外が前面のとき。制御文字を除き、64 文字まで)。シェルが前面・分からないときは `null`。
+    /// 画面はタブ名の代わりに出す。見回りが 1 秒ごとに調べる。保存しない(FR-046、計画書 T57c)。
+    pub process_name: Option<String>,
 }
