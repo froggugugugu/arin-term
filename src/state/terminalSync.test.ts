@@ -14,14 +14,17 @@ function recorder() {
   const seen: string[] = [];
   /** 真ん中クリックの設定は別に記録する(ほかの並びの検査を変えないため)。 */
   const middle: boolean[] = [];
+  /** ターミナルの配色の外観も別に記録する(T56b)。 */
+  const appearances: string[] = [];
   const target: TerminalSyncTarget = {
     setStatus: (id, status) => seen.push(`status ${id} ${status.kind}`),
     retain: (ids) => seen.push(`retain ${[...ids].join(",")}`),
     present: (shown, background) => seen.push(`present [${shown.join(",")}] [${background.join(",")}]`),
     setFontSize: (px) => seen.push(`font ${px}`),
     setMiddleClickPaste: (enabled) => middle.push(enabled),
+    setAppearance: (appearance) => appearances.push(appearance),
   };
-  return { seen, middle, target };
+  return { seen, middle, appearances, target };
 }
 
 const running: TerminalStatus = { kind: "running" };
@@ -203,6 +206,19 @@ describe("syncTerminals(写しをターミナルの管理へ伝える)", () => {
     store.getState().replaceSnapshot(twoProjects("A"));
 
     expect(middle).toEqual([true, false, true]);
+  });
+
+  it("ターミナルの配色の外観は変わったときだけ伝える(T56b)", () => {
+    const store = createAppStore();
+    const { appearances, target } = recorder();
+    syncTerminals(store, target);
+
+    store.getState().replaceSnapshot(twoProjects("A"));
+    store.getState().replaceSnapshot({ ...twoProjects("A"), terminalAppearance: "light" });
+    store.getState().replaceSnapshot({ ...twoProjects("B"), terminalAppearance: "light" });
+    store.getState().replaceSnapshot(twoProjects("B"));
+
+    expect(appearances).toEqual(["dark", "light", "dark"]);
   });
 
   it("隠したまま作るサーフェスも写しの大きさで作る", () => {

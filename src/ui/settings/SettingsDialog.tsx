@@ -16,7 +16,7 @@ interface SettingsDialogProps {
   store: AppStore;
   /** 開閉(settingsOpen)とショートカットの表(⌘W のキーを引く)。 */
   ui: UiStore;
-  actions: Pick<Actions, "stepFontSize" | "stepTranslucency" | "setTheme" | "resetAppearance" | "openSettingsFile" | "setCheckUpdates" | "setMiddleClickPaste" | "setNotifications">;
+  actions: Pick<Actions, "stepFontSize" | "stepTranslucency" | "setTheme" | "setTerminalColorScheme" | "resetAppearance" | "openSettingsFile" | "setCheckUpdates" | "setMiddleClickPaste" | "setNotifications">;
   /** Vim のキー操作の切替(M4.8。ADR-015 の 6)。 */
   editor: Pick<EditorController, "setVim">;
 }
@@ -30,6 +30,12 @@ const THEME_OPTIONS: readonly SegmentedOption<Snapshot["theme"]>[] = [
   { value: "system", label: "システム" },
   { value: "light", label: "ライト" },
   { value: "dark", label: "ダーク" },
+];
+
+/** ターミナルの配色の選び方(T56b。ADR-027 の 2)。 */
+const TERMINAL_COLOR_SCHEME_OPTIONS: readonly SegmentedOption<Snapshot["terminalColorScheme"]>[] = [
+  { value: "follow-theme", label: "テーマに合わせる" },
+  { value: "always-dark", label: "いつもダーク" },
 ];
 
 /** Tab で回る要素(▲▼ のボタンは tabindex="-1" なので入らない。無効のボタンも入らない)。 */
@@ -48,6 +54,8 @@ const MENU_RECEIVERS = ["menu-item"] as const;
  * M4.8: 「エディタ」の組に「Vim のキー操作」の切替(role="switch")。押すと set_editor_vim を送り、写しの editor.vim で表示が替わる。
  * 「外観」の組(ADR-016。M4.7 の「透過」の組にテーマを足して名前を替えた): テーマを「システム・ライト・ダーク」から選ぶ。押すと set_theme を送り、写しの theme で表示が替わる
  * (色を替えるのは Rust。アプリの外観が替わり、画面の prefers-color-scheme が追従する)。「既定に戻す」はテーマを戻さない。
+ * 「ターミナルの配色」(T56b。ADR-027 の 2): 「テーマに合わせる・いつもダーク」から選ぶ。押すと set_terminal_color_scheme を送り、
+ * 写しの terminalColorScheme で表示が替わる。「既定に戻す」は配色を戻さない(テーマと同じ扱い)。
  * 「既定に戻す」は Vim を戻さない(見た目ではなく操作の選択なので。ADR-015 の 6)。ターミナルの文字の大きさの行は
  * エディタの本文にも効くので「ターミナルとエディタ」と呼ぶ(ADR-015 の 7)。
  */
@@ -57,6 +65,7 @@ export function SettingsDialog({ store, ui, actions, editor }: SettingsDialogPro
   const translucency = useStore(store, (s) => s.snapshot?.translucency ?? null);
   const vim = useStore(store, (s) => s.snapshot?.editor.vim ?? false);
   const theme = useStore(store, (s) => s.snapshot?.theme ?? "system");
+  const terminalColorScheme = useStore(store, (s) => s.snapshot?.terminalColorScheme ?? "follow-theme");
   const checkUpdates = useStore(store, (s) => s.snapshot?.checkUpdates ?? false);
   const middleClickPaste = useStore(store, (s) => s.snapshot?.middleClickPaste ?? true);
   const notifications = useStore(store, (s) => s.snapshot?.notifications ?? false);
@@ -68,6 +77,7 @@ export function SettingsDialog({ store, ui, actions, editor }: SettingsDialogPro
       translucency={translucency}
       vim={vim}
       theme={theme}
+      terminalColorScheme={terminalColorScheme}
       checkUpdates={checkUpdates}
       middleClickPaste={middleClickPaste}
       notifications={notifications}
@@ -84,6 +94,7 @@ interface SettingsSheetProps {
   translucency: Snapshot["translucency"];
   vim: boolean;
   theme: Snapshot["theme"];
+  terminalColorScheme: Snapshot["terminalColorScheme"];
   checkUpdates: boolean;
   middleClickPaste: boolean;
   notifications: boolean;
@@ -102,6 +113,7 @@ function SettingsSheet({
   translucency,
   vim,
   theme,
+  terminalColorScheme,
   checkUpdates,
   middleClickPaste,
   notifications,
@@ -272,6 +284,19 @@ function SettingsSheet({
               onChange={(next) => void actions.setTheme(next)}
               itemClassName="settings-segmented__item"
               testId="theme-switch"
+            />
+          </div>
+          <div className="settings-row" data-testid="terminal-color-scheme-row">
+            <div className="settings-row__text">
+              <span className="settings-row__label">ターミナルの配色</span>
+            </div>
+            <SegmentedRadio
+              label="ターミナルの配色"
+              options={TERMINAL_COLOR_SCHEME_OPTIONS}
+              value={terminalColorScheme}
+              onChange={(next) => void actions.setTerminalColorScheme(next)}
+              itemClassName="settings-segmented__item"
+              testId="terminal-color-scheme-switch"
             />
           </div>
           <div className="settings-row" data-testid="translucency-row-window">

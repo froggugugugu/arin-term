@@ -55,6 +55,10 @@ export interface FakeSurface extends TerminalSurface {
   fontSize: number;
   /** setFontSize に渡された順の値。 */
   readonly fontSizeCalls: number[];
+  /** createSurface に渡された初めの配色の外観(渡されなければ undefined)。 */
+  readonly createdAppearance: "light" | "dark" | undefined;
+  /** setAppearance に渡された順の値。 */
+  readonly appearanceCalls: ("light" | "dark")[];
 }
 
 export interface FakeTerminalEngine extends TerminalEngine {
@@ -101,6 +105,11 @@ export function createFakeTerminalEngine(): FakeTerminalEngine {
         createdFontSize: options.fontSize,
         fontSize: options.fontSize ?? 15,
         fontSizeCalls: [],
+        createdAppearance: options.appearance,
+        appearanceCalls: [],
+        setAppearance(appearance) {
+          surface.appearanceCalls.push(appearance);
+        },
         setFontSize(px) {
           surface.fontSizeCalls.push(px);
           if (!surface.visible) {

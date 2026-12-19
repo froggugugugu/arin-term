@@ -5,7 +5,7 @@
 use std::path::PathBuf;
 
 use arin_core::layout::font_sizes::{FontSizeTarget, FontSizes};
-use arin_core::layout::theme::ThemeMode;
+use arin_core::layout::theme::{TerminalColorScheme, ThemeMode};
 use arin_core::layout::tiles::DisplayMode;
 use arin_core::layout::translucency::{Translucency, TranslucencyTarget};
 use arin_core::paths::RelPath;
@@ -72,6 +72,7 @@ fn sample_state() -> PersistedState {
             check_updates: false,
             middle_click_paste: true,
             notifications: false,
+            terminal_color_scheme: Default::default(),
         },
     }
 }
@@ -283,6 +284,7 @@ fn 欠けたキーは既定値で補う() {
                 check_updates: false,
                 middle_click_paste: true,
                 notifications: false,
+                terminal_color_scheme: Default::default(),
             },
         }
     );
@@ -430,6 +432,7 @@ fn tree_キーの無い状態ファイルも読める() {
                 check_updates: false,
                 middle_click_paste: true,
                 notifications: false,
+                terminal_color_scheme: Default::default(),
             },
         }
     );
@@ -641,6 +644,7 @@ fn m3_state() -> PersistedState {
             check_updates: false,
             middle_click_paste: true,
             notifications: false,
+            terminal_color_scheme: Default::default(),
         },
     }
 }
@@ -1387,5 +1391,43 @@ fn notifications_が真偽値でなければ退避せずに偽() {
         value["ui"]["notifications"] = bad;
         let back = loaded(decode_str(&value.to_string()));
         assert!(!back.state.layout.notifications);
+    }
+}
+
+// ── ui.terminalColorScheme(T56b、ADR-027 の 2) ──
+
+#[test]
+fn terminal_color_scheme_は無ければテーマに合わせるで_既定は書かず_いつもダークを書いて読み戻せる()
+{
+    let m3 = loaded(decode_str(M3_STATE_JSON));
+    assert_eq!(
+        m3.state.layout.terminal_color_scheme,
+        TerminalColorScheme::FollowTheme
+    );
+    let value: Value = serde_json::from_str(&encode(&m3.state).expect("書ける")).unwrap();
+    assert!(value["ui"].get("terminalColorScheme").is_none(), "{value}");
+
+    let mut state = m3_state();
+    state.layout.terminal_color_scheme = TerminalColorScheme::AlwaysDark;
+    let text = encode(&state).expect("書ける");
+    let value: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(value["ui"]["terminalColorScheme"], json!("always-dark"));
+    assert_eq!(value["schemaVersion"], json!(1));
+    assert_eq!(loaded(decode_str(&text)).state, state);
+}
+
+#[test]
+fn terminal_color_scheme_が読めない値なら退避せずにテーマに合わせる() {
+    for bad in [
+        json!(null),
+        json!("dark"),
+        json!("AlwaysDark"),
+        json!(1),
+        json!({}),
+    ] {
+        let mut value: Value = serde_json::from_str(M3_STATE_JSON).unwrap();
+        value["ui"]["terminalColorScheme"] = bad.clone();
+        let outcome = loaded(decode_value(&value));
+        assert_eq!(outcome.state, m3_state(), "{bad}");
     }
 }

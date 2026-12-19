@@ -22,7 +22,7 @@ use arin_core::editor::{
 };
 use arin_core::fileops::{ConflictResolution, FileOpOutcome, NewEntryKind};
 use arin_core::layout::font_sizes::FontSizeTarget;
-use arin_core::layout::theme::ThemeMode;
+use arin_core::layout::theme::{Appearance, TerminalColorScheme, ThemeMode};
 use arin_core::layout::tiles::{DisplayMode, TileGrid};
 use arin_core::layout::translucency::TranslucencyTarget;
 use arin_core::paths::{PathKind, RelPath};
@@ -66,6 +66,8 @@ fn collect_generated(cfg: &Config) -> BTreeMap<PathBuf, String> {
     // タイル表示の表示モードとグリッド(計画書 T46a)。
     collector.visit::<DisplayMode>();
     collector.visit::<ThemeMode>();
+    collector.visit::<TerminalColorScheme>();
+    collector.visit::<Appearance>();
     // 新しい版の知らせ(ADR-018)。
     collector.visit::<UpdateNotice>();
     collector.visit::<TileGrid>();

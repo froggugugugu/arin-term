@@ -27,6 +27,7 @@ import type { RemoveProjectOutcome } from "./generated/RemoveProjectOutcome";
 import type { SaveDocumentOutcome } from "./generated/SaveDocumentOutcome";
 import type { SaveMode } from "./generated/SaveMode";
 import type { ShortcutTable } from "./generated/ShortcutTable";
+import type { TerminalColorScheme } from "./generated/TerminalColorScheme";
 import type { TerminalId } from "./generated/TerminalId";
 import type { ThemeMode } from "./generated/ThemeMode";
 import type { UpdateNotice } from "./generated/UpdateNotice";
@@ -114,6 +115,8 @@ export interface CommandMap {
   set_check_updates: { args: { enabled: boolean }; result: null };
   /** 選択して真ん中クリックで貼り付けるか(写しの middleClickPaste。ADR-020)。 */
   set_middle_click_paste: { args: { enabled: boolean }; result: null };
+  /** ターミナルの配色(テーマに合わせる・いつもダーク。T56b)。結果は写しの terminalColorScheme・terminalAppearance で届く。 */
+  set_terminal_color_scheme: { args: { scheme: TerminalColorScheme }; result: null };
   /**
    * アテンションで macOS 通知を出すか(写しの notifications。T57f、ADR-026)。ON にするときは Rust が通知の許可を求め、
    * 取れたときだけ ON にする。取れなければ理由の文で失敗する(OFF のまま)。
@@ -426,6 +429,8 @@ export interface ArinIpc {
   setCheckUpdates(enabled: boolean): Promise<void>;
   /** 選択して真ん中クリックで貼り付けるかを切り替える(ADR-020)。結果は写しの middleClickPaste で届く。 */
   setMiddleClickPaste(enabled: boolean): Promise<void>;
+  /** ターミナルの配色を替える(T56b)。結果は写しの terminalColorScheme・terminalAppearance で届く。 */
+  setTerminalColorScheme(scheme: TerminalColorScheme): Promise<void>;
   /** アテンションの macOS 通知を切り替える(T57f)。ON で許可が取れなければ理由の文で失敗する。結果は写しの notifications で届く。 */
   setNotifications(enabled: boolean): Promise<void>;
   /** 文字列をクリップボードに書く(ターミナルの右クリックの「コピー」)。 */
@@ -676,6 +681,7 @@ export function createIpc(transport: IpcTransport): ArinIpc {
     openReleasePage: () => done(invoke("open_release_page", undefined)),
     setCheckUpdates: (enabled) => done(invoke("set_check_updates", { enabled })),
     setMiddleClickPaste: (enabled) => done(invoke("set_middle_click_paste", { enabled })),
+    setTerminalColorScheme: (scheme) => done(invoke("set_terminal_color_scheme", { scheme })),
     setNotifications: (enabled) => done(invoke("set_notifications", { enabled })),
     writeClipboardText: (text) => done(invoke("write_clipboard_text", { text })),
     readClipboardText: () => invoke("read_clipboard_text", undefined),

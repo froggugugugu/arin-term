@@ -30,6 +30,7 @@ import type { PathKind } from "../ipc/generated/PathKind";
 import type { ProjectColor } from "../ipc/generated/ProjectColor";
 import type { ProjectId } from "../ipc/generated/ProjectId";
 import type { RelPath } from "../ipc/generated/RelPath";
+import type { TerminalColorScheme } from "../ipc/generated/TerminalColorScheme";
 import type { TerminalId } from "../ipc/generated/TerminalId";
 import type { ThemeMode } from "../ipc/generated/ThemeMode";
 import type { TranslucencyTarget } from "../ipc/generated/TranslucencyTarget";
@@ -77,6 +78,7 @@ export type ActionsBackend = Pick<
   | "openUrl"
   | "setCheckUpdates"
   | "setMiddleClickPaste"
+  | "setTerminalColorScheme"
   | "setNotifications"
   | "confirmQuit"
   | "setShowHidden"
@@ -217,6 +219,8 @@ export interface Actions {
   setCheckUpdates(enabled: boolean): Promise<void>;
   /** 選択して真ん中クリックで貼り付けるかを切り替える(ADR-020)。結果は写しの middleClickPaste で届く。 */
   setMiddleClickPaste(enabled: boolean): Promise<void>;
+  /** ターミナルの配色(テーマに合わせる・いつもダーク)を替える(T56b)。結果は写しの terminalColorScheme で届く。 */
+  setTerminalColorScheme(scheme: TerminalColorScheme): Promise<void>;
   /**
    * アテンションの macOS 通知を切り替える(T57f、ADR-026)。結果は写しの notifications で届く。ON にして許可が取れなかったときは
    * 理由の文を返す(設定画面に出す)。それ以外は null。
@@ -609,6 +613,8 @@ export function createActions({ ipc, ui, app, tree, treeController, reportError,
     setCheckUpdates: (enabled) => run("アップデートの確認を切り替えられなかった", () => ipc.setCheckUpdates(enabled)),
     setMiddleClickPaste: (enabled) =>
       run("真ん中クリックの貼り付けを切り替えられなかった", () => ipc.setMiddleClickPaste(enabled)),
+    setTerminalColorScheme: (scheme) =>
+      run("ターミナルの配色を変えられなかった", () => ipc.setTerminalColorScheme(scheme)),
     setNotifications: async (enabled) => {
       try {
         await ipc.setNotifications(enabled);

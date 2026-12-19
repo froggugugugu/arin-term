@@ -83,13 +83,16 @@
   --color-copy-badge: #2fb350;
   --color-copy-badge-fg: #ffffff;
   /*
-   * ターミナルの置き場所の地(黒を透過の設定ぶん透かす。ADR-014 の 2)。xterm.js の地は透明にしてあり、この地が見える。
+   * ターミナルの置き場所の地(透過の設定ぶん透かす。ADR-014 の 2)。xterm.js の地は透明にしてあり、この地が見える。
    * 塗るのは置き場所を囲む 1 段(.terminal-area__panel・.tile__body)だけにする(重ねると濃くなる)。
-   * 外観で変えない(xterm.js の配色は外観に追従しない。配色の設定は M6 の FR-049 で、そのときここも合わせる)。
+   * 地の RGB と文字の色はターミナルの外観(写しの terminalAppearance。T56b)で替わり、media query では分けない
+   * (いつもダークの設定ではアプリの外観と違うため)。ここは写しが届く前のダークの値で、
+   * src/ui/design/applyTerminalAppearance.ts が :root に上書きする(値の正本は src/logic/appearance/terminalPalette.ts)。
    */
-  --color-terminal-bg: rgba(0, 0, 0, var(--terminal-bg-alpha));
+  --terminal-bg-rgb: 0, 0, 0;
+  --color-terminal-bg: rgba(var(--terminal-bg-rgb), var(--terminal-bg-alpha));
   --color-terminal-fg: #ffffff;
-  /* ターミナルの置き場所へ落とせるときの重ね(地が外観によらず黒なので、外観で変えない明るめのアクセント色)。 */
+  /* ターミナルの置き場所へ落とせるときの重ね(明るい地・暗い地のどちらでも見える、外観で変えないアクセント色)。 */
   --color-terminal-drop-overlay: rgba(76, 155, 255, 0.1);
   --color-terminal-drop-ring: rgba(76, 155, 255, 0.7);
   /*

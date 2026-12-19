@@ -351,6 +351,10 @@ const CHECKS: &[(&str, Check)] = &[
         "set_theme_で写しが届き保存される",
         set_theme_で写しが届き保存される,
     ),
+    (
+        "ターミナルの配色は外観と選び方で決まり_選び方だけ保存される",
+        ターミナルの配色は外観と選び方で決まり_選び方だけ保存される,
+    ),
     ("無いエディタの_id_は失敗する", 無いエディタの_id_は失敗する),
 ];
 
@@ -913,6 +917,50 @@ fn set_theme_で写しが届き保存される(ctx: &Ctx<'_>) {
         *applied.lock().unwrap(),
         vec![ThemeMode::Dark, ThemeMode::System],
         "変わったときだけ外観に当てる"
+    );
+}
+
+/// 前提: `ui.terminalColorScheme` は無い(テーマに合わせる)。外観はまだ読んでいない(模擬ランタイムなのでダーク)。
+fn ターミナルの配色は外観と選び方で決まり_選び方だけ保存される(
+    ctx: &Ctx<'_>,
+) {
+    let value = || serde_json::to_value(ctx.snapshot()).unwrap();
+    assert_eq!(value()["terminalColorScheme"], json!("follow-theme"));
+    assert_eq!(value()["terminalAppearance"], json!("dark"));
+
+    // ウィンドウの外観が替わった(OS の設定の変更。T56b)。
+    arin_lib::lifecycle::on_window_theme_changed(ctx.handle, tauri::Theme::Light);
+    assert_eq!(value()["terminalAppearance"], json!("light"));
+
+    ctx.call::<()>(
+        "set_terminal_color_scheme",
+        json!({ "scheme": "always-dark" }),
+    );
+    assert_eq!(value()["terminalColorScheme"], json!("always-dark"));
+    assert_eq!(value()["terminalAppearance"], json!("dark"));
+    arin_lib::lifecycle::on_window_focus_changed(ctx.handle, false);
+    assert!(
+        wait_until(|| ctx.state_json()["ui"]["terminalColorScheme"] == json!("always-dark")),
+        "ui.terminalColorScheme が書かれない: {}",
+        ctx.state_json()
+    );
+    // 「既定に戻す」では変わらない。外観は保存しない。
+    ctx.call::<()>("reset_appearance", json!({}));
+    assert_eq!(value()["terminalColorScheme"], json!("always-dark"));
+    assert!(ctx.state_json()["ui"].get("terminalAppearance").is_none());
+
+    ctx.call::<()>(
+        "set_terminal_color_scheme",
+        json!({ "scheme": "follow-theme" }),
+    );
+    assert_eq!(value()["terminalAppearance"], json!("light"));
+    arin_lib::lifecycle::on_window_theme_changed(ctx.handle, tauri::Theme::Dark);
+    assert_eq!(value()["terminalAppearance"], json!("dark"));
+    arin_lib::lifecycle::on_window_focus_changed(ctx.handle, false);
+    assert!(
+        wait_until(|| ctx.state_json()["ui"].get("terminalColorScheme").is_none()),
+        "既定を書いた: {}",
+        ctx.state_json()
     );
 }
 

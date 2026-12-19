@@ -72,6 +72,19 @@ describe("actions(文字の大きさ・透過と設定ファイル。M4.6・M4.7
     expect(errors).toEqual([]);
   });
 
+  it("ターミナルの配色を選ぶと_set_terminal_color_scheme_を選んだ値で呼ぶ(T56b)", async () => {
+    const { fake, errors, actions } = setup();
+
+    await actions.setTerminalColorScheme("always-dark");
+    await actions.setTerminalColorScheme("follow-theme");
+
+    expect(fake.calls).toEqual([
+      { command: "set_terminal_color_scheme", args: { scheme: "always-dark" } },
+      { command: "set_terminal_color_scheme", args: { scheme: "follow-theme" } },
+    ]);
+    expect(errors).toEqual([]);
+  });
+
   it("テーマを替えられなくても報告だけで、Promise は失敗しない", async () => {
     const { errors, actions } = setup({
       set_theme: () => {

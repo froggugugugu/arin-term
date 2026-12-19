@@ -30,6 +30,7 @@
 | `ui.windowTranslucency` / `ui.terminalTranslucency` | 整数(%) | ウィンドウの地(既定 45、0〜100)とターミナルの背景(既定 20、0〜80)の透過の度合い。5 刻み。既定のあいだはキーごとに書かない。無い・数でないときは既定、5 の倍数でない値は近い 5 の倍数に丸め、範囲の外は端に留める。どれも退避しない(M4.7。ADR-014。規則は `layout/translucency.rs`) |
 | `ui.editorVim` | 真偽 | エディタの Vim のキー操作(M4.8。ADR-015 の 6)。真のときだけ書く。無い・真偽値でないときは偽(退避しない。版は 1 のまま)。「既定に戻す」(`reset_appearance`)では戻さない |
 | `ui.theme` | 文字列 | テーマの選び方(ADR-016)。`"light"`・`"dark"` のときだけ書く。無い・知らない値はシステム(OS に追従。退避しない。版は 1 のまま)。「既定に戻す」(`reset_appearance`)では戻さない |
+| `ui.terminalColorScheme` | 文字列 | ターミナルの配色(T56b。ADR-027 の 2)。`"always-dark"`(いつもダーク)のときだけ書く。無い・知らない値はテーマに合わせる(退避しない。版は 1 のまま)。「既定に戻す」では戻さない |
 | `ui.checkUpdates` | 真偽 | 起動時に新しい版を GitHub の Releases に問い合わせるか(ADR-018)。既定は偽。真のときだけ書く。無い・真偽値でないときは偽(退避しない。版は 1 のまま) |
 | `ui.middleClickPaste` | 真偽 | ターミナルで選んだ文字を真ん中クリックで貼るか(ADR-020)。既定は真。偽のときだけ書く。無い・真偽値でないときは真(退避しない。版は 1 のまま) |
 | `ui.notifications` | 真偽 | アテンションで macOS 通知を出すか(T57f、ADR-026)。既定は偽。真のときだけ書く。無い・真偽値でないときは偽(退避しない。版は 1 のまま)。真にするのは通知の許可が取れたときだけ |
@@ -73,6 +74,8 @@ Rust から画面へ渡す状態の写し。画面は届いたもので丸ごと
 | `editors` | `EditorTabSnapshot[]` | エディタのタブ(M4.8。プロジェクトの並び順、その中は開いた順)。文書の本文と版は載せない(コマンドの応答で渡す) |
 | `editor` | `EditorSettingsSnapshot` | `vim`(`ui.editorVim`) |
 | `theme` | `ThemeMode` | `system`・`light`・`dark`(`ui.theme`。ADR-016) |
+| `terminalColorScheme` | `TerminalColorScheme` | `follow-theme`・`always-dark`(`ui.terminalColorScheme`。T56b) |
+| `terminalAppearance` | `Appearance` | ターミナルに使う外観 `light`・`dark`。配色の選び方と実際のアプリの外観(ウィンドウの外観を Rust が読む。保存しない)から Rust が決める。外観を読むまではダーク(T56b) |
 | `checkUpdates` | 真偽 | 起動時に新しい版を確かめるか(`ui.checkUpdates`。ADR-018) |
 | `middleClickPaste` | 真偽 | 選択して真ん中クリックで貼り付けるか(`ui.middleClickPaste`。ADR-020) |
 | `notifications` | 真偽 | アテンションで macOS 通知を出すか(`ui.notifications`。T57f、ADR-026) |

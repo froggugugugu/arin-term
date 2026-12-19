@@ -1895,3 +1895,33 @@ describe("TerminalManager(スクロールバックの検索。T61a)", () => {
     expect(got).toEqual([]);
   });
 });
+
+describe("TerminalManager(ターミナルの配色の外観。T56b)", () => {
+  it("外観を替えると、表示中と隠しているサーフェスの全部に当て、同じ外観では当て直さない", async () => {
+    const ctx = setup();
+    ctx.manager.present(["a"], ["b"]);
+    ctx.manager.attach("a", fakeSlot().slot);
+    await flush();
+    const shown = fakeSurface(ctx.engine, "a");
+    const hidden = fakeSurface(ctx.engine, "b");
+    const fitsBefore = shown.fitCount;
+
+    ctx.manager.setAppearance("light");
+    ctx.manager.setAppearance("light");
+
+    expect(shown.appearanceCalls).toEqual(["light"]);
+    expect(hidden.appearanceCalls).toEqual(["light"]);
+    // 文字の寸法は変わらないので合わせ直さない
+    expect(shown.fitCount).toBe(fitsBefore);
+  });
+
+  it("新しく作るサーフェスは今の外観で作る(写しが届く前はダーク)", () => {
+    const ctx = setup();
+    ctx.manager.getOrCreate("before");
+    ctx.manager.setAppearance("light");
+    ctx.manager.getOrCreate("after");
+
+    expect(fakeSurface(ctx.engine, "before").createdAppearance).toBe("dark");
+    expect(fakeSurface(ctx.engine, "after").createdAppearance).toBe("light");
+  });
+});

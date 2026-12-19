@@ -58,7 +58,9 @@ describe("translucencyTokens(透過の値から地の不透明度を決める。
 
     expect(light.get("--color-window-bg")).toBe("rgba(238, 238, 240, var(--window-bg-alpha-light))");
     expect(dark.get("--color-window-bg")).toBe("rgba(30, 30, 32, var(--window-bg-alpha-dark))");
-    expect(light.get("--color-terminal-bg")).toBe("rgba(0, 0, 0, var(--terminal-bg-alpha))");
+    // ターミナルの地の RGB はターミナルの外観で替わる(T56b。既定はダークの黒)
+    expect(light.get("--color-terminal-bg")).toBe("rgba(var(--terminal-bg-rgb), var(--terminal-bg-alpha))");
+    expect(light.get("--terminal-bg-rgb")).toBe("0, 0, 0");
     // 不透明度の変数はライトの :root にだけ置く(外観で値を替えるのは色の側)
     for (const token of TOKENS) expect(dark.has(token), token).toBe(false);
   });

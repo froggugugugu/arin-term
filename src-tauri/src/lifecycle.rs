@@ -13,6 +13,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use arin_core::layout::theme::Appearance;
 use arin_core::workspace::QuitRequest;
 use tauri::{AppHandle, DragDropEvent, Emitter, Manager, RunEvent, Runtime, WindowEvent};
 
@@ -29,6 +30,7 @@ use crate::tree_watch::TreeWatch;
 /// - ウィンドウが前面でなくなったら、保存できていない変更を待たずに書く(設計書 §6.2「書き込みの契機」)
 /// - ウィンドウに Finder から落とされたら、フォルダだけを登録する(FR-001、計画書 M2 の【仮定】7)。
 ///   フォルダを調べるのに待つことがあるので、メインスレッドの外で行う
+/// - ウィンドウの外観が替わったら、ターミナルの配色に使う外観を当て直す(T56b)
 /// - ウィンドウの閉じるボタンは終了の要求として扱う。終わってよいと決まっていなければ、動作中のターミナルがあるときだけ
 ///   閉じるのを止めて確認を求める(FR-063)。無ければそのまま閉じて終わる
 /// - 終了するときは、設定ファイルの監視と、ツリーの監視と、ルートの見回りのスレッドを止め、状態を書き終えてから、全ターミナルのシェルを終わらせる(PTY を残さない)
@@ -46,6 +48,10 @@ pub fn on_run_event<R: Runtime>(app: &AppHandle<R>, event: RunEvent) {
             event: WindowEvent::Focused(focused),
             ..
         } => on_window_focus_changed(app, focused),
+        RunEvent::WindowEvent {
+            event: WindowEvent::ThemeChanged(theme),
+            ..
+        } => on_window_theme_changed(app, theme),
         RunEvent::WindowEvent {
             event: WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }),
             ..
@@ -140,6 +146,17 @@ pub fn quit_now<R: Runtime>(app: &AppHandle<R>) {
     for window in windows.into_values() {
         // 閉じる要求(`close`)を経由せずに破棄する(画面の閉じる要求の購読などに止められない)。
         let _ = window.destroy();
+    }
+}
+
+/// ウィンドウの外観(ライト・ダーク)が替わったとき(テーマがシステムのまま OS の外観が替わった。T56b)と、
+/// テーマを当てたあとに外観を読み直したとき。写しのターミナルの外観が変われば写しを送る(`SessionRegistry::set_appearance`)。
+pub fn on_window_theme_changed<R: Runtime>(app: &AppHandle<R>, theme: tauri::Theme) {
+    if let Some(sessions) = app.try_state::<SessionRegistry>() {
+        sessions.set_appearance(match theme {
+            tauri::Theme::Light => Appearance::Light,
+            _ => Appearance::Dark,
+        });
     }
 }
 

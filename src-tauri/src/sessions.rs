@@ -37,7 +37,7 @@ use std::time::{Duration, Instant};
 
 use arin_core::editor::{EditorError, EditorId, EditorTab, FileStamp, ReadOnlyReason};
 use arin_core::layout::font_sizes::FontSizeTarget;
-use arin_core::layout::theme::ThemeMode;
+use arin_core::layout::theme::{Appearance, TerminalColorScheme, ThemeMode};
 use arin_core::layout::tiles::DisplayMode;
 use arin_core::layout::translucency::TranslucencyTarget;
 use arin_core::notification::NotificationContent;
@@ -1360,6 +1360,25 @@ impl SessionRegistry {
     /// (写しを送ると保存が予約され、システム以外のときだけ `ui.theme` が書かれる)。アプリの外観に当てるのは呼び出し側。
     pub fn set_theme(&self, theme: ThemeMode) -> bool {
         let changed = lock(&self.inner.workspace).set_theme(theme);
+        if changed {
+            self.notify();
+        }
+        changed
+    }
+
+    /// ターミナルの配色の選び方を替える(T56b)。変わったときだけ写しを送り `true` を返す(いつもダークのときだけ
+    /// `ui.terminalColorScheme` が書かれる)。
+    pub fn set_terminal_color_scheme(&self, scheme: TerminalColorScheme) -> bool {
+        let changed = lock(&self.inner.workspace).set_terminal_color_scheme(scheme);
+        if changed {
+            self.notify();
+        }
+        changed
+    }
+
+    /// 実際のアプリの外観を当てる(T56b。保存しない)。ターミナルに使う外観が変わったときだけ写しを送り `true` を返す。
+    pub fn set_appearance(&self, appearance: Appearance) -> bool {
+        let changed = lock(&self.inner.workspace).set_appearance(appearance);
         if changed {
             self.notify();
         }

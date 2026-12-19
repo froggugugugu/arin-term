@@ -17,7 +17,7 @@ use super::snapshot::{
 use crate::editor::EditorStore;
 use crate::layout::font_sizes::{FontSizeTarget, FontSizes};
 use crate::layout::panes::PaneSizes;
-use crate::layout::theme::ThemeMode;
+use crate::layout::theme::{Appearance, TerminalColorScheme, ThemeMode};
 use crate::layout::translucency::{Translucency, TranslucencyTarget};
 use crate::notification::NotificationThrottle;
 use crate::persistence::codec::{PersistedLayout, PersistedState};
@@ -55,6 +55,10 @@ pub struct Workspace {
     pub(super) editor_vim: bool,
     /// テーマの選び方(`state.json` の `ui.theme`。ADR-016)。「既定に戻す」では変えない。
     pub(super) theme: ThemeMode,
+    /// ターミナルの配色の選び方(`state.json` の `ui.terminalColorScheme`。T56b、ADR-027 の 2)。「既定に戻す」では変えない。
+    pub(super) terminal_color_scheme: TerminalColorScheme,
+    /// 実際のアプリの外観(`src-tauri` がウィンドウの外観を読んで当てる。保存しない。T56b)。
+    pub(super) appearance: Appearance,
     /// 起動時に新しい版を確かめるか(`state.json` の `ui.checkUpdates`。ADR-018)。既定は偽。
     pub(super) check_updates: bool,
     /// 選択して真ん中クリックで貼り付けるか(`state.json` の `ui.middleClickPaste`。ADR-020)。既定は真。
@@ -116,6 +120,7 @@ impl Workspace {
             );
         ws.editor_vim = state.layout.editor_vim;
         ws.theme = state.layout.theme;
+        ws.terminal_color_scheme = state.layout.terminal_color_scheme;
         ws.check_updates = state.layout.check_updates;
         ws.middle_click_paste = state.layout.middle_click_paste;
         ws.notifications = state.layout.notifications;
@@ -173,6 +178,8 @@ impl Workspace {
             translucency: Translucency::default(),
             editor_vim: false,
             theme: ThemeMode::default(),
+            terminal_color_scheme: TerminalColorScheme::default(),
+            appearance: Appearance::default(),
             check_updates: false,
             middle_click_paste: true,
             notifications: false,
@@ -297,6 +304,7 @@ impl Workspace {
                 check_updates: self.check_updates,
                 middle_click_paste: self.middle_click_paste,
                 notifications: self.notifications,
+                terminal_color_scheme: self.terminal_color_scheme,
             },
         }
     }
@@ -314,6 +322,28 @@ impl Workspace {
         let changed = self.theme != theme;
         self.theme = theme;
         changed
+    }
+
+    /// ターミナルの配色の選び方を替える(T56b、ADR-027 の 2)。変わったら `true`(このときだけ写しを送る。いつもダークの
+    /// ときだけ `ui.terminalColorScheme` が書かれる)。「既定に戻す」はこれを変えない(テーマと同じ扱い)。
+    pub fn set_terminal_color_scheme(&mut self, scheme: TerminalColorScheme) -> bool {
+        let changed = self.terminal_color_scheme != scheme;
+        self.terminal_color_scheme = scheme;
+        changed
+    }
+
+    /// 実際のアプリの外観を当てる(`src-tauri` がウィンドウの外観を読んだとき。T56b)。保存しない。
+    /// ターミナルに使う外観(写しの `terminalAppearance`)が変わったら `true`(このときだけ写しを送る)。
+    pub fn set_appearance(&mut self, appearance: Appearance) -> bool {
+        let before = self.terminal_appearance();
+        self.appearance = appearance;
+        self.terminal_appearance() != before
+    }
+
+    /// ターミナルに使う外観(配色の選び方と実際の外観から決める)。
+    #[must_use]
+    pub fn terminal_appearance(&self) -> Appearance {
+        self.terminal_color_scheme.resolve(self.appearance)
     }
 
     /// 起動時に新しい版を確かめるか。
@@ -456,6 +486,8 @@ impl Workspace {
                 vim: self.editor_vim,
             },
             theme: self.theme,
+            terminal_color_scheme: self.terminal_color_scheme,
+            terminal_appearance: self.terminal_appearance(),
             check_updates: self.check_updates,
             middle_click_paste: self.middle_click_paste,
             notifications: self.notifications,

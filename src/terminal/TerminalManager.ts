@@ -38,7 +38,14 @@ import type { TerminalMenuCommand } from "../logic/menu/terminalMenu";
 import { arinTakesMouse, middleClickAction } from "../logic/terminal/mouseRouting";
 import { createSerialSender, INPUT_QUEUE_LIMIT, latest, type SerialSender } from "../logic/serialSender";
 import type { TerminalStatus } from "../ipc/generated/TerminalStatus";
-import type { FindResults, TerminalEngine, TerminalId, TerminalSize, TerminalSurface } from "./engine";
+import type {
+  FindResults,
+  TerminalAppearance,
+  TerminalEngine,
+  TerminalId,
+  TerminalSize,
+  TerminalSurface,
+} from "./engine";
 import { binaryToBytes, type InputBatch, inputBatchMerger } from "./inputQueue";
 
 /** 画面のコピー・ペーストのイベントの clipboardData のうち、使う部分(DataTransfer はこの形を満たす)。 */
@@ -161,6 +168,8 @@ export class TerminalManager {
   /** 求められた文字の大きさ(次のフレームで当てる)。新しく作るサーフェスはこの大きさで作る。 */
   #requestedFontSize: number | null = null;
   readonly #fontSizeFrame: Coalescer;
+  /** 配色の外観(写しの terminalAppearance。T56b)。写しが届く前はダーク。 */
+  #appearance: TerminalAppearance = "dark";
   /** 選択して真ん中クリックで貼り付けるか(写しの middleClickPaste。ADR-020 の 4)。既定は ON。 */
   #middleClickPaste = true;
   /** 最後に選んだ文字列(全ターミナルで共通。選択を外しても残す)。無ければ空。 */
@@ -320,6 +329,18 @@ export class TerminalManager {
       if (entry.disposed) continue;
       entry.surface.setFontSize(px);
       this.#noteShownSize(entry);
+    }
+  }
+
+  /**
+   * 全ターミナルの配色の外観を替える(写しの更新ごとに src/state/terminalSync.ts が呼ぶ。T56b)。隠しているものにも当てる
+   * (文字の寸法は変わらないので寸法は送らない)。新しく作るサーフェスもこの外観で作る。今と同じなら何もしない。
+   */
+  setAppearance(appearance: TerminalAppearance): void {
+    if (appearance === this.#appearance) return;
+    this.#appearance = appearance;
+    for (const entry of this.#entries.values()) {
+      if (!entry.disposed) entry.surface.setAppearance(appearance);
     }
   }
 
@@ -598,7 +619,10 @@ export class TerminalManager {
     const existing = this.#entries.get(id);
     if (existing) return existing;
     const fontSize = this.#requestedFontSize ?? this.#appliedFontSize;
-    const surface = this.#engine.createSurface(id, fontSize === null ? {} : { fontSize });
+    const surface = this.#engine.createSurface(id, {
+      ...(fontSize === null ? {} : { fontSize }),
+      appearance: this.#appearance,
+    });
     if (!init.visible) surface.setVisible(false);
     const report = this.#reportError;
     const entry: Entry = {

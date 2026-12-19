@@ -409,6 +409,11 @@ pub fn builder_with_settings_watcher<R: Runtime>(
             let check_updates = sessions.check_updates();
             app.manage(sessions);
             app.manage(persistence);
+            // ターミナルの配色に使う外観を、テーマを当てたあとのウィンドウの外観から読む(T56b。本物のランタイムだけ。
+            // 模擬ランタイムは外観を持たないので、読まずにダークのまま)。
+            if app.state::<ThemeApplier>().is_installed() {
+                refresh_appearance(app.handle());
+            }
             if check_updates {
                 update::check(app.handle(), false);
             }
@@ -453,6 +458,7 @@ pub fn builder_with_settings_watcher<R: Runtime>(
             commands::layout::reset_appearance,
             commands::layout::set_theme,
             commands::layout::set_middle_click_paste,
+            commands::layout::set_terminal_color_scheme,
             commands::notification::set_notifications,
             commands::clipboard::write_clipboard_text,
             commands::clipboard::read_clipboard_text,
@@ -529,6 +535,12 @@ impl ThemeApplier {
         let _ = self.0.set(Box::new(apply));
     }
 
+    /// 当てる処理が入っているか(本物のランタイムで起動したときだけ真)。
+    #[must_use]
+    pub fn is_installed(&self) -> bool {
+        self.0.get().is_some()
+    }
+
     /// テーマを当てる。処理が入っていなければ何もしない。
     pub fn apply(&self, theme: ThemeMode) {
         if let Some(apply) = self.0.get() {
@@ -549,7 +561,20 @@ fn install_theme_applier(app: &tauri::App) {
             ThemeMode::Light => Some(tauri::Theme::Light),
             ThemeMode::Dark => Some(tauri::Theme::Dark),
         });
+        // 外観の切替はイベントループで当たるので、そのあとに(同じループの後ろで)ウィンドウの外観を読み直す(T56b)。
+        // テーマを替えても OS の外観の通知は来ない(`ThemeChanged` は OS の外観が替わったときだけ)。
+        let reader = handle.clone();
+        let _ = handle.run_on_main_thread(move || refresh_appearance(&reader));
     });
+}
+
+/// ウィンドウの外観を読み、ターミナルの配色に使う外観として当てる(T56b)。読めなければ何もしない。
+fn refresh_appearance<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    if let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL)
+        && let Ok(theme) = window.theme()
+    {
+        lifecycle::on_window_theme_changed(app, theme);
+    }
 }
 
 /// ウィンドウの背景に macOS のサイドバーの素材(すりガラス)を重ねる(ADR-010)。
