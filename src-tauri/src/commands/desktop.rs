@@ -20,7 +20,10 @@ use std::sync::Arc;
 
 use arin_core::fileops::scope::{PathScopeGuard, ScopeError};
 use arin_core::fileops::{FileOpOutcome, NotAllowedReason};
-use arin_core::paths::format::{insertion_path_kind, insertion_text, path_text, paths_text};
+use arin_core::paths::format::{
+    PathFormatError, insertion_path_kind, insertion_text, path_text, paths_text,
+};
+use arin_core::paths::shell::has_control_char;
 use arin_core::paths::{PathKind, RelPath};
 use arin_core::ports::desktop::{DesktopError, DesktopPort};
 use arin_core::ports::fs::{EntryKind, FileSystemPort};
@@ -132,8 +135,9 @@ impl Desktop {
             if let Err(e) = scoped_any(guard, path) {
                 return e.into();
             }
-            let Ok(text) = path_text(root, path, kind) else {
-                return failed("パスを文字列にできませんでした");
+            let text = match path_text(root, path, kind) {
+                Ok(text) => text,
+                Err(e) => return copy_format_failed(&e),
             };
             match self.pasteboard.write_text(&text) {
                 Ok(()) => done(),
@@ -169,8 +173,9 @@ impl Desktop {
             if paths.is_empty() {
                 return failed("コピーするパスがありません");
             }
-            let Ok(text) = paths_text(root, paths, kind) else {
-                return failed("パスを文字列にできませんでした");
+            let text = match paths_text(root, paths, kind) {
+                Ok(text) => text,
+                Err(e) => return copy_format_failed(&e),
             };
             match self.pasteboard.write_text(&text) {
                 Ok(()) => done(),
@@ -242,7 +247,7 @@ impl Desktop {
             return failed("パスを文字列にできませんでした");
         };
         // `insertion_text` は制御文字を含まない形にする。念のため、改行などが混じっていたら書かない。
-        if text.chars().any(char::is_control) {
+        if has_control_char(&text) {
             return failed("パスを文字列にできませんでした");
         }
         match self.sessions.write(terminal, text.as_bytes()) {
@@ -288,6 +293,17 @@ impl Desktop {
 }
 
 const TERMINAL_NOT_FOUND: &str = "挿入先のターミナルが見つかりません";
+
+/// パスのコピーの文字列を作れなかったときの応答。制御文字を含む名前は、貼り付けた先のシェルでコマンドとして
+/// 走りうるので書かず、理由を知らせに出す(ペーストボードには何も書かない)。文言に絶対パスを載せない。
+fn copy_format_failed(error: &PathFormatError) -> FileOpOutcome {
+    match error {
+        PathFormatError::ControlCharacter => {
+            failed("改行などの制御文字を含む名前のパスはコピーできません")
+        }
+        _ => failed("パスを文字列にできませんでした"),
+    }
+}
 
 /// 実行の権限が無くても、既定のアプリが実行・起動・インストールする種類の拡張子(小文字。比べるときは大文字・小文字を
 /// 区別しない)。ターミナルのスクリプト・Java・アプリと配布物・AppleScript・Automator・URL を開く書類。

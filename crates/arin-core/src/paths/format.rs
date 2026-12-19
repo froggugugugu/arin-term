@@ -11,7 +11,7 @@ use std::path::{Component, Path, PathBuf};
 use thiserror::Error;
 
 use super::relative::{PathKind, RelPath};
-use super::shell::escape_shell_word;
+use super::shell::{escape_shell_word, has_control_char};
 use crate::project::ProjectId;
 
 /// パスを整形できなかった。
@@ -26,6 +26,9 @@ pub enum PathFormatError {
     /// 絶対パスが UTF-8 でなく、文字列にできない。
     #[error("UTF-8 でないパスは文字列にできない: {0:?}")]
     NotUtf8(PathBuf),
+    /// コピーするパスが改行などの制御文字を含む(貼り付けた先のシェルでコマンドとして走りうるので書かない)。
+    #[error("改行などの制御文字を含むパスはコピーできない")]
+    ControlCharacter,
     /// 挿入・コピーするパスが 1 つも無い。
     #[error("挿入・コピーするパスが無い")]
     NoPaths,
@@ -73,16 +76,21 @@ pub fn absolute_text(root: &Path, path: &RelPath) -> Result<String, PathFormatEr
         .map_err(|os| PathFormatError::NotUtf8(PathBuf::from(os)))
 }
 
-/// パスのコピーの文字列(FR-015。エスケープせず、末尾に空白を付けない)。
+/// パスのコピーの文字列(FR-015。エスケープせず、末尾に空白を付けない)。改行などの制御文字
+/// (`shell::has_control_char`。挿入と同じ判定)を含むものは作らない。
 ///
 /// # Errors
 ///
-/// 絶対パスのとき、`absolute_text` と同じ。相対パスは失敗しない。
+/// 制御文字を含むとき(`ControlCharacter`。絶対パスはルートも含めて見る)。絶対パスのとき、`absolute_text` と同じ。
 pub fn path_text(root: &Path, path: &RelPath, kind: PathKind) -> Result<String, PathFormatError> {
-    match kind {
-        PathKind::Relative => Ok(relative_text(path)),
-        PathKind::Absolute => absolute_text(root, path),
+    let text = match kind {
+        PathKind::Relative => relative_text(path),
+        PathKind::Absolute => absolute_text(root, path)?,
+    };
+    if has_control_char(&text) {
+        return Err(PathFormatError::ControlCharacter);
     }
+    Ok(text)
 }
 
 /// 複数のパスのコピーの文字列(T59d。FR-033)。各パスを `path_text` と同じ形にし、渡した順に改行(`\n`)でつなぐ。
@@ -90,7 +98,8 @@ pub fn path_text(root: &Path, path: &RelPath, kind: PathKind) -> Result<String, 
 ///
 /// # Errors
 ///
-/// `paths` が空のとき(`NoPaths`)。絶対パスのとき、`absolute_text` と同じ。
+/// `paths` が空のとき(`NoPaths`)。1 つでも制御文字を含むとき(`ControlCharacter`。全体を作らない)。
+/// 絶対パスのとき、`absolute_text` と同じ。
 pub fn paths_text(
     root: &Path,
     paths: &[RelPath],

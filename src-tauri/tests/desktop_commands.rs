@@ -676,6 +676,46 @@ fn 複数のパスのコピーは渡した順に改行でつないで入る(
     ctx.assert_untouched("見つからない項目を含むコピー");
 }
 
+fn 制御文字を含む名前のパスはコピーせず理由を返す(
+    handle: &AppHandle<MockRuntime>,
+    window: &WebviewWindow<MockRuntime>,
+    ctx: &Ctx,
+) {
+    let id = project_id_by_name(&snapshot(handle, window), "alpha");
+    let expected = failed(CONTROL_CHARACTER_MESSAGE);
+
+    // 1 件のコピー(相対・絶対)。貼り付けた先のシェルで改行がコマンドの確定にならないよう、何も書かない。
+    for kind in ["relative", "absolute"] {
+        ctx.reset();
+        let outcome = op(
+            handle,
+            window,
+            ctx,
+            "copy_entry_path",
+            json!({ "projectId": id, "path": "a\nb.txt", "kind": kind }),
+        );
+        assert_eq!(outcome, expected, "{kind}");
+        ctx.assert_untouched("制御文字を含む名前の 1 件のコピー");
+    }
+
+    // 複数のコピーは、1 つでも当たれば全体を書かない。
+    for kind in ["relative", "absolute"] {
+        ctx.reset();
+        let outcome = op(
+            handle,
+            window,
+            ctx,
+            "copy_entry_paths",
+            json!({ "projectId": id, "paths": ["a.md", "a\nb.txt"], "kind": kind }),
+        );
+        assert_eq!(outcome, expected, "{kind}");
+        ctx.assert_untouched("制御文字を含む名前を含む複数のコピー");
+    }
+}
+
+const CONTROL_CHARACTER_MESSAGE: &str =
+    "改行などの制御文字を含む名前のパスはコピーできません";
+
 fn 挿入で偽_pty_に_src_a_b_ts_と空白が書かれ改行が書かれない(
     handle: &AppHandle<MockRuntime>,
     window: &WebviewWindow<MockRuntime>,
@@ -1380,6 +1420,10 @@ const CHECKS: &[(&str, Check)] = &[
     (
         "複数のパスのコピーは渡した順に改行でつないで入る",
         複数のパスのコピーは渡した順に改行でつないで入る,
+    ),
+    (
+        "制御文字を含む名前のパスはコピーせず理由を返す",
+        制御文字を含む名前のパスはコピーせず理由を返す,
     ),
     (
         "挿入で偽_pty_に_src/a\\_b.ts_と空白が書かれ改行が書かれない",
