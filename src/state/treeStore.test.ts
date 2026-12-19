@@ -677,6 +677,60 @@ describe("展開状態の保存と復元(T59a。FR-020)", () => {
     expect(t.saveCalls()).toEqual([{ projectId: "p1", paths: ["docs", "src"] }]);
   });
 
+  it("開き直しの途中でフォルダを読めなかったら保存値を送らない", async () => {
+    const t = setup({ p1: ["src", "src/a", "docs"] });
+    t.fs.set("p1:", listed(dir("src"), dir("docs"), dir("other")));
+    t.fs.set("p1:docs", listed());
+    t.fs.set("p1:other", listed());
+    t.holdKeys.add("p1:src");
+
+    t.show("p1");
+    await settle();
+    await settle();
+    t.held.get("p1:src")?.[0]?.reject("一時的に読めない");
+    await settle();
+    await settle();
+
+    // 読めなかった src と、その下の src/a を外した形で保存値を上書きしない
+    t.flushSaves();
+    expect(t.saveCalls()).toEqual([]);
+    // その後の開閉でも、減った形を送らない
+    t.controller.expand("other");
+    await settle();
+    t.flushSaves();
+    expect(t.saveCalls()).toEqual([]);
+  });
+
+  it("ルートを読めないまま保存値が届いても送らない", async () => {
+    const t = setup({ p1: ["src"] });
+    t.holdKeys.add("p1:");
+
+    t.show("p1");
+    await settle();
+    t.held.get("p1:")?.[0]?.reject("一時的に読めない");
+    await settle();
+    await settle();
+
+    t.flushSaves();
+    expect(t.saveCalls()).toEqual([]);
+  });
+
+  it("保存値を読めなかったら_そのあとの開閉でも送らない", async () => {
+    const pending = deferred<string[]>();
+    const t = setup({ p1: pending });
+    t.fs.set("p1:", listed(dir("src")));
+    t.fs.set("p1:src", listed());
+    t.show("p1");
+    await settle();
+
+    pending.reject("読めない");
+    await settle();
+    t.controller.expand("src");
+    await settle();
+    t.flushSaves();
+    expect(t.saveCalls()).toEqual([]);
+  });
+
   it("切り替えて戻っても保存値は読み直さない", async () => {
     const t = setup({ p1: ["src"] });
     t.fs.set("p1:", listed(dir("src")));

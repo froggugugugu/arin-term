@@ -5,7 +5,8 @@
 //   戻ったら読み込み済みのフォルダを読み直す(計画【仮定】4、設計書 §7.1「プロジェクトの切替」)
 // - 展開状態は Rust に保存する(FR-020、T59a)。起動後に初めてツリーを出すとき保存値を読み(get_tree_expanded)、親の中身が届くたびに
 //   浅い順に開き直す(無くなったフォルダは黙って外す。src/logic/tree/expandedRestore.ts)。開き直しが済んだあとは、見えている展開が
-//   変わってから少し待ってまとめて送る(set_tree_expanded)。開き直しのあいだは送らない(途中の状態で保存値を上書きしない)
+//   変わってから少し待ってまとめて送る(set_tree_expanded)。開き直しのあいだは送らない(途中の状態で保存値を上書きしない)。
+//   開き直しが済む前に保存値かフォルダの中身を読めなかった(Err)プロジェクトは、そのセッションのあいだ送らない
 // - ツリーを出すのは、選択中で「見つからない」でないプロジェクトだけ(activeProjectId)。写しから消えたプロジェクトは忘れる
 // - 外からの変更(tree-changed)は activeProjectId の分だけ受け、更新の保留(UpdateGate)の間は積む。保留の理由は uiStore の
 //   メニュー・インライン編集・確認・ドラッグから決め(FR-037、【仮定】18)、すべて解けたら積んだフォルダをまとめて読み直す
@@ -210,6 +211,12 @@ export function createTreeController({
   const restoring = new Map<ProjectId, ReadonlySet<RelPath>>();
   /** 開き直しが済み、展開状態を送ってよいプロジェクト。 */
   const restored = new Set<ProjectId>();
+  /**
+   * 開き直しが済む前に、保存値かフォルダの中身を読めなかったプロジェクト(コマンドの Err。権限・一時的な失敗など)。
+   * 開けなかったフォルダを外した形で保存値を上書きしないよう、このセッションのあいだ展開状態を送らない。
+   * 「見つからない」の応答(本当に無くなった)は失敗にしない(黙って外し、外した形を送る)。
+   */
+  const restoreFailed = new Set<ProjectId>();
   /** 最後に送った(または読んだ)展開状態(並びを JSON にしたもの)。同じなら送らない。 */
   const lastSaved = new Map<ProjectId, string>();
   /** 最後に見た展開の集合(変わったかを見る)。 */
@@ -261,6 +268,7 @@ export function createTreeController({
       (cause: unknown) => {
         if (!isCurrent()) return;
         latest.delete(key);
+        if (!restored.has(projectId)) restoreFailed.add(projectId);
         reportError(`フォルダの中身を読めなかった: ${describeError(cause)}`);
         // 開いた印のまま空に見せない(権限の無いフォルダなど)。知らせを出してフォルダを閉じる。
         ui.getState().showTreeNotice(UNREADABLE_DIR_NOTICE, projectId);
@@ -308,7 +316,7 @@ export function createTreeController({
     const step = restoreExpanded(model, pending);
     if (step.pending.size === 0) {
       restoring.delete(projectId);
-      restored.add(projectId);
+      if (!restoreFailed.has(projectId)) restored.add(projectId);
     } else {
       restoring.set(projectId, step.pending);
     }
@@ -329,7 +337,8 @@ export function createTreeController({
       (cause: unknown) => {
         if (disposed) return;
         reportError(`展開状態を読めなかった: ${describeError(cause)}`);
-        restored.add(projectId);
+        // 保存値を知らないまま送ると上書きになるので、このセッションのあいだ送らない。
+        restoreFailed.add(projectId);
       },
     );
   };
@@ -345,6 +354,7 @@ export function createTreeController({
       savers.delete(id);
       restoring.delete(id);
       restored.delete(id);
+      restoreFailed.delete(id);
       lastSaved.delete(id);
     }
     for (const [id, model] of trees) {
