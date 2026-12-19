@@ -28,7 +28,7 @@ use arin_core::fileops::{FileOpOutcome, NotAllowedReason};
 use arin_core::notification::NotificationContent;
 use arin_core::paths::shell::escape_shell_word;
 use arin_core::ports::desktop::{DesktopError, DesktopPort};
-use arin_core::ports::notification::{NotificationError, NotificationPort};
+use arin_core::ports::notification::{NotificationError, NotificationPort, RejectionReport};
 use arin_core::ports::pasteboard::PasteboardPort;
 use arin_core::ports::release::{ReleaseFetchError, ReleasePort};
 use arin_core::ports::{ChildExit, PtyError, PtyPort, PtySession, PtySize, SpawnedPty};
@@ -39,7 +39,7 @@ use arin_lib::TreePorts;
 use arin_lib::notifications::Notifier;
 use arin_lib::persistence::PersistencePorts;
 use arin_lib::projects::{FolderPicker, FolderPurpose, ProjectPorts};
-use arin_lib::sessions::ShellDefaults;
+use arin_lib::sessions::{SessionRegistry, ShellDefaults};
 use arin_lib::update::{self, UpdateChecker};
 use arin_platform::desktop::{MacFilePasteboard, MacPasteboard};
 use arin_platform::fs::LocalFileSystem;
@@ -1480,6 +1480,9 @@ fn url_は検査を通したものだけをブラウザの口に渡し_ほかは
 struct FakeNotifications {
     answer: Result<(), NotificationError>,
     requests: Mutex<usize>,
+    /// 出したあとで OS が受け付けなかったことにする理由(`None` なら受け付けた)。
+    post_rejection: Option<NotificationError>,
+    posts: Mutex<usize>,
 }
 
 impl NotificationPort for FakeNotifications {
@@ -1488,7 +1491,15 @@ impl NotificationPort for FakeNotifications {
         self.answer.clone()
     }
 
-    fn post(&self, _content: &NotificationContent) -> Result<(), NotificationError> {
+    fn post(
+        &self,
+        _content: &NotificationContent,
+        rejected: RejectionReport,
+    ) -> Result<(), NotificationError> {
+        *lock(&self.posts) += 1;
+        if let Some(reason) = self.post_rejection.clone() {
+            rejected(reason);
+        }
         Ok(())
     }
 }
@@ -1500,6 +1511,8 @@ fn use_notifications(
     let fake = Arc::new(FakeNotifications {
         answer,
         requests: Mutex::new(0),
+        post_rejection: None,
+        posts: Mutex::new(0),
     });
     handle.state::<Notifier>().use_port(fake.clone());
     fake
@@ -1562,6 +1575,95 @@ fn 通知は許可が取れたときだけ_on_になり_拒まれたら理由を
     assert_eq!(*lock(&granted.requests), 1);
     assert!(!snapshot(handle, window).notifications);
     ctx.assert_untouched("通知の設定");
+}
+
+fn 出したあとで許可が無いと分かったら_off_に戻して保存し_理由を写しに出す(
+    handle: &AppHandle<MockRuntime>,
+    window: &WebviewWindow<MockRuntime>,
+    ctx: &Ctx,
+) {
+    ctx.reset();
+    // 許可を取って ON にする
+    use_notifications(handle, Ok(()));
+    call(
+        handle,
+        window,
+        "set_notifications",
+        json!({ "enabled": true }),
+    )
+    .expect("切り替えられなかった");
+    let on = snapshot(handle, window);
+    assert!(on.notifications);
+    assert_eq!(on.notifications_notice, None);
+
+    // 受け付けられた通知では何も変えない
+    let content = NotificationContent::compose(
+        &arin_core::terminal::TerminalId::new("terminal-1"),
+        "p",
+        "t",
+    );
+    arin_lib::notifications::post(handle, &content);
+    assert!(snapshot(handle, window).notifications);
+
+    // OS の設定で取り消されていた: 出そうとした答えで分かり、OFF に戻して保存し、ON で拒まれたときと同じ文を写しに出す
+    let revoked = Arc::new(FakeNotifications {
+        answer: Ok(()),
+        requests: Mutex::new(0),
+        post_rejection: Some(NotificationError::Denied),
+        posts: Mutex::new(0),
+    });
+    handle.state::<Notifier>().use_port(revoked.clone());
+    arin_lib::notifications::post(handle, &content);
+    assert_eq!(*lock(&revoked.posts), 1);
+    assert_eq!(*lock(&revoked.requests), 0, "許可を問い合わせ直さない");
+    let off = snapshot(handle, window);
+    assert!(!off.notifications);
+    assert_eq!(
+        off.notifications_notice,
+        Some(NotificationError::Denied.to_string())
+    );
+    assert!(
+        !handle
+            .state::<SessionRegistry>()
+            .persisted_state()
+            .layout
+            .notifications,
+        "OFF を保存する"
+    );
+
+    // 許可が無い以外の失敗では設定を変えない
+    use_notifications(handle, Ok(()));
+    call(
+        handle,
+        window,
+        "set_notifications",
+        json!({ "enabled": true }),
+    )
+    .expect("切り替えられなかった");
+    assert_eq!(
+        snapshot(handle, window).notifications_notice,
+        None,
+        "切り替えで理由が消える"
+    );
+    let failed = Arc::new(FakeNotifications {
+        answer: Ok(()),
+        requests: Mutex::new(0),
+        post_rejection: Some(NotificationError::Failed),
+        posts: Mutex::new(0),
+    });
+    handle.state::<Notifier>().use_port(failed);
+    arin_lib::notifications::post(handle, &content);
+    assert!(snapshot(handle, window).notifications);
+
+    // 後片付け: OFF に戻す
+    call(
+        handle,
+        window,
+        "set_notifications",
+        json!({ "enabled": false }),
+    )
+    .expect("切り替えられなかった");
+    ctx.assert_untouched("通知の取り消し");
 }
 
 const CHECKS: &[(&str, Check)] = &[
@@ -1631,6 +1733,10 @@ const CHECKS: &[(&str, Check)] = &[
     ),    (
         "通知は許可が取れたときだけ_on_になり_拒まれたら理由を返して_off_のまま",
         通知は許可が取れたときだけ_on_になり_拒まれたら理由を返して_off_のまま,
+    ),
+    (
+        "出したあとで許可が無いと分かったら_off_に戻して保存し_理由を写しに出す",
+        出したあとで許可が無いと分かったら_off_に戻して保存し_理由を写しに出す,
     ),
 ];
 

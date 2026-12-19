@@ -1321,6 +1321,16 @@ impl SessionRegistry {
         changed
     }
 
+    /// 通知を OFF に戻し、理由の文を写しに載せる(許可が取れなかった・取り消されていた。ADR-026)。変わったときだけ
+    /// 写しを送り(OFF が保存される)`true` を返す。
+    pub fn turn_off_notifications(&self, reason: String) -> bool {
+        let changed = lock(&self.inner.workspace).turn_off_notifications(reason);
+        if changed {
+            self.notify();
+        }
+        changed
+    }
+
     /// 選択して真ん中クリックで貼り付けるかを切り替える(ADR-020)。変わったときだけ写しを送り `true` を返す。
     pub fn set_middle_click_paste(&self, enabled: bool) -> bool {
         let changed = lock(&self.inner.workspace).set_middle_click_paste(enabled);

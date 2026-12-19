@@ -129,6 +129,7 @@ fn 写しの_json_の形() {
             "middleClickPaste": true,
             // T57f(項目の追加なので写しの版は上げない)
             "notifications": false,
+            "notificationsNotice": null,
         })
     );
 }

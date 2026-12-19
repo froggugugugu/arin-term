@@ -79,6 +79,33 @@ fn 設定は既定で偽_切り替えると変わったときだけ真を返し�
 }
 
 #[test]
+fn 許可が無いと分かったら_off_に戻して理由を写しに載せ_切り替えで理由を消す() {
+    let mut ws = workspace(true);
+    assert_eq!(ws.snapshot().notifications_notice, None);
+
+    assert!(ws.turn_off_notifications("許可されていません".to_owned()));
+    assert!(!ws.notifications());
+    assert!(!ws.persisted_state().layout.notifications, "OFF を保存する");
+    let snapshot = ws.snapshot();
+    assert!(!snapshot.notifications);
+    assert_eq!(
+        snapshot.notifications_notice.as_deref(),
+        Some("許可されていません")
+    );
+    assert!(
+        !ws.turn_off_notifications("許可されていません".to_owned()),
+        "同じなら変わらない"
+    );
+
+    // 本人が切り替えたら理由は消える(OFF のままでも)
+    assert!(ws.set_notifications(false), "理由が消えるので変わった");
+    assert_eq!(ws.snapshot().notifications_notice, None);
+    assert!(ws.turn_off_notifications("許可されていません".to_owned()));
+    assert!(ws.set_notifications(true));
+    assert_eq!(ws.snapshot().notifications_notice, None);
+}
+
+#[test]
 fn off_のときは印だけ立てて通知は出さない() {
     let mut ws = workspace(false);
     let hidden = tabs_of(&ws, &pid(1))[1].clone();

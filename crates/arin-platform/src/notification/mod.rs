@@ -7,13 +7,15 @@
 //! - 許可を求めるのは `request_authorization` だけ(呼ぶのは本人が設定を ON にしたとき)。答えは別のスレッドで届くので、
 //!   チャネルで上限 [`AUTHORIZATION_TIMEOUT`] まで待つ
 //! - 出すのは題と本文だけ(音・バッジ・添付は付けない)。識別子が同じなら通知センターで新しいものに置き換わる
+//! - 受け渡しの答え(完了のブロック)で、許可が無い(`UNErrorDomain` の `NotificationsNotAllowed`)と分かったら
+//!   `Denied` を知らせる(OS の設定で取り消された場合。許可の状態を毎回問い合わせはしない。ADR-026)
 //! - どのスレッドからでも呼べる(`UNUserNotificationCenter` はスレッドを選ばない)。中で autoreleasepool を張る
 
-use std::sync::mpsc;
+use std::sync::{Mutex, PoisonError, mpsc};
 use std::time::Duration;
 
 use arin_core::notification::NotificationContent;
-use arin_core::ports::notification::{NotificationError, NotificationPort};
+use arin_core::ports::notification::{NotificationError, NotificationPort, RejectionReport};
 use block2::RcBlock;
 use objc2::rc::autoreleasepool;
 use objc2::runtime::Bool;
@@ -65,10 +67,16 @@ impl NotificationPort for MacNotifications {
             .unwrap_or(Err(NotificationError::Failed))
     }
 
-    fn post(&self, content: &NotificationContent) -> Result<(), NotificationError> {
+    fn post(
+        &self,
+        content: &NotificationContent,
+        rejected: RejectionReport,
+    ) -> Result<(), NotificationError> {
         if !bundle_ready() {
             return Err(NotificationError::Unavailable);
         }
+        // ブロックは何度呼ばれても困らないよう、知らせは 1 回だけにする
+        let rejected = Mutex::new(Some(rejected));
         autoreleasepool(|_| {
             let body = UNMutableNotificationContent::new();
             body.setTitle(&NSString::from_str(&content.title));
@@ -78,11 +86,38 @@ impl NotificationPort for MacNotifications {
                 &body,
                 None,
             );
-            // 受け渡しの結果は待たない(許可が無ければ OS が黙って捨てる)
+            // 受け渡しの結果は待たない。答えは別のスレッドで届き、失敗なら理由を知らせる
+            let handler = RcBlock::new(move |error: *mut NSError| {
+                // SAFETY: 完了のブロックに渡る NSError は、null か、ブロックのあいだ有効なオブジェクト
+                let Some(error) = (unsafe { error.as_ref() }) else {
+                    return;
+                };
+                let reason = rejection_reason(&error.domain().to_string(), error.code());
+                let report = rejected
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .take();
+                if let Some(report) = report {
+                    report(reason);
+                }
+            });
             UNUserNotificationCenter::currentNotificationCenter()
-                .addNotificationRequest_withCompletionHandler(&request, None);
+                .addNotificationRequest_withCompletionHandler(&request, Some(&*handler));
         });
         Ok(())
+    }
+}
+
+/// `UNErrorDomain` の `UNErrorCodeNotificationsNotAllowed`(許可が無い)。
+const NOT_ALLOWED_CODE: isize = 1;
+
+/// 受け渡しの失敗の理由。許可が無いなら `Denied`(設定を OFF に戻す)、ほかは `Failed`。
+#[must_use]
+pub fn rejection_reason(domain: &str, code: isize) -> NotificationError {
+    if domain == "UNErrorDomain" && code == NOT_ALLOWED_CODE {
+        NotificationError::Denied
+    } else {
+        NotificationError::Failed
     }
 }
 
@@ -135,7 +170,26 @@ mod tests {
             "p",
             "t",
         );
-        assert_eq!(port.post(&content), Err(NotificationError::Unavailable));
+        assert_eq!(
+            port.post(&content, Box::new(|_| panic!("使えないときは知らせない"))),
+            Err(NotificationError::Unavailable)
+        );
+    }
+
+    #[test]
+    fn 許可が無いという答えだけを_denied_にする() {
+        assert_eq!(
+            rejection_reason("UNErrorDomain", 1),
+            NotificationError::Denied
+        );
+        assert_eq!(
+            rejection_reason("UNErrorDomain", 2),
+            NotificationError::Failed
+        );
+        assert_eq!(
+            rejection_reason("NSCocoaErrorDomain", 1),
+            NotificationError::Failed
+        );
     }
 
     /// 本物の通知を出す(署名済みの .app の中からだけ意味がある。手で `--ignored` を付けて回す)。
@@ -149,6 +203,10 @@ mod tests {
             "Arin のテスト",
             "ターミナル 1",
         );
-        port.post(&content).expect("出せる");
+        port.post(
+            &content,
+            Box::new(|e| panic!("受け付けられなかった: {e:?}")),
+        )
+        .expect("出せる");
     }
 }

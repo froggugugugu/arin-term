@@ -60,6 +60,7 @@ export function SettingsDialog({ store, ui, actions, editor }: SettingsDialogPro
   const checkUpdates = useStore(store, (s) => s.snapshot?.checkUpdates ?? false);
   const middleClickPaste = useStore(store, (s) => s.snapshot?.middleClickPaste ?? true);
   const notifications = useStore(store, (s) => s.snapshot?.notifications ?? false);
+  const notificationsNotice = useStore(store, (s) => s.snapshot?.notificationsNotice ?? null);
   if (!open || fontSizes === null || translucency === null) return null;
   return (
     <SettingsSheet
@@ -70,6 +71,7 @@ export function SettingsDialog({ store, ui, actions, editor }: SettingsDialogPro
       checkUpdates={checkUpdates}
       middleClickPaste={middleClickPaste}
       notifications={notifications}
+      notificationsNotice={notificationsNotice}
       ui={ui}
       actions={actions}
       editor={editor}
@@ -85,6 +87,8 @@ interface SettingsSheetProps {
   checkUpdates: boolean;
   middleClickPaste: boolean;
   notifications: boolean;
+  /** Rust が通知を OFF に戻した理由(許可が取れなかった・OS の設定で取り消されていた。ADR-026)。 */
+  notificationsNotice: string | null;
   ui: UiStore;
   actions: SettingsDialogProps["actions"];
   editor: SettingsDialogProps["editor"];
@@ -101,6 +105,7 @@ function SettingsSheet({
   checkUpdates,
   middleClickPaste,
   notifications,
+  notificationsNotice,
   ui,
   actions,
   editor,
@@ -129,6 +134,8 @@ function SettingsSheet({
     setNotificationsPending(false);
     setNotificationsError(reason);
   };
+  // 理由はこの画面で受けた失敗を先に、無ければ写しの理由(通知を出そうとして許可が無いと分かったとき)。答えを待つあいだは出さない。
+  const notificationsReason = notificationsError ?? (notificationsPending ? null : notificationsNotice);
   const vimLabelId = useId();
   const vimHintId = useId();
   const updateGroupId = useId();
@@ -333,11 +340,11 @@ function SettingsSheet({
               </span>
               <span
                 id={notificationsHintId}
-                className={notificationsError === null ? "settings-row__hint" : "settings-row__hint settings-row__hint--error"}
+                className={notificationsReason === null ? "settings-row__hint" : "settings-row__hint settings-row__hint--error"}
                 data-testid="notifications-hint"
                 role="status"
               >
-                {notificationsError ?? "ベルなどを受けたとき、見ていなければ。出力の中身は載せない"}
+                {notificationsReason ?? "ベルなどを受けたとき、見ていなければ。出力の中身は載せない"}
               </span>
             </div>
             <button

@@ -61,6 +61,9 @@ pub struct Workspace {
     pub(super) middle_click_paste: bool,
     /// アテンションで macOS 通知を出すか(`state.json` の `ui.notifications`。T57f、ADR-026)。既定は偽。
     pub(super) notifications: bool,
+    /// 通知を出そうとして許可が無いと分かり、設定を OFF に戻した理由(設定画面に出す文。ADR-026)。保存しない。
+    /// 本人が設定を切り替えると消える。
+    pub(super) notifications_notice: Option<String>,
     /// 同じターミナルの通知の間隔をあける記録(T57f)。保存しない。
     pub(super) notification_throttle: NotificationThrottle,
     /// プロジェクトごとのブランチ名(見回りが読んだ表示値。保存しない。FR-011、計画書 T57e)。無ければ出さない。
@@ -173,6 +176,7 @@ impl Workspace {
             check_updates: false,
             middle_click_paste: true,
             notifications: false,
+            notifications_notice: None,
             notification_throttle: NotificationThrottle::new(),
             branches: HashMap::new(),
             notice: None,
@@ -334,10 +338,21 @@ impl Workspace {
 
     /// アテンションの macOS 通知を切り替える(T57f、ADR-026)。変わったら `true`(このときだけ写しを送る。真のときだけ
     /// `ui.notifications` が書かれる)。ON にするのは、通知の許可が取れたあとだけ(呼び出し側が確かめる)。
-    /// 「既定に戻す」はこれを変えない。
+    /// 「既定に戻す」はこれを変えない。本人の切り替えなので、OFF に戻した理由(`notifications_notice`)は消す。
     pub fn set_notifications(&mut self, enabled: bool) -> bool {
-        let changed = self.notifications != enabled;
+        let changed = self.notifications != enabled || self.notifications_notice.is_some();
         self.notifications = enabled;
+        self.notifications_notice = None;
+        changed
+    }
+
+    /// 通知を OFF に戻し、理由の文を写しに載せる(ADR-026)。ON にして許可が取れなかったときと、通知を出そうとして
+    /// 許可が無いと分かったとき(OS の設定で取り消された)に使う。変わったら `true`(写しを送り、OFF を保存する)。
+    pub fn turn_off_notifications(&mut self, reason: String) -> bool {
+        let changed =
+            self.notifications || self.notifications_notice.as_deref() != Some(reason.as_str());
+        self.notifications = false;
+        self.notifications_notice = Some(reason);
         changed
     }
 
@@ -444,6 +459,7 @@ impl Workspace {
             check_updates: self.check_updates,
             middle_click_paste: self.middle_click_paste,
             notifications: self.notifications,
+            notifications_notice: self.notifications_notice.clone(),
         }
     }
 

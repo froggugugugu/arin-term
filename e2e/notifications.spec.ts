@@ -72,6 +72,27 @@ test("許可が取れなければ理由を出してオフのまま", async ({ pa
   await expect(toggle).toHaveAttribute("aria-busy", "false");
 });
 
+test("OS の設定で取り消されて Rust が_オフに戻したら_写しの理由を出し_切り替えると消える", async ({ page }) => {
+  const snapshot = { ...sampleSnapshot(), notifications: true };
+  await open(page, {}, snapshot);
+  const toggle = page.getByTestId("notifications-switch");
+  const hint = page.getByTestId("notifications-hint");
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
+
+  // 通知を出そうとして許可が無いと分かった(Rust が OFF に戻して理由を写しに載せる)
+  await emitEvent(page, "app-snapshot", { ...snapshot, notifications: false, notificationsNotice: DENIED });
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  await expect(hint).toHaveText(DENIED);
+  await expect(hint).toHaveClass(/settings-row__hint--error/);
+
+  // 本人が ON にし直して許可が取れた(Rust が理由を消す)
+  await press(page);
+  await expect.poll(() => readCallArgs(page, "set_notifications")).toEqual([{ enabled: true }]);
+  await emitEvent(page, "app-snapshot", { ...snapshot, notifications: true, notificationsNotice: null });
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
+  await expect(hint).toHaveText("ベルなどを受けたとき、見ていなければ。出力の中身は載せない");
+});
+
 for (const colorScheme of ["light", "dark"] as const) {
   test(`通知の行の画像を撮る_${colorScheme}`, async ({ page }) => {
     await page.setViewportSize({ width: 960, height: 900 });

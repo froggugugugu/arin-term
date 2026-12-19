@@ -320,7 +320,7 @@ pub fn builder_with_settings_watcher<R: Runtime>(
             // アテンションの通知の出し口(T57f)。出すかは Workspace が決め、ここは口に渡すだけ。
             let notifier = app.handle().clone();
             sessions.set_notification_sink(Arc::new(move |content| {
-                notifier.state::<notifications::Notifier>().post(&content);
+                notifications::post(&notifier, &content);
             }));
             // 保存してあるテーマをアプリの外観に当てる(画面が描かれる前。ADR-016)。
             app.state::<ThemeApplier>().apply(sessions.theme());

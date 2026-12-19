@@ -79,4 +79,9 @@ middleClickPaste: boolean,
  * アテンションで macOS 通知を出すか(`state.json` の `ui.notifications`。無ければ偽。切替は `set_notifications`。
  * T57f、ADR-026)。
  */
-notifications: boolean, };
+notifications: boolean, 
+/**
+ * 通知を OFF に戻した理由(許可が取れなかった・OS の設定で取り消されていた)。設定画面の行の説明の場所に出す。
+ * 本人が切り替えると消える。保存しない(ADR-026)。
+ */
+notificationsNotice: string | null, };

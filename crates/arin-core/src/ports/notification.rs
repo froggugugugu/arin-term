@@ -24,6 +24,10 @@ pub enum NotificationError {
     Failed,
 }
 
+/// 出したあとで、OS が通知を受け付けなかったと分かったときに呼ぶ関数(`NotificationPort::post` に渡す)。
+/// OS の答えは別のスレッドで届くので、呼ぶのもそのスレッドからになりうる。受け付けられたときは呼ばない。
+pub type RejectionReport = Box<dyn FnOnce(NotificationError) + Send>;
+
 /// 通知を出す口。
 pub trait NotificationPort: Send + Sync {
     /// 通知の許可を求める(初めてなら OS が本人に尋ねる)。答えが出るまで待つ(上限あり)。
@@ -33,10 +37,15 @@ pub trait NotificationPort: Send + Sync {
     /// 使えない起動のしかた(`Unavailable`)、許可されない(`Denied`)、確かめられない(`Failed`)。
     fn request_authorization(&self) -> Result<(), NotificationError>;
 
-    /// 通知を 1 つ出す。待たない(OS への受け渡しだけ)。
+    /// 通知を 1 つ出す。待たない(OS への受け渡しだけ)。OS が受け付けなかったと後から分かったら `rejected` を呼ぶ
+    /// (許可が無い=OS の設定で取り消されたなら `Denied`。ADR-026)。許可の状態を前もって問い合わせはしない。
     ///
     /// # Errors
     ///
-    /// 使えない起動のしかた(`Unavailable`)。許可が無いときは OS が黙って捨てるので、ここでは分からない。
-    fn post(&self, content: &NotificationContent) -> Result<(), NotificationError>;
+    /// 使えない起動のしかた(`Unavailable`)。このときは `rejected` を呼ばない。
+    fn post(
+        &self,
+        content: &NotificationContent,
+        rejected: RejectionReport,
+    ) -> Result<(), NotificationError>;
 }

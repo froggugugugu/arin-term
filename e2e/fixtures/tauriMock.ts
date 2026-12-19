@@ -104,6 +104,7 @@ export function sampleSnapshot(overrides: Partial<AppSnapshot> = {}): AppSnapsho
     checkUpdates: false,
     middleClickPaste: true,
     notifications: false,
+    notificationsNotice: null,
     ...overrides,
   };
 }
