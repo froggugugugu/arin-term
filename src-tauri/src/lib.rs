@@ -310,6 +310,9 @@ pub fn builder_with_settings_watcher<R: Runtime>(
                 SessionConfig::default(),
                 verify_log::default_verify(),
             );
+            // 写しに載らない値(ツリーの展開状態)は、写しを送らずに保存だけを予約する。
+            let save_only = persistence.clone();
+            sessions.set_save_listener(Arc::new(move || save_only.mark_changed()));
             // 保存してあるテーマをアプリの外観に当てる(画面が描かれる前。ADR-016)。
             app.state::<ThemeApplier>().apply(sessions.theme());
             let source = sessions.clone();

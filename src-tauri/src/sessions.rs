@@ -81,6 +81,9 @@ pub type ShellProbe = Arc<dyn Fn() -> ShellDefaults + Send + Sync>;
 /// 状態が変わったときに、新しい状態の写しを受け取る関数(本物はイベントで画面へ送る)。
 pub type SnapshotListener = Arc<dyn Fn(AppSnapshot) + Send + Sync>;
 
+/// 写しに載らない値(ツリーの展開状態)が変わったときに、保存だけを予約する関数(本物は `Persistence::mark_changed`)。
+pub type SaveListener = Arc<dyn Fn() + Send + Sync>;
+
 /// 流量制御とまとめの設定。既定値は `arin-core` の仮の値(T26 で決める)。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SessionConfig {
@@ -195,6 +198,8 @@ struct Inner {
     probe: ShellProbe,
     defaults: OnceLock<ShellDefaults>,
     listener: SnapshotListener,
+    /// 保存だけの予約(`set_save_listener` で後から入れる。入っていなければ予約しない)。
+    save_listener: OnceLock<SaveListener>,
     config: SessionConfig,
     sessions: Mutex<HashMap<TerminalId, Arc<Session>>>,
     /// 接続を 1 つずつ行う(同じターミナルを二重に起動しない)。入力・寸法・通知はこれを取らない。
@@ -280,6 +285,7 @@ impl SessionRegistry {
                 probe,
                 defaults: OnceLock::new(),
                 listener,
+                save_listener: OnceLock::new(),
                 config,
                 sessions: Mutex::new(HashMap::new()),
                 connect_serial: Mutex::new(()),
@@ -288,6 +294,11 @@ impl SessionRegistry {
                 shutting_down: AtomicBool::new(false),
             }),
         }
+    }
+
+    /// 写しに載らない値が変わったときの保存の予約を入れる(1 度だけ。2 度目からは無視する)。
+    pub fn set_save_listener(&self, listener: SaveListener) {
+        let _ = self.inner.save_listener.set(listener);
     }
 
     /// いまの状態の写し。
@@ -627,7 +638,8 @@ impl SessionRegistry {
     /// 見回りが 1 秒ごとに呼ぶ)。印か名前が変わったときだけ写しを送り、`true` を返す。
     ///
     /// 待たない(`running_terminals` と同じ読み方)。前面を調べられないもの(`Foreground::Unknown`)と、書き込みが
-    /// 止まっていて PTY のロックが取れないものは、印を変えない。Workspace のロックは結果を当てるあいだだけ取る。
+    /// 止まっていて PTY のロックが取れないものは、印を変えない。ただし前面が不明でもシェルが終わっていれば
+    /// (`try_wait` が終わり方を返す)、印と名前を消す。Workspace のロックは結果を当てるあいだだけ取る。
     pub fn refresh_running(&self) -> bool {
         let sessions: Vec<(TerminalId, Arc<Session>)> = lock(&self.inner.sessions)
             .iter()
@@ -640,7 +652,12 @@ impl SessionRegistry {
                 match session.pty.try_with(|pty| match pty.foreground() {
                     Foreground::Other => Some((true, pty.foreground_name())),
                     Foreground::Shell => Some((false, None)),
-                    Foreground::Unknown => None,
+                    // シェルが終わったと確かめられれば、印と名前を消す(終了の見回りがタブを閉じるまでのあいだも残さない)。
+                    // 確かめられない・まだ動いているなら変えない。
+                    Foreground::Unknown => match pty.try_wait() {
+                        Ok(Some(_)) => Some((false, None)),
+                        Ok(None) | Err(_) => None,
+                    },
                 }) {
                     Ok(Some(Some((running, name)))) => Some((id, running, name)),
                     _ => None,
@@ -744,7 +761,8 @@ impl SessionRegistry {
         Ok(lock(&self.inner.workspace).tree_expanded(id)?)
     }
 
-    /// ツリーの展開中のフォルダを置き換える(FR-020、計画書 T59a)。変わったときだけ写しを送る(保存が予約される)。
+    /// ツリーの展開中のフォルダを置き換える(FR-020、計画書 T59a)。写しには載らないので写しは送らず、変わったときだけ
+    /// 保存を予約する(`set_save_listener`)。変わらなければ何もしない。
     ///
     /// # Errors
     ///
@@ -755,8 +773,8 @@ impl SessionRegistry {
         expanded: Vec<RelPath>,
     ) -> Result<bool, SessionError> {
         let changed = lock(&self.inner.workspace).set_tree_expanded(id, expanded)?;
-        if changed {
-            self.notify();
+        if changed && let Some(save) = self.inner.save_listener.get() {
+            save();
         }
         Ok(changed)
     }

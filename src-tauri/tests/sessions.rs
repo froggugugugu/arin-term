@@ -18,6 +18,7 @@ use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use arin_core::paths::RelPath;
 use arin_core::persistence::codec::PersistedState;
 use arin_core::ports::git::GitInfoPort;
 use arin_core::ports::{ChildExit, Foreground, PtyError, PtyPort, PtySession, PtySize, SpawnedPty};
@@ -1341,6 +1342,10 @@ struct ProjectFixture {
 
 impl ProjectFixture {
     fn new(count: usize) -> Self {
+        Self::with_config(count, test_config())
+    }
+
+    fn with_config(count: usize, config: SessionConfig) -> Self {
         let controls: Vec<Arc<Control>> = (0..count)
             .map(|_| Control::new(OutputMode::Scripted))
             .collect();
@@ -1357,7 +1362,7 @@ impl ProjectFixture {
                 locale: None,
             }),
             Arc::new(move |snapshot| lock(&seen).push(snapshot)),
-            test_config(),
+            config,
         );
         Self {
             registry,
@@ -1830,6 +1835,56 @@ fn 前面のプロセス名を写しに載せ_変わったときだけ送る() {
     *lock(&f.controls[0].foreground) = Foreground::Shell;
     assert!(f.registry.refresh_running());
     assert_eq!(process_names(&f.registry.snapshot()), vec![]);
+}
+
+#[test]
+fn シェルが終わって前面を調べられないターミナルは印と名前を消す() {
+    // 終了の見回り(check_exit)がタブを閉じる前に、前面の見回りが走る場合。
+    let f = ProjectFixture::with_config(
+        1,
+        SessionConfig {
+            exit_poll: Duration::from_secs(600),
+            ..test_config()
+        },
+    );
+    let a = f.tabs(0)[0].clone();
+    f.connect(&a, &CollectSink::new());
+    *lock(&f.controls[0].foreground) = Foreground::Other;
+    *lock(&f.controls[0].foreground_name) = Some("vim".to_owned());
+    assert!(f.registry.refresh_running(), "立った");
+
+    // シェルが終わると前面は「不明」になる。終わったことが確かめられれば、印と名前を消す。
+    *lock(&f.controls[0].foreground) = Foreground::Unknown;
+    *lock(&f.controls[0].exit) = Some(ChildExit {
+        exit_code: 0,
+        signal: None,
+    });
+    assert!(f.registry.refresh_running(), "消えた");
+    let snapshot = f.registry.snapshot();
+    assert!(running_ids(&snapshot).is_empty());
+    assert_eq!(process_names(&snapshot), vec![]);
+}
+
+#[test]
+fn 展開状態の保存は写しを送らず_変わらなければ保存も予約しない() {
+    let f = ProjectFixture::new(0);
+    let saves = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&saves);
+    f.registry
+        .set_save_listener(Arc::new(move || {
+            counted.fetch_add(1, Ordering::SeqCst);
+        }));
+    let id = f.registry.snapshot().projects[0].id.clone();
+    let before = lock(&f.snapshots).len();
+    let paths = vec![RelPath::parse("src").unwrap()];
+
+    assert!(f.registry.set_tree_expanded(&id, paths.clone()).unwrap());
+    assert_eq!(saves.load(Ordering::SeqCst), 1, "保存が予約されなかった");
+    assert_eq!(lock(&f.snapshots).len(), before, "写しを送った");
+
+    assert!(!f.registry.set_tree_expanded(&id, paths).unwrap());
+    assert_eq!(saves.load(Ordering::SeqCst), 1, "変わらないのに保存を予約した");
+    assert_eq!(lock(&f.snapshots).len(), before);
 }
 
 /// HEAD の中身をルートのパスごとに返す偽物。読んだルートを記録する。
