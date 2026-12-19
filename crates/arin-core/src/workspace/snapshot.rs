@@ -56,6 +56,9 @@ pub struct AppSnapshot {
     pub terminal_color_scheme: TerminalColorScheme,
     /// ターミナルに使う外観(配色の選び方と実際のアプリの外観から Rust が決める。画面は外観を自分で判定しない。T56b)。
     pub terminal_appearance: Appearance,
+    /// ターミナルとエディタの本文のフォントの名前(`state.json` の `ui.terminalFontFamily`。検査済み。無ければ既定。
+    /// 切替は `set_terminal_font_family`。T56a)。
+    pub terminal_font_family: Option<String>,
     /// 起動時に新しい版を確かめるか(`state.json` の `ui.checkUpdates`。無ければ偽。切替は `set_check_updates`。ADR-018)。
     pub check_updates: bool,
     /// 選択して真ん中クリックで貼り付けるか(`state.json` の `ui.middleClickPaste`。無ければ真。切替は

@@ -31,6 +31,7 @@
 
 import type { ArinIpc, OutputSubscription } from "../ipc/client";
 import { createCoalescer, type Coalescer, type Schedule } from "../logic/coalesce";
+import { terminalFontFamily } from "../logic/appearance/fontFamily";
 import { describeError } from "../logic/describeError";
 import { type ClipboardFocus, type ClipboardKind, routeClipboard } from "../logic/keys/clipboard";
 import { type MenuCommand, routeMenuCommand } from "../logic/keys/menuCommand";
@@ -168,6 +169,8 @@ export class TerminalManager {
   /** 求められた文字の大きさ(次のフレームで当てる)。新しく作るサーフェスはこの大きさで作る。 */
   #requestedFontSize: number | null = null;
   readonly #fontSizeFrame: Coalescer;
+  /** 書体の並び(写しの terminalFontFamily から作る。T56a)。null はエンジンの既定。 */
+  #fontFamily: string | null = null;
   /** 配色の外観(写しの terminalAppearance。T56b)。写しが届く前はダーク。 */
   #appearance: TerminalAppearance = "dark";
   /** 選択して真ん中クリックで貼り付けるか(写しの middleClickPaste。ADR-020 の 4)。既定は ON。 */
@@ -328,6 +331,24 @@ export class TerminalManager {
     for (const entry of this.#entries.values()) {
       if (entry.disposed) continue;
       entry.surface.setFontSize(px);
+      this.#noteShownSize(entry);
+    }
+  }
+
+  /**
+   * 全ターミナルの書体を替える(写しの更新ごとに src/state/terminalSync.ts が写しの名前で呼ぶ。T56a)。名前は Rust が検査済みで、
+   * 並びは src/logic/appearance/fontFamily.ts が作る(無い名前ならブラウザが次の候補に落ちる)。null は既定。
+   * 文字の大きさと同じく、表示中のものは寸法を合わせ直して行・桁が変われば寸法を送り、隠しているものは表示に戻すときに当てる。
+   * 新しく作るサーフェスもこの書体で作る。今と同じなら何もしない。
+   */
+  setFontFamily(name: string | null): void {
+    const fontFamily = name === null ? null : terminalFontFamily(name);
+    if (fontFamily === this.#fontFamily) return;
+    this.#fontFamily = fontFamily;
+    const value = fontFamily ?? terminalFontFamily(null);
+    for (const entry of this.#entries.values()) {
+      if (entry.disposed) continue;
+      entry.surface.setFontFamily(value);
       this.#noteShownSize(entry);
     }
   }
@@ -621,6 +642,7 @@ export class TerminalManager {
     const fontSize = this.#requestedFontSize ?? this.#appliedFontSize;
     const surface = this.#engine.createSurface(id, {
       ...(fontSize === null ? {} : { fontSize }),
+      ...(this.#fontFamily === null ? {} : { fontFamily: this.#fontFamily }),
       appearance: this.#appearance,
     });
     if (!init.visible) surface.setVisible(false);

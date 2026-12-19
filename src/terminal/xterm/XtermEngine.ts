@@ -77,6 +77,8 @@ class XtermSurface implements TerminalSurface {
   #disposed = false;
   /** 隠しているあいだに求められた文字の大きさ。表示に戻すときに当てる(ADR-013 の 3)。 */
   #pendingFontSize: number | null = null;
+  /** 隠しているあいだに求められた書体の並び(T56a)。表示に戻すときに当てる。 */
+  #pendingFontFamily: string | null = null;
   /** いまの配色の外観(T56b。検索の一致の色にも使う)。 */
   #appearance: TerminalAppearance;
   /** ⌘クリックしたリンクの行き先を受け取る(T61b)。 */
@@ -106,6 +108,8 @@ class XtermSurface implements TerminalSurface {
       theme: themeFor(this.#appearance),
       // 指定が無ければ xterm.js の既定(15。ADR-013 の 1 の既定と同じ)のまま。
       ...(options.fontSize === undefined ? {} : { fontSize: options.fontSize }),
+      // 指定が無ければ xterm.js の既定(monospace)のまま(T56a)。
+      ...(options.fontFamily === undefined ? {} : { fontFamily: options.fontFamily }),
       // OSC 8 のリンク(T61b。ADR-025)。xterm.js の既定(confirm と window.open)は使わない。表示の文字と行き先が
       // 違いうるので、上にいるあいだ行き先を札に出し、⌘クリックのときだけ行き先を外へ渡す(開いてよいかは Rust が決める)。
       linkHandler: {
@@ -318,6 +322,24 @@ class XtermSurface implements TerminalSurface {
     this.fit();
   }
 
+  setFontFamily(fontFamily: string): void {
+    if (this.#disposed) return;
+    if (!this.#visible) {
+      // 文字の大きさと同じく、display: none の中では文字の寸法を測れないので表示に戻すまで当てない。
+      this.#pendingFontFamily = fontFamily;
+      return;
+    }
+    this.#pendingFontFamily = null;
+    this.#applyFontFamily(fontFamily);
+  }
+
+  /** 書体を当て、置き場所に合わせて行・桁を決め直す(行・桁が変われば onResize が流れる)。 */
+  #applyFontFamily(fontFamily: string): void {
+    if (this.#terminal.options.fontFamily === fontFamily) return;
+    this.#terminal.options.fontFamily = fontFamily;
+    this.fit();
+  }
+
   setAppearance(appearance: TerminalAppearance): void {
     if (this.#disposed || this.#appearance === appearance) return;
     this.#appearance = appearance;
@@ -333,6 +355,9 @@ class XtermSurface implements TerminalSurface {
       const pending = this.#pendingFontSize;
       this.#pendingFontSize = null;
       if (pending !== null) this.#applyFontSize(pending);
+      const pendingFamily = this.#pendingFontFamily;
+      this.#pendingFontFamily = null;
+      if (pendingFamily !== null) this.#applyFontFamily(pendingFamily);
       this.fit();
     } else {
       // 要素を隠すと、xterm.js は画面に出ていないことを IntersectionObserver で知り、描画を止める

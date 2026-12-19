@@ -5,6 +5,7 @@
 //! 変わったときだけ `true` を返し、呼び出し側が写しを送る(送ると保存が予約される)。
 
 use super::state::Workspace;
+use crate::layout::font_family::{FontFamilyError, parse_font_family};
 use crate::layout::font_sizes::{FontSizeTarget, FontSizes};
 use crate::layout::translucency::{Translucency, TranslucencyTarget};
 
@@ -36,12 +37,27 @@ impl Workspace {
         self.translucency != before
     }
 
-    /// 文字の大きさ 2 つと透過 2 つを既定に戻す(設定画面の「既定に戻す」。ADR-014 の 1・AC-G05)。
-    /// 変わったら `true`(4 つとも既定のときは `false`)。
+    /// ターミナルとエディタの本文のフォントの名前を替える(設定画面の入力欄の確定。T56a、ADR-027 の 3)。
+    /// 前後の空白を除いて空なら既定に戻す。変わったら `Ok(true)`(呼び出し側が写しを送り、名前があるときだけ
+    /// `ui.terminalFontFamily` が書かれる)。
+    ///
+    /// # Errors
+    ///
+    /// 検査を通らないとき(`layout::font_family`)。何も変えない。
+    pub fn set_terminal_font_family(&mut self, input: &str) -> Result<bool, FontFamilyError> {
+        let family = parse_font_family(input)?;
+        let changed = self.terminal_font_family != family;
+        self.terminal_font_family = family;
+        Ok(changed)
+    }
+
+    /// 文字の大きさ 2 つと透過 2 つとフォントの種類を既定に戻す(設定画面の「既定に戻す」。ADR-014 の 1・AC-G05、T56a)。
+    /// 変わったら `true`(どれも既定のときは `false`)。
     pub fn reset_appearance(&mut self) -> bool {
         let before = (self.font_sizes, self.translucency);
         self.font_sizes = self.font_sizes.reset();
         self.translucency = self.translucency.reset();
-        (self.font_sizes, self.translucency) != before
+        let family_changed = self.terminal_font_family.take().is_some();
+        (self.font_sizes, self.translucency) != before || family_changed
     }
 }

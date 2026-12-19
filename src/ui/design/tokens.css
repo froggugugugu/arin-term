@@ -182,6 +182,8 @@
   /* Markdown のプレビュー(M4.8。ADR-015 の 7・8)。本文の大きさはターミナルの文字の大きさ(部品の props)で、
      ここの値はすべて本文に対する比(em か単位なし)。等幅の書体はコードと生の HTML に使う。 */
   --font-family-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  /* エディタの本文の書体(T56a)。設定のフォントの種類があれば src/ui/design/applyEditorFont.ts がその名前を前に足した並びを当てる。 */
+  --font-family-editor: var(--font-family-mono);
   --md-line-height: 1.6;
   --md-heading-line-height: 1.3;
   --md-heading-gap: 1.2em;

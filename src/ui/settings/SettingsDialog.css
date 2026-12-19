@@ -225,3 +225,31 @@
   font: inherit;
   font-size: var(--font-size-m);
 }
+
+/* フォントの種類の入力欄(T56a)。ステッパーの値の欄と同じ地と影で、幅だけ広い。 */
+.settings-text-field {
+  box-sizing: border-box;
+  flex: none;
+  width: 10em;
+  height: var(--button-height);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-s);
+  background: var(--color-field-bg);
+  box-shadow: var(--shadow-control);
+  color: var(--color-field-fg);
+  font: inherit;
+}
+
+.settings-text-field::placeholder {
+  color: var(--color-muted);
+}
+
+.settings-text-field:focus {
+  outline: 0;
+  box-shadow: var(--shadow-control), 0 0 0 3px var(--color-focus-ring-soft);
+}
+
+.settings-text-field[aria-invalid="true"] {
+  box-shadow: var(--shadow-control), 0 0 0 1px var(--color-danger);
+}

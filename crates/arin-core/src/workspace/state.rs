@@ -15,6 +15,7 @@ use super::snapshot::{
     SNAPSHOT_SCHEMA_VERSION, TerminalTabSnapshot,
 };
 use crate::editor::EditorStore;
+use crate::layout::font_family::parse_font_family;
 use crate::layout::font_sizes::{FontSizeTarget, FontSizes};
 use crate::layout::panes::PaneSizes;
 use crate::layout::theme::{Appearance, TerminalColorScheme, ThemeMode};
@@ -57,6 +58,9 @@ pub struct Workspace {
     pub(super) theme: ThemeMode,
     /// ターミナルの配色の選び方(`state.json` の `ui.terminalColorScheme`。T56b、ADR-027 の 2)。「既定に戻す」では変えない。
     pub(super) terminal_color_scheme: TerminalColorScheme,
+    /// ターミナルとエディタの本文のフォントの名前(`state.json` の `ui.terminalFontFamily`。T56a)。`None` は既定。
+    /// 検査(`layout::font_family`)を通ったものだけを持つ。「既定に戻す」で `None` に戻る。
+    pub(super) terminal_font_family: Option<String>,
     /// 実際のアプリの外観(`src-tauri` がウィンドウの外観を読んで当てる。保存しない。T56b)。
     pub(super) appearance: Appearance,
     /// 起動時に新しい版を確かめるか(`state.json` の `ui.checkUpdates`。ADR-018)。既定は偽。
@@ -121,6 +125,12 @@ impl Workspace {
         ws.editor_vim = state.layout.editor_vim;
         ws.theme = state.layout.theme;
         ws.terminal_color_scheme = state.layout.terminal_color_scheme;
+        // 読むときに検査してあるが、検査を通らないものを持たないように当て直す
+        ws.terminal_font_family = state
+            .layout
+            .terminal_font_family
+            .as_deref()
+            .and_then(|name| parse_font_family(name).ok().flatten());
         ws.check_updates = state.layout.check_updates;
         ws.middle_click_paste = state.layout.middle_click_paste;
         ws.notifications = state.layout.notifications;
@@ -179,6 +189,7 @@ impl Workspace {
             editor_vim: false,
             theme: ThemeMode::default(),
             terminal_color_scheme: TerminalColorScheme::default(),
+            terminal_font_family: None,
             appearance: Appearance::default(),
             check_updates: false,
             middle_click_paste: true,
@@ -305,6 +316,7 @@ impl Workspace {
                 middle_click_paste: self.middle_click_paste,
                 notifications: self.notifications,
                 terminal_color_scheme: self.terminal_color_scheme,
+                terminal_font_family: self.terminal_font_family.clone(),
             },
         }
     }
@@ -488,6 +500,7 @@ impl Workspace {
             theme: self.theme,
             terminal_color_scheme: self.terminal_color_scheme,
             terminal_appearance: self.terminal_appearance(),
+            terminal_font_family: self.terminal_font_family.clone(),
             check_updates: self.check_updates,
             middle_click_paste: self.middle_click_paste,
             notifications: self.notifications,

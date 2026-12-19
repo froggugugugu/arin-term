@@ -260,6 +260,7 @@ fn ペインの寸法は保存値に規則を当て_無ければ初期値() {
         middle_click_paste: true,
         notifications: false,
         terminal_color_scheme: Default::default(),
+        terminal_font_family: None,
     };
     let ws = restore(Startup {
         state,
@@ -291,6 +292,7 @@ fn ペインの寸法は保存値に規則を当て_無ければ初期値() {
             middle_click_paste: true,
             notifications: false,
             terminal_color_scheme: Default::default(),
+            terminal_font_family: None,
         }
     );
 }
@@ -324,6 +326,7 @@ fn 退避の知らせは写しに載り_保存する内容には入らない() {
                 middle_click_paste: true,
                 notifications: false,
                 terminal_color_scheme: Default::default(),
+                terminal_font_family: None,
             },
         }
     );

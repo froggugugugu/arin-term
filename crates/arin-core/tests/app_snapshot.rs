@@ -127,6 +127,8 @@ fn 写しの_json_の形() {
             // T56b(ターミナルの配色。項目の追加なので写しの版は上げない)
             "terminalColorScheme": "follow-theme",
             "terminalAppearance": "dark",
+            // T56a(フォントの種類。項目の追加なので写しの版は上げない)
+            "terminalFontFamily": null,
             "checkUpdates": false,
             // ADR-020(項目の追加なので写しの版は上げない)
             "middleClickPaste": true,

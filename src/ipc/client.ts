@@ -118,6 +118,11 @@ export interface CommandMap {
   /** ターミナルの配色(テーマに合わせる・いつもダーク。T56b)。結果は写しの terminalColorScheme・terminalAppearance で届く。 */
   set_terminal_color_scheme: { args: { scheme: TerminalColorScheme }; result: null };
   /**
+   * ターミナルとエディタの本文のフォントの名前(T56a)。空なら既定。Rust が検査し、通らなければ理由の文で失敗する(何も変えない)。
+   * 結果は写しの terminalFontFamily で届く。
+   */
+  set_terminal_font_family: { args: { family: string }; result: null };
+  /**
    * アテンションで macOS 通知を出すか(写しの notifications。T57f、ADR-026)。ON にするときは Rust が通知の許可を求め、
    * 取れたときだけ ON にする。取れなければ理由の文で失敗する(OFF のまま)。
    */
@@ -431,6 +436,8 @@ export interface ArinIpc {
   setMiddleClickPaste(enabled: boolean): Promise<void>;
   /** ターミナルの配色を替える(T56b)。結果は写しの terminalColorScheme・terminalAppearance で届く。 */
   setTerminalColorScheme(scheme: TerminalColorScheme): Promise<void>;
+  /** フォントの名前を替える(T56a)。検査を通らなければ理由の文で失敗する。 */
+  setTerminalFontFamily(family: string): Promise<void>;
   /** アテンションの macOS 通知を切り替える(T57f)。ON で許可が取れなければ理由の文で失敗する。結果は写しの notifications で届く。 */
   setNotifications(enabled: boolean): Promise<void>;
   /** 文字列をクリップボードに書く(ターミナルの右クリックの「コピー」)。 */
@@ -682,6 +689,7 @@ export function createIpc(transport: IpcTransport): ArinIpc {
     setCheckUpdates: (enabled) => done(invoke("set_check_updates", { enabled })),
     setMiddleClickPaste: (enabled) => done(invoke("set_middle_click_paste", { enabled })),
     setTerminalColorScheme: (scheme) => done(invoke("set_terminal_color_scheme", { scheme })),
+    setTerminalFontFamily: (family) => done(invoke("set_terminal_font_family", { family })),
     setNotifications: (enabled) => done(invoke("set_notifications", { enabled })),
     writeClipboardText: (text) => done(invoke("write_clipboard_text", { text })),
     readClipboardText: () => invoke("read_clipboard_text", undefined),

@@ -85,6 +85,24 @@ describe("actions(文字の大きさ・透過と設定ファイル。M4.6・M4.7
     expect(errors).toEqual([]);
   });
 
+  it("フォントの名前を送り、検査を通らなければ理由の文を返す(T56a)", async () => {
+    const { fake, errors, actions } = setup({
+      set_terminal_font_family: ({ family }) => {
+        if (family.includes(";")) throw "フォント名に使えない文字があります";
+        return null;
+      },
+    });
+
+    await expect(actions.setTerminalFontFamily("Menlo")).resolves.toBeNull();
+    await expect(actions.setTerminalFontFamily("a;b")).resolves.toBe("フォント名に使えない文字があります");
+
+    expect(fake.calls).toEqual([
+      { command: "set_terminal_font_family", args: { family: "Menlo" } },
+      { command: "set_terminal_font_family", args: { family: "a;b" } },
+    ]);
+    expect(errors).toEqual([]);
+  });
+
   it("テーマを替えられなくても報告だけで、Promise は失敗しない", async () => {
     const { errors, actions } = setup({
       set_theme: () => {

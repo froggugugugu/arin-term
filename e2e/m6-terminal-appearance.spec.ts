@@ -1,4 +1,4 @@
-// M6 のターミナルの見た目の設定(T56b のターミナルの配色。ADR-027 の 2)。
+// M6 のターミナルの見た目の設定(T56b のターミナルの配色、T56a のフォントの種類。ADR-027 の 2・3)。
 //
 // どちらの外観の配色を使うかは Rust が決めて写しの terminalAppearance で届ける(画面は外観を判定しない)。偽の Rust 側は
 // 写しを送り返さないので、テストが写しを作って流す。見た目は、ライトの外観のターミナルと設定画面の新しい項目を
@@ -16,6 +16,7 @@ import {
   readRecordedCalls,
   type SampleProject,
   sendChannelBytes,
+  setMockReply,
   withTranslucency,
 } from "./fixtures/tauriMock";
 
@@ -115,6 +116,84 @@ test.describe("ターミナルの配色(T56b)", () => {
       await emitEvent(page, "menu-command", "open-settings");
       await expect(dialog(page)).toBeVisible();
       await page.screenshot({ path: shotPath(`settings-${colorScheme}`) });
+    });
+  }
+});
+
+const fontInput = (page: Page) => page.getByTestId("font-family-input");
+const fontFamilyOf = (locator: Locator) => locator.evaluate((el) => getComputedStyle(el).fontFamily);
+
+test.describe("フォントの種類(T56a)", () => {
+  test("写しの名前をターミナルとエディタの書体の並びの先頭に当て、既定に戻すと元の並び", async ({ page }) => {
+    const base = projectsSnapshot([APP]);
+    await open(page, { ...base, terminalFontFamily: "Menlo" });
+    await expect(rows(page)).toHaveCount(1);
+    await expect.poll(() => fontFamilyOf(rows(page))).toMatch(/^"?Menlo"?, monospace$/u);
+    const editorFont = () =>
+      page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--font-family-editor").trim());
+    await expect.poll(editorFont).toBe('"Menlo", ui-monospace, "SF Mono", Menlo, monospace');
+
+    await emitEvent(page, "app-snapshot", base);
+    await expect.poll(() => fontFamilyOf(rows(page))).toBe("monospace");
+    await expect.poll(editorFont).toBe('ui-monospace, "SF Mono", Menlo, monospace');
+    // 書体を替えてもシェルはつなぎ直さない
+    const connects = (await readCallArgs(page, "connect_terminal")).filter((c) => c.terminalId === "p-app-t1");
+    expect(connects).toHaveLength(1);
+  });
+
+  test("入力欄は Return とフォーカスが外れたときに確定し、打鍵ごとには送らない", async ({ page }) => {
+    await open(page, projectsSnapshot([APP]));
+    await emitEvent(page, "menu-command", "open-settings");
+    await expect(dialog(page)).toBeVisible();
+    await expect(fontInput(page)).toHaveValue("");
+
+    await fontInput(page).focus();
+    await page.keyboard.type("SF Mono");
+    expect(await readCallArgs(page, "set_terminal_font_family")).toEqual([]);
+    await page.keyboard.press("Enter");
+    await expect.poll(() => readCallArgs(page, "set_terminal_font_family")).toEqual([{ family: "SF Mono" }]);
+    // Return は設定画面を閉じない
+    await expect(dialog(page)).toBeVisible();
+
+    // 写しが届くと入力欄も合う。「既定に戻す」が有効になる
+    await emitEvent(page, "app-snapshot", { ...projectsSnapshot([APP]), terminalFontFamily: "SF Mono" });
+    await expect(fontInput(page)).toHaveValue("SF Mono");
+    await expect(dialog(page).getByRole("button", { name: "既定に戻す" })).toBeEnabled();
+
+    // 空にしてフォーカスを外す(Tab)と既定に戻す
+    await fontInput(page).focus();
+    await page.keyboard.press("Meta+A");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.press("Tab");
+    await expect
+      .poll(() => readCallArgs(page, "set_terminal_font_family"))
+      .toEqual([{ family: "SF Mono" }, { family: "" }]);
+  });
+
+  test("検査を通らない名前は理由を入力欄の下に出す", async ({ page }) => {
+    await open(page, projectsSnapshot([APP]));
+    await setMockReply(page, "set_terminal_font_family", {
+      error: "フォント名に使えない文字があります(引用符・; { } ( ) , / \\ などと改行)",
+    });
+    await emitEvent(page, "menu-command", "open-settings");
+    await fontInput(page).focus();
+    await page.keyboard.type("Menlo; x");
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("font-family-hint")).toContainText("フォント名に使えない文字");
+    await expect(fontInput(page)).toHaveAttribute("aria-invalid", "true");
+  });
+
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`フォントの入力欄の画像を撮る_${colorScheme}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+      await page.setViewportSize({ width: 1100, height: 720 });
+      await open(page, { ...projectsSnapshot([APP]), terminalAppearance: colorScheme, terminalFontFamily: "Menlo" });
+      await expect(rows(page)).toHaveCount(1);
+      await writeSample(page);
+      await emitEvent(page, "menu-command", "open-settings");
+      await expect(dialog(page)).toBeVisible();
+      await expect(fontInput(page)).toHaveValue("Menlo");
+      await page.screenshot({ path: shotPath(`settings-font-${colorScheme}`) });
     });
   }
 });

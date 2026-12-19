@@ -87,6 +87,11 @@ export interface TerminalSurface {
    * 文字の寸法は変わらないので寸法は合わせ直さない。隠しているときも当てる。今と同じ値・破棄の後は何もしない。
    */
   setAppearance(appearance: TerminalAppearance): void;
+  /**
+   * 書体の並び(CSS の font-family の値。T56a)を変える。文字の大きさと同じく、表示中なら当ててから寸法を合わせ直し、
+   * 隠しているときは覚えておいて表示に戻すときに当てる。今と同じ値・破棄の後は何もしない。
+   */
+  setFontFamily(fontFamily: string): void;
   /** いまの行・桁数。 */
   size(): TerminalSize;
   /** 選択している文字列。選択が無ければ空文字列。 */
@@ -117,6 +122,8 @@ export interface TerminalSurface {
 export interface SurfaceOptions {
   /** 初めの文字の大きさ(CSS ピクセル)。無ければエンジンの既定。作ってから変えると最初の寸法の計算をやり直すため、作るときに渡す。 */
   readonly fontSize?: number;
+  /** 初めの書体の並び(T56a)。無ければエンジンの既定。 */
+  readonly fontFamily?: string;
   /** 初めの配色の外観(T56b)。無ければダーク。 */
   readonly appearance?: TerminalAppearance;
 }

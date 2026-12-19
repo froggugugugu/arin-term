@@ -36,6 +36,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use arin_core::editor::{EditorError, EditorId, EditorTab, FileStamp, ReadOnlyReason};
+use arin_core::layout::font_family::FontFamilyError;
 use arin_core::layout::font_sizes::FontSizeTarget;
 use arin_core::layout::theme::{Appearance, TerminalColorScheme, ThemeMode};
 use arin_core::layout::tiles::DisplayMode;
@@ -1374,6 +1375,19 @@ impl SessionRegistry {
             self.notify();
         }
         changed
+    }
+
+    /// ターミナルとエディタの本文のフォントの名前を替える(T56a)。変わったときだけ写しを送り `Ok(true)` を返す。
+    ///
+    /// # Errors
+    ///
+    /// 名前が検査を通らないとき(何も変えない)。
+    pub fn set_terminal_font_family(&self, input: &str) -> Result<bool, FontFamilyError> {
+        let changed = lock(&self.inner.workspace).set_terminal_font_family(input)?;
+        if changed {
+            self.notify();
+        }
+        Ok(changed)
     }
 
     /// 実際のアプリの外観を当てる(T56b。保存しない)。ターミナルに使う外観が変わったときだけ写しを送り `true` を返す。

@@ -459,6 +459,7 @@ pub fn builder_with_settings_watcher<R: Runtime>(
             commands::layout::set_theme,
             commands::layout::set_middle_click_paste,
             commands::layout::set_terminal_color_scheme,
+            commands::layout::set_terminal_font_family,
             commands::notification::set_notifications,
             commands::clipboard::write_clipboard_text,
             commands::clipboard::read_clipboard_text,

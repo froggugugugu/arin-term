@@ -23,6 +23,8 @@
 //! - `ui.notifications`(T57f、ADR-026)も同じ。真のときだけ書く
 //! - `ui.middleClickPaste`(ADR-020)は逆で、偽のときだけ書く。無い・真偽値でないときは退避せずに真
 //! - `ui.theme`(ADR-016)は `"light"`・`"dark"` のときだけ書く。無い・知らない値は退避せずにシステム
+//! - `ui.terminalFontFamily`(T56a、ADR-027 の 3)は名前があるときだけ書く。無い・文字列でない・検査
+//!   (`layout::font_family`)を通らないときは退避せずに既定(名前なし)
 //! - `ui.terminalColorScheme`(T56b、ADR-027 の 2)は `"always-dark"` のときだけ書く。無い・知らない値は退避せずに
 //!   テーマに合わせる
 //! - JSON として読めない・版が正しくない・新しすぎる・形が違うときは「退避する」を返す(決定 (d))。
@@ -36,6 +38,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 use thiserror::Error;
 
+use crate::layout::font_family::parse_font_family;
 use crate::layout::font_sizes::{FontSizeTarget, FontSizes};
 use crate::layout::theme::{TerminalColorScheme, ThemeMode};
 use crate::layout::tiles::DisplayMode;
@@ -79,6 +82,8 @@ pub struct PersistedLayout {
     pub notifications: bool,
     /// ターミナルの配色(`ui.terminalColorScheme`。T56b、ADR-027 の 2)。無い・知らない値ならテーマに合わせる。
     pub terminal_color_scheme: TerminalColorScheme,
+    /// ターミナルとエディタの本文のフォントの名前(`ui.terminalFontFamily`。T56a)。無い・検査を通らなければ `None`(既定)。
+    pub terminal_font_family: Option<String>,
 }
 
 impl Default for PersistedLayout {
@@ -96,6 +101,7 @@ impl Default for PersistedLayout {
             middle_click_paste: true,
             notifications: false,
             terminal_color_scheme: TerminalColorScheme::FollowTheme,
+            terminal_font_family: None,
         }
     }
 }
@@ -251,6 +257,12 @@ struct UiSection {
         skip_serializing_if = "is_follow_theme"
     )]
     terminal_color_scheme: TerminalColorScheme,
+    #[serde(
+        default,
+        deserialize_with = "lenient_font_family",
+        skip_serializing_if = "Option::is_none"
+    )]
+    terminal_font_family: Option<String>,
 }
 
 impl Default for UiSection {
@@ -271,6 +283,7 @@ impl Default for UiSection {
             middle_click_paste: true,
             notifications: false,
             terminal_color_scheme: TerminalColorScheme::FollowTheme,
+            terminal_font_family: None,
         }
     }
 }
@@ -343,6 +356,17 @@ where
 {
     let value = Value::deserialize(deserializer)?;
     Ok(serde_json::from_value(value).unwrap_or_default())
+}
+
+/// `ui.terminalFontFamily` を読む。文字列でない・検査を通らない値は、状態ファイルを退避せずに既定(名前なし)にする(T56a)。
+fn lenient_font_family<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let value = Value::deserialize(deserializer)?;
+    Ok(value
+        .as_str()
+        .and_then(|name| parse_font_family(name).ok().flatten()))
 }
 
 /// テーマに合わせる(既定)なら書かない。
@@ -471,6 +495,7 @@ pub fn encode(state: &PersistedState) -> Result<String, EncodeError> {
             middle_click_paste: state.layout.middle_click_paste,
             notifications: state.layout.notifications,
             terminal_color_scheme: state.layout.terminal_color_scheme,
+            terminal_font_family: state.layout.terminal_font_family.clone(),
         },
     };
     let mut text = serde_json::to_string_pretty(&file)
@@ -560,6 +585,7 @@ fn tidy(file: StateFile) -> LoadedState {
                 middle_click_paste: file.ui.middle_click_paste,
                 notifications: file.ui.notifications,
                 terminal_color_scheme: file.ui.terminal_color_scheme,
+                terminal_font_family: file.ui.terminal_font_family,
             },
         },
         rebuild_bookmarks,

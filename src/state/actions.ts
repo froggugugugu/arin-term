@@ -79,6 +79,7 @@ export type ActionsBackend = Pick<
   | "setCheckUpdates"
   | "setMiddleClickPaste"
   | "setTerminalColorScheme"
+  | "setTerminalFontFamily"
   | "setNotifications"
   | "confirmQuit"
   | "setShowHidden"
@@ -221,6 +222,11 @@ export interface Actions {
   setMiddleClickPaste(enabled: boolean): Promise<void>;
   /** ターミナルの配色(テーマに合わせる・いつもダーク)を替える(T56b)。結果は写しの terminalColorScheme で届く。 */
   setTerminalColorScheme(scheme: TerminalColorScheme): Promise<void>;
+  /**
+   * ターミナルとエディタの本文のフォントの名前を替える(T56a。空なら既定)。結果は写しの terminalFontFamily で届く。
+   * 名前が検査を通らなかったときは理由の文を返す(設定画面に出す)。それ以外は null。
+   */
+  setTerminalFontFamily(family: string): Promise<string | null>;
   /**
    * アテンションの macOS 通知を切り替える(T57f、ADR-026)。結果は写しの notifications で届く。ON にして許可が取れなかったときは
    * 理由の文を返す(設定画面に出す)。それ以外は null。
@@ -615,6 +621,14 @@ export function createActions({ ipc, ui, app, tree, treeController, reportError,
       run("真ん中クリックの貼り付けを切り替えられなかった", () => ipc.setMiddleClickPaste(enabled)),
     setTerminalColorScheme: (scheme) =>
       run("ターミナルの配色を変えられなかった", () => ipc.setTerminalColorScheme(scheme)),
+    setTerminalFontFamily: async (family) => {
+      try {
+        await ipc.setTerminalFontFamily(family);
+        return null;
+      } catch (cause) {
+        return describeError(cause);
+      }
+    },
     setNotifications: async (enabled) => {
       try {
         await ipc.setNotifications(enabled);

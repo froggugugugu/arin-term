@@ -85,13 +85,27 @@ pub fn set_terminal_color_scheme(
     sessions.set_terminal_color_scheme(scheme);
 }
 
+/// ターミナルとエディタの本文のフォントの名前を替える(設定画面の入力欄の確定。T56a、ADR-027 の 3)。空なら既定に戻す。
+/// 変わったら写しを送り、保存が予約される(状態ファイルの `ui.terminalFontFamily`)。検査を通らない名前は理由の文で
+/// 失敗し、何も変えない。
+#[tauri::command]
+pub fn set_terminal_font_family(
+    sessions: State<'_, SessionRegistry>,
+    family: String,
+) -> Result<(), String> {
+    sessions
+        .set_terminal_font_family(&family)
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
 /// 選択して真ん中クリックで貼り付けるかを切り替える(設定画面。ADR-020)。変わったら写しを送り、保存が予約される。
 #[tauri::command]
 pub fn set_middle_click_paste(sessions: State<'_, SessionRegistry>, enabled: bool) {
     sessions.set_middle_click_paste(enabled);
 }
 
-/// 文字の大きさ 2 つと透過 2 つを既定に戻す(設定画面の「既定に戻す」。ADR-014 の 1・AC-G05。ADR-013 の
+/// 文字の大きさ 2 つと透過 2 つとフォントの種類(T56a)を既定に戻す(設定画面の「既定に戻す」。ADR-014 の 1・AC-G05。ADR-013 の
 /// `reset_font_sizes` を替えたもの)。変わったら写しを送る。
 #[tauri::command]
 pub fn reset_appearance(sessions: State<'_, SessionRegistry>) {

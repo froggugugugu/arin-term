@@ -77,6 +77,11 @@ terminalColorScheme: TerminalColorScheme,
  */
 terminalAppearance: Appearance, 
 /**
+ * ターミナルとエディタの本文のフォントの名前(`state.json` の `ui.terminalFontFamily`。検査済み。無ければ既定。
+ * 切替は `set_terminal_font_family`。T56a)。
+ */
+terminalFontFamily: string | null, 
+/**
  * 起動時に新しい版を確かめるか(`state.json` の `ui.checkUpdates`。無ければ偽。切替は `set_check_updates`。ADR-018)。
  */
 checkUpdates: boolean, 

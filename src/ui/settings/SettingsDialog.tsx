@@ -10,13 +10,14 @@ import type { EditorController } from "../../state/editorController";
 import type { UiStore } from "../../state/uiStore";
 import { type SegmentedOption, SegmentedRadio } from "../design/SegmentedRadio";
 import type { Snapshot } from "../snapshotTypes";
+import { FontFamilyField } from "./FontFamilyField";
 import { type StepperUnit, ValueStepper } from "./ValueStepper";
 
 interface SettingsDialogProps {
   store: AppStore;
   /** 開閉(settingsOpen)とショートカットの表(⌘W のキーを引く)。 */
   ui: UiStore;
-  actions: Pick<Actions, "stepFontSize" | "stepTranslucency" | "setTheme" | "setTerminalColorScheme" | "resetAppearance" | "openSettingsFile" | "setCheckUpdates" | "setMiddleClickPaste" | "setNotifications">;
+  actions: Pick<Actions, "stepFontSize" | "stepTranslucency" | "setTheme" | "setTerminalColorScheme" | "setTerminalFontFamily" | "resetAppearance" | "openSettingsFile" | "setCheckUpdates" | "setMiddleClickPaste" | "setNotifications">;
   /** Vim のキー操作の切替(M4.8。ADR-015 の 6)。 */
   editor: Pick<EditorController, "setVim">;
 }
@@ -39,7 +40,8 @@ const TERMINAL_COLOR_SCHEME_OPTIONS: readonly SegmentedOption<Snapshot["terminal
 ];
 
 /** Tab で回る要素(▲▼ のボタンは tabindex="-1" なので入らない。無効のボタンも入らない)。 */
-const FOCUSABLE = "button:not([disabled]):not([tabindex='-1']), [tabindex]:not([tabindex='-1'])";
+const FOCUSABLE =
+  "button:not([disabled]):not([tabindex='-1']), input:not([disabled]):not([tabindex='-1']), [tabindex]:not([tabindex='-1'])";
 
 /** ⌘W を受けたかを見る受け口(メニューの項目の行。キーの文字列は表から引く)。 */
 const MENU_RECEIVERS = ["menu-item"] as const;
@@ -54,6 +56,8 @@ const MENU_RECEIVERS = ["menu-item"] as const;
  * M4.8: 「エディタ」の組に「Vim のキー操作」の切替(role="switch")。押すと set_editor_vim を送り、写しの editor.vim で表示が替わる。
  * 「外観」の組(ADR-016。M4.7 の「透過」の組にテーマを足して名前を替えた): テーマを「システム・ライト・ダーク」から選ぶ。押すと set_theme を送り、写しの theme で表示が替わる
  * (色を替えるのは Rust。アプリの外観が替わり、画面の prefers-color-scheme が追従する)。「既定に戻す」はテーマを戻さない。
+ * 「文字の大きさ」の組の「フォント」(T56a。ADR-027 の 3): 名前の入力欄(FontFamilyField)。Return とフォーカスが外れたときに
+ * set_terminal_font_family を送る。「既定に戻す」の対象に入る(名前が既定でなければ有効)。
  * 「ターミナルの配色」(T56b。ADR-027 の 2): 「テーマに合わせる・いつもダーク」から選ぶ。押すと set_terminal_color_scheme を送り、
  * 写しの terminalColorScheme で表示が替わる。「既定に戻す」は配色を戻さない(テーマと同じ扱い)。
  * 「既定に戻す」は Vim を戻さない(見た目ではなく操作の選択なので。ADR-015 の 6)。ターミナルの文字の大きさの行は
@@ -66,6 +70,7 @@ export function SettingsDialog({ store, ui, actions, editor }: SettingsDialogPro
   const vim = useStore(store, (s) => s.snapshot?.editor.vim ?? false);
   const theme = useStore(store, (s) => s.snapshot?.theme ?? "system");
   const terminalColorScheme = useStore(store, (s) => s.snapshot?.terminalColorScheme ?? "follow-theme");
+  const fontFamily = useStore(store, (s) => s.snapshot?.terminalFontFamily ?? null);
   const checkUpdates = useStore(store, (s) => s.snapshot?.checkUpdates ?? false);
   const middleClickPaste = useStore(store, (s) => s.snapshot?.middleClickPaste ?? true);
   const notifications = useStore(store, (s) => s.snapshot?.notifications ?? false);
@@ -78,6 +83,7 @@ export function SettingsDialog({ store, ui, actions, editor }: SettingsDialogPro
       vim={vim}
       theme={theme}
       terminalColorScheme={terminalColorScheme}
+      fontFamily={fontFamily}
       checkUpdates={checkUpdates}
       middleClickPaste={middleClickPaste}
       notifications={notifications}
@@ -95,6 +101,8 @@ interface SettingsSheetProps {
   vim: boolean;
   theme: Snapshot["theme"];
   terminalColorScheme: Snapshot["terminalColorScheme"];
+  /** フォントの種類(null は既定。T56a)。 */
+  fontFamily: string | null;
   checkUpdates: boolean;
   middleClickPaste: boolean;
   notifications: boolean;
@@ -114,6 +122,7 @@ function SettingsSheet({
   vim,
   theme,
   terminalColorScheme,
+  fontFamily,
   checkUpdates,
   middleClickPaste,
   notifications,
@@ -155,7 +164,8 @@ function SettingsSheet({
   const updateHintId = useId();
   const close = () => ui.getState().closeSettings();
   const { terminal, interface: screen } = fontSizes;
-  const allDefault = [terminal, screen, translucency.window, translucency.terminal].every(isDefault);
+  const allDefault =
+    [terminal, screen, translucency.window, translucency.terminal].every(isDefault) && fontFamily === null;
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -265,6 +275,7 @@ function SettingsSheet({
               onStep={(delta) => void actions.stepFontSize("interface", delta)}
             />
           </div>
+          <FontFamilyField value={fontFamily} onCommit={actions.setTerminalFontFamily} />
         </div>
       </section>
 

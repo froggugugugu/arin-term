@@ -31,6 +31,7 @@
 | `ui.editorVim` | 真偽 | エディタの Vim のキー操作(M4.8。ADR-015 の 6)。真のときだけ書く。無い・真偽値でないときは偽(退避しない。版は 1 のまま)。「既定に戻す」(`reset_appearance`)では戻さない |
 | `ui.theme` | 文字列 | テーマの選び方(ADR-016)。`"light"`・`"dark"` のときだけ書く。無い・知らない値はシステム(OS に追従。退避しない。版は 1 のまま)。「既定に戻す」(`reset_appearance`)では戻さない |
 | `ui.terminalColorScheme` | 文字列 | ターミナルの配色(T56b。ADR-027 の 2)。`"always-dark"`(いつもダーク)のときだけ書く。無い・知らない値はテーマに合わせる(退避しない。版は 1 のまま)。「既定に戻す」では戻さない |
+| `ui.terminalFontFamily` | 文字列 | ターミナルとエディタの本文のフォントの名前(T56a。ADR-027 の 3)。名前があるときだけ書く。無い・文字列でない・検査(`layout::font_family`: 100 文字まで、表示できる文字だけ、引用符・`;`・`{}`・`()`・`,`・`/`・`\`・`<>`・`*` を含まない)を通らないときは既定(退避しない。版は 1 のまま)。前後の空白は除く。「既定に戻す」で消える |
 | `ui.checkUpdates` | 真偽 | 起動時に新しい版を GitHub の Releases に問い合わせるか(ADR-018)。既定は偽。真のときだけ書く。無い・真偽値でないときは偽(退避しない。版は 1 のまま) |
 | `ui.middleClickPaste` | 真偽 | ターミナルで選んだ文字を真ん中クリックで貼るか(ADR-020)。既定は真。偽のときだけ書く。無い・真偽値でないときは真(退避しない。版は 1 のまま) |
 | `ui.notifications` | 真偽 | アテンションで macOS 通知を出すか(T57f、ADR-026)。既定は偽。真のときだけ書く。無い・真偽値でないときは偽(退避しない。版は 1 のまま)。真にするのは通知の許可が取れたときだけ |
@@ -76,6 +77,7 @@ Rust から画面へ渡す状態の写し。画面は届いたもので丸ごと
 | `theme` | `ThemeMode` | `system`・`light`・`dark`(`ui.theme`。ADR-016) |
 | `terminalColorScheme` | `TerminalColorScheme` | `follow-theme`・`always-dark`(`ui.terminalColorScheme`。T56b) |
 | `terminalAppearance` | `Appearance` | ターミナルに使う外観 `light`・`dark`。配色の選び方と実際のアプリの外観(ウィンドウの外観を Rust が読む。保存しない)から Rust が決める。外観を読むまではダーク(T56b) |
+| `terminalFontFamily` | `string \| null` | フォントの名前(`ui.terminalFontFamily`。検査済み)。`null` は既定。切替は `set_terminal_font_family`(T56a) |
 | `checkUpdates` | 真偽 | 起動時に新しい版を確かめるか(`ui.checkUpdates`。ADR-018) |
 | `middleClickPaste` | 真偽 | 選択して真ん中クリックで貼り付けるか(`ui.middleClickPaste`。ADR-020) |
 | `notifications` | 真偽 | アテンションで macOS 通知を出すか(`ui.notifications`。T57f、ADR-026) |

@@ -40,7 +40,8 @@ const highlight = HighlightStyle.define([
 const theme = EditorView.theme({
   "&": { height: "100%", color: "var(--color-fg)", backgroundColor: "transparent" },
   "&.cm-focused": { outline: "none" },
-  ".cm-scroller": { fontFamily: "var(--font-family-mono)", lineHeight: "var(--md-line-height)" },
+  // 書体は設定のフォントの種類に追従する(T56a。--font-family-editor)
+  ".cm-scroller": { fontFamily: "var(--font-family-editor)", lineHeight: "var(--md-line-height)" },
   ".cm-content": { caretColor: "var(--color-fg)" },
   ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--color-fg)" },
   "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, ::selection": {

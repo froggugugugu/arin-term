@@ -355,6 +355,10 @@ const CHECKS: &[(&str, Check)] = &[
         "ターミナルの配色は外観と選び方で決まり_選び方だけ保存される",
         ターミナルの配色は外観と選び方で決まり_選び方だけ保存される,
     ),
+    (
+        "フォントの種類は検査を通ったものだけ写しと保存に載る",
+        フォントの種類は検査を通ったものだけ写しと保存に載る,
+    ),
     ("無いエディタの_id_は失敗する", 無いエディタの_id_は失敗する),
 ];
 
@@ -959,6 +963,36 @@ fn ターミナルの配色は外観と選び方で決まり_選び方だけ保�
     arin_lib::lifecycle::on_window_focus_changed(ctx.handle, false);
     assert!(
         wait_until(|| ctx.state_json()["ui"].get("terminalColorScheme").is_none()),
+        "既定を書いた: {}",
+        ctx.state_json()
+    );
+}
+
+/// 前提: `ui.terminalFontFamily` は無い(既定)。
+fn フォントの種類は検査を通ったものだけ写しと保存に載る(ctx: &Ctx<'_>) {
+    let family = || serde_json::to_value(ctx.snapshot()).unwrap()["terminalFontFamily"].clone();
+    assert_eq!(family(), json!(null));
+
+    ctx.call::<()>("set_terminal_font_family", json!({ "family": " SF Mono " }));
+    assert_eq!(family(), json!("SF Mono"));
+    arin_lib::lifecycle::on_window_focus_changed(ctx.handle, false);
+    assert!(
+        wait_until(|| ctx.state_json()["ui"]["terminalFontFamily"] == json!("SF Mono")),
+        "ui.terminalFontFamily が書かれない: {}",
+        ctx.state_json()
+    );
+
+    // 検査を通らない名前は理由を返し、何も変えない
+    let reason = ctx.call_err("set_terminal_font_family", json!({ "family": "a; b" }));
+    assert!(reason.contains("フォント名に使えない文字"), "{reason}");
+    assert_eq!(family(), json!("SF Mono"));
+
+    // 「既定に戻す」で既定に戻り、書かれなくなる
+    ctx.call::<()>("reset_appearance", json!({}));
+    assert_eq!(family(), json!(null));
+    arin_lib::lifecycle::on_window_focus_changed(ctx.handle, false);
+    assert!(
+        wait_until(|| ctx.state_json()["ui"].get("terminalFontFamily").is_none()),
         "既定を書いた: {}",
         ctx.state_json()
     );
