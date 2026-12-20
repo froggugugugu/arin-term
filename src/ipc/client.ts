@@ -185,6 +185,8 @@ export interface CommandMap {
   };
   /** 外から落とされた項目を、ツリーの外に落としたものとして扱う(フォルダだけを登録する。FR-001)。 */
   register_external_drop: { args: { token: number }; result: null };
+  /** 外から落とされた項目(番号 token)の預かりを捨てる(衝突の確認で中止した・使わないと決めた)。 */
+  discard_external_drop: { args: { token: number }; result: null };
   /** デスクトップとパス(T42d)。項目はルート基準の相対パス(ルートは空の文字列)。絶対パスも挿入する文字列も送らない。 */
   reveal_entry: { args: { projectId: ProjectId; path: RelPath }; result: FileOpOutcome };
   open_entry: { args: { projectId: ProjectId; path: RelPath }; result: FileOpOutcome };
@@ -546,6 +548,8 @@ export interface ArinIpc {
   ): Promise<FileOpOutcome>;
   /** 外から落とされた項目(番号 token)をツリーの外に落としたものとして扱う(フォルダだけを登録する)。 */
   registerExternalDrop(token: number): Promise<void>;
+  /** 外から落とされた項目(番号 token)の預かりを Rust に捨てさせる(衝突の確認で中止した・使わないと決めた)。 */
+  discardExternalDrop(token: number): Promise<void>;
   /*
    * デスクトップとパス(FR-015・FR-016・FR-018・FR-024)。応答は FileOpOutcome(done の select は常に null)。
    * notFound=項目が無い、notAllowed=ルートの外(リンク経由を含む)・ルート自体、failed=1 行の文言。絶対パスは届かない。
@@ -753,6 +757,7 @@ export function createIpc(transport: IpcTransport): ArinIpc {
     copyExternalDrop: (token, projectId, destDir, resolution) =>
       invoke("copy_external_drop", withResolution({ token, projectId, destDir }, resolution)),
     registerExternalDrop: (token) => done(invoke("register_external_drop", { token })),
+    discardExternalDrop: (token) => done(invoke("discard_external_drop", { token })),
     revealEntry: (projectId, path) => invoke("reveal_entry", { projectId, path }),
     openEntry: (projectId, path) => invoke("open_entry", { projectId, path }),
     listOpenWithApps: (projectId, path) => invoke("list_open_with_apps", { projectId, path }),

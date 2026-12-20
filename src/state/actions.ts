@@ -95,6 +95,7 @@ export type ActionsBackend = Pick<
   | "pasteEntries"
   | "copyExternalDrop"
   | "registerExternalDrop"
+  | "discardExternalDrop"
   | "revealEntry"
   | "openEntry"
   | "listOpenWithApps"
@@ -370,6 +371,11 @@ export function createActions({ ipc, ui, app, tree, treeController, reportError,
     }
   };
 
+  /** 外から落とした項目の預かりを Rust に捨てさせる(待たない)。 */
+  const discardExternalDrop = (token: number) => {
+    void run("落とした項目を片付けられなかった", () => ipc.discardExternalDrop(token));
+  };
+
   const remove = (id: ProjectId, confirmed: boolean) =>
     run("プロジェクトを一覧から削除できなかった", async () => {
       const outcome = await ipc.removeProject(id, confirmed);
@@ -434,6 +440,9 @@ export function createActions({ ipc, ui, app, tree, treeController, reportError,
         if (retry === undefined) notice(`「${outcome.name}」と同じ名前の項目があります`);
         else if (isShown(projectId)) {
           ui.getState().openTreeConflict({ request: retry, name: outcome.name, total: outcome.total });
+        } else if (retry.op === "externalDrop") {
+          // 確認を出せないので使わない。Rust の預かりを捨てる(ADR-028)。
+          discardExternalDrop(retry.token);
         }
         return;
       case "invalidName":
@@ -732,10 +741,14 @@ export function createActions({ ipc, ui, app, tree, treeController, reportError,
     cutEntries: (projectId, paths) =>
       runSimple("切り取れなかった", projectId, paths[0] ?? "", [], () => ipc.cutEntries(projectId, paths)),
     pasteEntries: (projectId, destDir) => runRetryable({ op: "paste", projectId, destDir }),
-    dropExternal: (token, target) =>
-      target === null
+    dropExternal: (token, target) => {
+      // 新しいドロップで Rust は前の預かりを捨てている。前のドロップの衝突の確認が残っていれば閉じる
+      // (古い番号のまま選べる状態にしない)。
+      if (ui.getState().treeConflict?.request.op === "externalDrop") ui.getState().closeTreeConflict();
+      return target === null
         ? run("落としたフォルダを登録できなかった", () => ipc.registerExternalDrop(token))
-        : runRetryable({ op: "externalDrop", projectId: target.projectId, destDir: target.destDir, token }),
+        : runRetryable({ op: "externalDrop", projectId: target.projectId, destDir: target.destDir, token });
+    },
     resolveConflict: async (resolution) => {
       const pending = ui.getState().treeConflict;
       if (pending === null) return;
@@ -744,9 +757,12 @@ export function createActions({ ipc, ui, app, tree, treeController, reportError,
       await continueBatch(pending.request);
     },
     cancelConflict: () => {
+      const request = ui.getState().treeConflict?.request;
       // 中止は、まとめて落とした残りも実行しない。
-      if (batch !== null && batch.after === ui.getState().treeConflict?.request) batch = null;
+      if (batch !== null && batch.after === request) batch = null;
       ui.getState().closeTreeConflict();
+      // 外から落とした項目の中止は、Rust の預かりを捨てる(同じ番号で後から写させない。ADR-028)。
+      if (request?.op === "externalDrop") discardExternalDrop(request.token);
     },
     revealEntry: (projectId, path) =>
       runSimple("Finder で表示できなかった", projectId, path, [], () => ipc.revealEntry(projectId, path)),

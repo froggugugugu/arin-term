@@ -10,7 +10,7 @@
 use arin_core::fileops::{ConflictResolution, FileOpOutcome, NewEntryKind};
 use arin_core::paths::RelPath;
 use arin_core::project::ProjectId;
-use tauri::{AppHandle, Manager, Runtime};
+use tauri::{AppHandle, Manager, Runtime, State};
 
 use crate::external_drop::ExternalDrops;
 use crate::fileops::FileOps;
@@ -162,6 +162,13 @@ pub async fn copy_external_drop<R: Runtime>(
         )
     })
     .await
+}
+
+/// 外から落とされた項目(番号 `token`)の預かりを捨てる(衝突の確認で中止した・画面が使わないと決めた)。
+/// 違う番号なら何もしない。引数は番号だけ。
+#[tauri::command]
+pub fn discard_external_drop(drops: State<'_, ExternalDrops>, token: u32) {
+    drops.discard(token);
 }
 
 /// 外から落とされた項目(番号 `token`)を、ツリーの外に落としたものとして扱う: フォルダだけを登録する

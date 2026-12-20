@@ -11,6 +11,8 @@
 //!
 //! 預かるのは最後のドロップ 1 回分だけ(新しいドロップで前のものは捨てる)。登録は 1 回で捨て、コピーは衝突の
 //! 確認のあいだだけ残し、済んだ・失敗したら捨てる(同じ番号で 2 回写さない)。中身はメモリだけで保存しない。
+//! 衝突のあとの呼び直しは、最初の呼び出しと同じプロジェクト・同じ置く先(実パス。`ExternalDrop::skip_for`)だけ受ける。
+//! 写しているあいだは同じ番号の次の呼び出しを受けない。衝突の確認で中止したら、画面が `discard_external_drop` で捨てる。
 
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -18,6 +20,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use arin_core::fileops::FileOpOutcome;
 use arin_core::fileops::clipboard::PasteReport;
 use arin_core::fileops::external_drop::{ExternalDragEvent, ExternalDrop};
+use arin_core::project::ProjectId;
 
 /// 外からのドロップの預かり。Tauri の管理状態に登録する。
 #[derive(Debug, Default)]
@@ -31,8 +34,18 @@ struct Inner {
     dragging: bool,
     /// 最後に渡した番号。
     last_token: u32,
-    /// 預かっているドロップ(番号と中身)。
-    pending: Option<(u32, ExternalDrop)>,
+    /// 預かっているドロップ。
+    pending: Option<Pending>,
+}
+
+#[derive(Debug)]
+struct Pending {
+    token: u32,
+    drop: ExternalDrop,
+    /// 衝突を返したコピーのプロジェクト(以後の呼び直しはこのプロジェクトだけ)。
+    project: Option<ProjectId>,
+    /// 写している最中か(そのあいだは同じ番号を受けない)。
+    busy: bool,
 }
 
 impl ExternalDrops {
@@ -73,43 +86,69 @@ impl ExternalDrops {
         inner.last_token = inner.last_token.wrapping_add(1);
         let token = inner.last_token;
         let count = u32::try_from(paths.len()).unwrap_or(u32::MAX);
-        inner.pending = Some((token, ExternalDrop::new(paths)));
+        inner.pending = Some(Pending {
+            token,
+            drop: ExternalDrop::new(paths),
+            project: None,
+            busy: false,
+        });
         Some(ExternalDragEvent::Drop { token, count, x, y })
     }
 
-    /// 番号 `token` のドロップを登録のために取り出す(取り出したら捨てる)。違う番号なら `None`。
+    /// 番号 `token` のドロップを登録のために取り出す(取り出したら捨てる)。違う番号・写している最中なら `None`。
     pub fn take(&self, token: u32) -> Option<Vec<PathBuf>> {
         let mut inner = self.lock();
         match &inner.pending {
-            Some((pending, _)) if *pending == token => {
-                inner.pending.take().map(|(_, drop)| drop.paths().to_vec())
-            }
+            Some(pending) if pending.token == token && !pending.busy => inner
+                .pending
+                .take()
+                .map(|pending| pending.drop.paths().to_vec()),
             _ => None,
         }
     }
 
-    /// 番号 `token` のドロップの写し(コピーのあいだロックを持たないため)。違う番号なら `None`。
+    /// 番号 `token` のドロップをプロジェクト `project` へ写し始める。写しの中身を返し(コピーのあいだロックを
+    /// 持たないため)、`settle` まで同じ番号を受けない。違う番号・写している最中・衝突のあとに別のプロジェクトなら `None`。
     #[must_use]
-    pub fn get(&self, token: u32) -> Option<ExternalDrop> {
-        match &self.lock().pending {
-            Some((pending, drop)) if *pending == token => Some(drop.clone()),
-            _ => None,
+    pub fn begin_copy(&self, token: u32, project: &ProjectId) -> Option<ExternalDrop> {
+        let mut inner = self.lock();
+        let pending = inner.pending.as_mut()?;
+        if pending.token != token
+            || pending.busy
+            || pending
+                .project
+                .as_ref()
+                .is_some_and(|bound| bound != project)
+        {
+            return None;
         }
+        pending.busy = true;
+        Some(pending.drop.clone())
     }
 
-    /// コピーの結果を映す。衝突なら置き終えた数を覚えて残し(対処を付けた呼び直しのため)、ほかは捨てる。
-    /// そのあいだに新しいドロップがあれば(番号が違えば)何もしない。
-    pub fn settle(&self, token: u32, report: &PasteReport) {
+    /// `begin_copy` で始めたコピーの結果を映す。衝突なら置く先・置き終えた数・プロジェクトを覚えて残し(対処を付けた
+    /// 呼び直しのため)、ほかは捨てる。そのあいだに新しいドロップがあれば・捨てられていれば何もしない。
+    pub fn settle(&self, token: u32, project: &ProjectId, report: &PasteReport) {
         let mut inner = self.lock();
-        let Some((pending, drop)) = inner.pending.as_mut() else {
+        let Some(pending) = inner.pending.as_mut() else {
             return;
         };
-        if *pending != token {
+        if pending.token != token {
             return;
         }
         if matches!(report.outcome, FileOpOutcome::Conflict { .. }) {
-            drop.settle(report);
+            pending.drop.settle(report);
+            pending.project = Some(project.clone());
+            pending.busy = false;
         } else {
+            inner.pending = None;
+        }
+    }
+
+    /// 番号 `token` のドロップを捨てる(衝突の確認で中止した・画面が使わないと決めた)。違う番号なら何もしない。
+    pub fn discard(&self, token: u32) {
+        let mut inner = self.lock();
+        if inner.pending.as_ref().is_some_and(|p| p.token == token) {
             inner.pending = None;
         }
     }
@@ -163,11 +202,12 @@ mod tests {
         );
     }
 
-    #[test]
-    fn コピーは衝突のあいだだけ残し済んだら捨てる() {
-        let drops = ExternalDrops::new();
-        drops.on_drop(paths(&["/a"]), 0.0, 0.0);
-        let conflict = PasteReport {
+    fn project(n: u8) -> ProjectId {
+        ProjectId::from_random_bytes([n; 16])
+    }
+
+    fn conflict() -> PasteReport {
+        PasteReport {
             outcome: FileOpOutcome::Conflict {
                 name: "a".into(),
                 total: 1,
@@ -175,13 +215,63 @@ mod tests {
             done: 0,
             dest: Some(PathBuf::from("/root")),
             source_gone: false,
-        };
-        drops.settle(1, &conflict);
-        assert!(drops.get(1).is_some());
+        }
+    }
+
+    #[test]
+    fn コピーは衝突のあいだだけ残し済んだら捨てる() {
+        let drops = ExternalDrops::new();
+        drops.on_drop(paths(&["/a"]), 0.0, 0.0);
+        assert!(drops.begin_copy(1, &project(1)).is_some());
+        drops.settle(1, &project(1), &conflict());
+        assert!(drops.begin_copy(1, &project(1)).is_some());
         drops.settle(
             1,
+            &project(1),
             &PasteReport::nothing(FileOpOutcome::Done { select: None }),
         );
-        assert!(drops.get(1).is_none());
+        assert!(
+            drops.begin_copy(1, &project(1)).is_none(),
+            "済んだ番号は使えない"
+        );
+    }
+
+    #[test]
+    fn 衝突のあとの呼び直しは同じプロジェクトだけ受ける() {
+        let drops = ExternalDrops::new();
+        drops.on_drop(paths(&["/a"]), 0.0, 0.0);
+        assert!(drops.begin_copy(1, &project(1)).is_some());
+        drops.settle(1, &project(1), &conflict());
+        assert!(
+            drops.begin_copy(1, &project(2)).is_none(),
+            "別のプロジェクト"
+        );
+        assert!(drops.begin_copy(1, &project(1)).is_some());
+    }
+
+    #[test]
+    fn 写しているあいだは同じ番号でもう一度写せない() {
+        let drops = ExternalDrops::new();
+        drops.on_drop(paths(&["/a"]), 0.0, 0.0);
+        assert!(drops.begin_copy(1, &project(1)).is_some());
+        assert!(drops.begin_copy(1, &project(1)).is_none());
+        assert_eq!(drops.take(1), None, "写しているあいだは登録にも使えない");
+    }
+
+    #[test]
+    fn 捨てる口は同じ番号の預かりだけを捨てる() {
+        let drops = ExternalDrops::new();
+        drops.on_drop(paths(&["/a"]), 0.0, 0.0);
+        drops.begin_copy(1, &project(1));
+        drops.settle(1, &project(1), &conflict());
+        drops.discard(2);
+        assert!(
+            drops.begin_copy(1, &project(1)).is_some(),
+            "違う番号では捨てない"
+        );
+        drops.settle(1, &project(1), &conflict());
+        drops.discard(1);
+        assert!(drops.begin_copy(1, &project(1)).is_none());
+        assert_eq!(drops.take(1), None);
     }
 }

@@ -200,6 +200,7 @@ export function createFakeIpc(handlers: Partial<FakeHandlers> = {}): FakeIpc {
     list_open_with_apps: () => [],
     open_entry_with: () => ({ kind: "done", select: null }),
     register_external_drop: () => null,
+    discard_external_drop: () => null,
     reveal_entry: () => ({ kind: "done", select: null }),
     open_entry: () => ({ kind: "done", select: null }),
     copy_entry_path: () => ({ kind: "done", select: null }),

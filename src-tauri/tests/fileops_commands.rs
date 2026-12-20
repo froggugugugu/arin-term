@@ -1454,6 +1454,107 @@ fn 外から落とした項目は番号で預かりツリーへはコピーだ�
         json!({ "token": token, "projectId": id, "destDir": "docs", "resolution": "keepBoth" }),
     );
     assert_eq!(outcome, done(Some("docs/dropped 2.txt")));
+    // 済んだ番号はもう使えない。
+    let outcome = op(
+        handle,
+        window,
+        ctx,
+        "copy_external_drop",
+        json!({ "token": token, "projectId": id, "destDir": "docs", "resolution": "keepBoth" }),
+    );
+    assert!(
+        matches!(outcome, FileOpOutcome::Failed { .. }),
+        "{outcome:?}"
+    );
+    assert!(!alpha.join("docs/dropped 3.txt").exists());
+
+    // 衝突のあとの呼び直しは最初の置く先でだけ受ける(同じ預かりを別の場所へ写させない)。
+    fs::write(alpha.join("dropped.txt"), "ルートの既存").expect("作れなかった");
+    drag(tauri::DragDropEvent::Drop {
+        paths: vec![finder.join("dropped.txt")],
+        position: tauri::PhysicalPosition::new(0.0, 0.0),
+    });
+    let token = token + 1;
+    let first = json!({ "token": token, "projectId": id, "destDir": "docs" });
+    assert!(matches!(
+        op(handle, window, ctx, "copy_external_drop", first),
+        FileOpOutcome::Conflict { .. }
+    ));
+    let outcome = op(
+        handle,
+        window,
+        ctx,
+        "copy_external_drop",
+        json!({ "token": token, "projectId": id, "destDir": "", "resolution": "keepBoth" }),
+    );
+    assert!(
+        matches!(outcome, FileOpOutcome::Failed { .. }),
+        "{outcome:?}"
+    );
+    assert!(!alpha.join("dropped 2.txt").exists(), "別の置く先へ写した");
+    fs::remove_file(alpha.join("dropped.txt")).expect("消せなかった");
+
+    // 衝突の確認で中止したら、画面が番号だけで預かりを捨てる。捨てた番号では写さない。
+    drag(tauri::DragDropEvent::Drop {
+        paths: vec![finder.join("dropped.txt")],
+        position: tauri::PhysicalPosition::new(0.0, 0.0),
+    });
+    let token = token + 1;
+    assert!(matches!(
+        op(
+            handle,
+            window,
+            ctx,
+            "copy_external_drop",
+            json!({ "token": token, "projectId": id, "destDir": "docs" })
+        ),
+        FileOpOutcome::Conflict { .. }
+    ));
+    call(
+        handle,
+        window,
+        "discard_external_drop",
+        json!({ "token": token }),
+    )
+    .expect("discard_external_drop が失敗した");
+    let outcome = op(
+        handle,
+        window,
+        ctx,
+        "copy_external_drop",
+        json!({ "token": token, "projectId": id, "destDir": "docs", "resolution": "keepBoth" }),
+    );
+    assert!(
+        matches!(outcome, FileOpOutcome::Failed { .. }),
+        "{outcome:?}"
+    );
+    assert!(!alpha.join("docs/dropped 3.txt").exists());
+
+    // フォルダの中に名前付きパイプがある木は、止まらずに全体を拒む(パイプを読みに行かない。作りかけを残さない)。
+    let (fifo_tree, _) = ctx.folder("finder-fifo");
+    fs::write(fifo_tree.join("a.txt"), "a").expect("作れなかった");
+    let made = std::process::Command::new("/usr/bin/mkfifo")
+        .arg(fifo_tree.join("pipe"))
+        .status()
+        .expect("mkfifo を起動できなかった");
+    assert!(made.success(), "名前付きパイプを作れなかった");
+    drag(tauri::DragDropEvent::Drop {
+        paths: vec![fifo_tree.clone()],
+        position: tauri::PhysicalPosition::new(0.0, 0.0),
+    });
+    let token = token + 1;
+    let outcome = op(
+        handle,
+        window,
+        ctx,
+        "copy_external_drop",
+        json!({ "token": token, "projectId": id, "destDir": "docs" }),
+    );
+    assert!(
+        matches!(outcome, FileOpOutcome::Failed { .. }),
+        "{outcome:?}"
+    );
+    assert!(!alpha.join("docs/finder-fifo").exists(), "作りかけを残した");
 
     // 置き先は範囲の検査を通す(ルートの外へは置かない)。
     drag(tauri::DragDropEvent::Drop {

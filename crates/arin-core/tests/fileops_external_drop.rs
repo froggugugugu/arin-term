@@ -117,6 +117,46 @@ fn 同じ名前があれば何も写さずに件数付きの衝突を返し対�
 }
 
 #[test]
+fn 衝突のあとの呼び直しは最初の置く先でだけ受ける() {
+    let fs = sample().file("/x/app/src/a.md");
+    let service = FileOperationService::new(&fs);
+    let mut drop = drop_of(&["/Users/me/Desktop/a.md"]);
+
+    let report = service.copy_external_drop(&drop, root(), &rel("docs"), None);
+    assert!(
+        matches!(report.outcome, FileOpOutcome::Conflict { .. }),
+        "{report:?}"
+    );
+    drop.settle(&report);
+    // 1 項目は写そうとして衝突を知る(偽のファイルシステムはその試みも記録する)。
+    let before = fs.mutations();
+
+    // 別の置く先(src。ここにも同じ名前がある)へ同じ預かりを写させない。
+    for resolution in [None, Some(ConflictResolution::KeepBoth)] {
+        let report = service.copy_external_drop(&drop, root(), &rel("src"), resolution);
+        assert!(
+            matches!(report.outcome, FileOpOutcome::Failed { .. }),
+            "{report:?}"
+        );
+    }
+    let report = service.copy_external_drop(&drop, root(), &rel(""), None);
+    assert!(
+        matches!(report.outcome, FileOpOutcome::Failed { .. }),
+        "{report:?}"
+    );
+    assert_eq!(fs.mutations(), before, "別の置く先へ写した");
+
+    // 最初の置く先なら受ける。
+    let report = service.copy_external_drop(
+        &drop,
+        root(),
+        &rel("docs"),
+        Some(ConflictResolution::KeepBoth),
+    );
+    assert_eq!(report.outcome, done("docs/a 2.md"));
+}
+
+#[test]
 fn 置き換えは既存をゴミ箱に入れてから写す() {
     let fs = sample();
     let service = FileOperationService::new(&fs);
@@ -154,11 +194,11 @@ fn 途中で衝突したら置き終えた項目を呼び直しで飛ばす() {
     );
     assert_eq!(report.done, 1);
     drop.settle(&report);
-    assert_eq!(drop.skip_for(Path::new("/x/app/src")), 1);
+    assert_eq!(drop.skip_for(Path::new("/x/app/src")), Some(1));
     assert_eq!(
         drop.skip_for(Path::new("/x/app/docs")),
-        0,
-        "違う置く先では飛ばさない"
+        None,
+        "違う置く先では受けない"
     );
 
     let report = service.copy_external_drop(

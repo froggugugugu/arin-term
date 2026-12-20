@@ -372,7 +372,7 @@ impl<'a> FileOperationService<'a> {
         self.place_all(
             mode,
             &sources,
-            &|dest| plan.skip_for(dest),
+            &|dest| Some(plan.skip_for(dest)),
             dest_root,
             dest_dir,
             resolution,
@@ -417,12 +417,13 @@ impl<'a> FileOperationService<'a> {
     }
 
     /// 検査の前の元を、フォルダ `dest_dir` の中へ順に移す・写す(ペーストと外からのドロップで共通)。
-    /// `skip_for` は置く先の実パスから、先頭から飛ばす数(呼び直しで置き終えた項目)を返す。
+    /// `skip_for` は置く先の実パスから、先頭から飛ばす数(呼び直しで置き終えた項目)を返す。`None` はその置く先へは
+    /// 置かない(外からのドロップの衝突のあとの、最初と違う置く先への呼び直し)。
     fn place_all(
         &self,
         mode: Transfer,
         sources: &Sources<'_>,
-        skip_for: &dyn Fn(&Path) -> usize,
+        skip_for: &dyn Fn(&Path) -> Option<usize>,
         dest_root: &Path,
         dest_dir: &RelPath,
         resolution: Option<ConflictResolution>,
@@ -432,7 +433,11 @@ impl<'a> FileOperationService<'a> {
             Ok(folder) => folder,
             Err(error) => return PasteReport::nothing(error.into()),
         };
-        let skip = skip_for(&folder.real);
+        let Some(skip) = skip_for(&folder.real) else {
+            return PasteReport::nothing(failed(
+                "落とした項目は最初に落とした場所にだけコピーできます。もう一度落としてください",
+            ));
+        };
         let report = |outcome, placed: usize| PasteReport {
             outcome,
             done: skip + placed,

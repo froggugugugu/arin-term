@@ -78,16 +78,18 @@ impl ExternalDrop {
         &self.paths
     }
 
-    /// 呼び直しで、置く先 `dest`(実パス)のときに飛ばす先頭の数(違う置く先なら 0)。
+    /// 置く先 `dest`(実パス)で写すときに飛ばす先頭の数。衝突のあとの呼び直しは、最初の呼び出しの置く先と同じときだけ
+    /// 受け(置き終えた数を飛ばす)、違う置く先なら `None`(同じ預かりを別の場所へ写させない)。まだ衝突していなければ 0。
     #[must_use]
-    pub fn skip_for(&self, dest: &Path) -> usize {
+    pub fn skip_for(&self, dest: &Path) -> Option<usize> {
         match &self.progress {
-            Some((done_dest, done)) if done_dest == dest => (*done).min(self.paths.len()),
-            _ => 0,
+            None => Some(0),
+            Some((done_dest, done)) if done_dest == dest => Some((*done).min(self.paths.len())),
+            Some(_) => None,
         }
     }
 
-    /// 置いた結果を映す。置き終えた数を覚える(置く先が分からなければ忘れる)。
+    /// 衝突の結果を映す。置く先と置き終えた数を覚える(以後の呼び直しはこの置く先だけ。置く先が分からなければ忘れる)。
     pub fn settle(&mut self, report: &PasteReport) {
         self.progress = report.dest.clone().map(|dest| (dest, report.done));
     }

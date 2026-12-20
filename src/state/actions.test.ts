@@ -1361,6 +1361,50 @@ describe("actions(外から落とした項目。T60a。ADR-028)", () => {
     expect(t.errors).toEqual([]);
   });
 
+  it("衝突の確認で中止したら番号だけを付けて預かりを捨てる", async () => {
+    const t = await treeSetup({ copy_external_drop: () => conflict("a.ts") });
+    await t.actions.dropExternal(7, { projectId: "p1", destDir: "src" });
+
+    t.actions.cancelConflict();
+
+    expect(t.ui.getState().treeConflict).toBeNull();
+    expect(t.ops()).toEqual([
+      { command: "copy_external_drop", args: { token: 7, projectId: "p1", destDir: "src" } },
+      { command: "discard_external_drop", args: { token: 7 } },
+    ]);
+  });
+
+  it("ほかの操作の衝突の確認を中止しても預かりの捨てる口は呼ばない", async () => {
+    const t = await treeSetup({ rename_entry: () => conflict("b.ts") });
+    await t.actions.renameEntry("p1", "src/a.ts", "b.ts");
+
+    t.actions.cancelConflict();
+
+    expect(t.ops().map((c) => c.command)).toEqual(["rename_entry"]);
+  });
+
+  it("衝突しても確認を出せない(表示中のツリーでない)なら預かりを捨てる", async () => {
+    const t = await treeSetup({ copy_external_drop: () => conflict("a.ts") });
+
+    await t.actions.dropExternal(4, { projectId: "p2", destDir: "" });
+
+    expect(t.ui.getState().treeConflict).toBeNull();
+    expect(t.ops()).toEqual([
+      { command: "copy_external_drop", args: { token: 4, projectId: "p2", destDir: "" } },
+      { command: "discard_external_drop", args: { token: 4 } },
+    ]);
+  });
+
+  it("衝突の確認を出したまま次のドロップが来たら古い番号の確認を閉じる", async () => {
+    const t = await treeSetup({ copy_external_drop: () => conflict("a.ts") });
+    await t.actions.dropExternal(7, { projectId: "p1", destDir: "src" });
+
+    await t.actions.dropExternal(8, null);
+
+    expect(t.ui.getState().treeConflict).toBeNull();
+    expect(t.ops().map((c) => c.command)).toEqual(["copy_external_drop", "register_external_drop"]);
+  });
+
   it("ツリーの外に落とすと番号だけを付けて登録を呼ぶ(今までどおりフォルダの登録)", async () => {
     const t = await treeSetup();
 

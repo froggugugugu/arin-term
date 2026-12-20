@@ -211,7 +211,8 @@ impl FileOps {
     }
 
     /// 外から落とされた項目(番号 `token` で預かったもの)を、フォルダ `dest_dir` の中へ写す(T60a。ADR-028)。
-    /// 必ずコピーで、元には触れない。預かりが無い(別のドロップで捨てた・済んだ)ときは何もせずに失敗を返す。
+    /// 必ずコピーで、元には触れない。預かりが無い(別のドロップで捨てた・済んだ・中止で捨てた)・写している最中・
+    /// 衝突のあとに最初と違うプロジェクトや置く先へ呼び直したときは、何も写さずに失敗を返す(違う置く先なら預かりも捨てる)。
     /// コピーのあいだ預かりのロックは持たない(長くかかりうる。そのあいだの新しいドロップを止めない)。
     ///
     /// # Errors
@@ -225,17 +226,17 @@ impl FileOps {
         dest_dir: &RelPath,
         resolution: Option<ConflictResolution>,
     ) -> Result<FileOpOutcome, String> {
-        let Some(drop) = drops.get(token) else {
+        let Some(root) = self.root(id)? else {
+            return Ok(FileOpOutcome::NotFound);
+        };
+        let Some(drop) = drops.begin_copy(token, id) else {
             return Ok(FileOpOutcome::Failed {
                 message: "落とした項目をもう扱えません。もう一度落としてください".to_owned(),
             });
         };
-        let Some(root) = self.root(id)? else {
-            return Ok(FileOpOutcome::NotFound);
-        };
         let service = FileOperationService::new(self.fs.as_ref());
         let report = service.copy_external_drop(&drop, &root, dest_dir, resolution);
-        drops.settle(token, &report);
+        drops.settle(token, id, &report);
         Ok(report.outcome)
     }
 
