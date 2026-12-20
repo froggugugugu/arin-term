@@ -41,12 +41,12 @@ npm run licenses:check # THIRD_PARTY_LICENSES.md が依存と合っているか�
 
 | カテゴリ | 技術 |
 | -------- | ---- |
-| アプリ基盤 | Tauri 2.12.5(Rust 1.98.1、edition 2024) |
-| 画面 | React 19.3.1、zustand 5.1.0(vanilla ストア)、Vite 8.4.1、TypeScript 6.0.3 |
+| アプリ基盤 | Tauri 2.13.0(tauri-build 2.8.0、muda 0.22.1。Rust 1.98.1、edition 2024) |
+| 画面 | React 19.3.1、zustand 5.1.0(vanilla ストア)、Vite 8.4.1、TypeScript 7.0.2 |
 | ターミナル | @xterm/xterm 6.0.0(DOM 描画。addon-fit 0.11.0、addon-unicode11 0.9.0、addon-search 0.16.0(⌘F の検索。T61a))、portable-pty 0.9.0 |
 | Markdown エディタ(`src/editor/codemirror/` だけ) | codemirror 6.0.2、@codemirror/autocomplete 6.20.4・state 6.7.6・view 6.44.2・lang-markdown 6.5.3・language 6.13.1・commands 6.11.2・search 6.7.3、@lezer/markdown 1.8.3・highlight 1.2.5・common 1.5.7、@replit/codemirror-vim 6.4.0(推移的な @codemirror/lint は `overrides` で 6.9.7。ADR-015) |
 | Markdown のプレビューの図(`src/editor/mermaid/` だけ) | mermaid 12.4.1(推移的な dompurify は 3.5.1、cytoscape は 3.34.4 に `overrides` で固定。ADR-017) |
-| ファイルの監視 | notify 8.2.1(FSEvents) |
+| ファイルの監視 | notify 9.0.0(FSEvents) |
 | 設定ファイルの解析(`arin-platform` だけ) | toml 1.2.1(`default-features = false`、`std`・`parse`。Tauri と同じ版。公開から 2 週間未満の例外を本人が認めた。ADR-012) |
 | macOS の API(`arin-platform` だけ) | objc2 0.6.5、objc2-foundation 0.3.2、objc2-app-kit 0.3.2、libc 0.2.191、base64 0.23.1(どれも Tauri と同じ版。ADR-009)、objc2-user-notifications 0.3.2・block2 0.6.2(アテンションの macOS 通知。どちらも Cargo.lock に同じ版が載っていた。ADR-026) |
 | フックの検査 | @biomejs/biome 2.6.10(`useExhaustiveDependencies`・`useHookAtTopLevel` だけ。ADR-008) |

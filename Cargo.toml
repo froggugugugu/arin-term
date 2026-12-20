@@ -18,11 +18,13 @@ thiserror = "=2.0.21"
 # Rust の型から TypeScript の型を生成する(ADR-006)。12.0.1 は 2026-01-31 公開。
 # 既定の機能は serde の属性(rename_all など)を読む serde-compat だけ。日付やフォーマッタなどの機能は入れない。
 ts-rs = { version = "=12.0.1", default-features = false, features = ["serde-compat"] }
-# Tauri の本体とビルド補助。npm 側の @tauri-apps/cli・@tauri-apps/api 2.12.4 と同じ系列。
+# Tauri の本体とビルド補助。npm 側の @tauri-apps/cli・@tauri-apps/api 2.13.0 と同じ系列。
+# 2.13.0 は 2026-11-28 公開(2.13.1 は 2 週間未満のため避けた)。tauri-runtime・tauri-runtime-wry 2.13.0、
+# tauri-utils 2.11.0、tauri-macros・tauri-codegen 2.8.0 も Cargo.lock で同じ日の版に止めている(~ の範囲で上がりうる)。
 # 機能は既定のまま。ネットワークに出られるプラグイン(HTTP、updater、shell など)は入れない(NFR-008)。
 # 新しい版の確認だけは例外で、/usr/bin/curl を arin-platform の release/ から起動する(ADR-018)。
-tauri = { version = "=2.12.5" }
-tauri-build = { version = "=2.7.4" }
+tauri = { version = "=2.13.0" }
+tauri-build = { version = "=2.8.0" }
 # PTY を開いてシェルを起動する(ADR-004)。使うのは arin-platform/src/pty/ だけ。0.9.0 は 2025-02 公開。
 portable-pty = "=0.9.0"
 # macOS のブックマーク(NSURL)を作って解決する(FR-007、設計書 §1.4 #12)。使うのは arin-platform/src/bookmark/ だけ。
@@ -53,9 +55,9 @@ objc2-user-notifications = { version = "=0.3.2", default-features = false, featu
 # 通知の許可の答えを受ける Objective-C のブロック(T57f)。Tauri(wry・objc2-app-kit)がすでに同じ版で使っている。
 block2 = { version = "=0.6.2", default-features = false, features = ["std"] }
 # ツリーのファイル監視(FSEvents。FR-014、PRD C7、ADR-007)。使うのは arin-platform/src/watch/ だけ。
-# 8.2.1 は 2026-10-25 公開(8.2.2 は 2026-11-08 公開で 2 週間未満のため避けた)。CC0-1.0。
+# 9.0.0 は 2026-11-21 公開(Dependabot の #27 で 8.2.1 から上げた)。CC0-1.0。
 # 既定の feature は macos_fsevent だけ。kqueue・crossbeam-channel などは入れない。
-# 推移的な notify-types は Cargo.lock で 2.1.0(2026-01-25 公開)に止めている(2.3.0 は 2 週間未満)。
+# 推移的な notify-types は Cargo.lock で 2.3.1(2026-11-15 公開)。
 notify = { version = "=9.0.0", default-features = false, features = ["macos_fsevent"] }
 # 設定ファイル(settings.toml)の TOML の解析(ADR-012 の 2・4、計画書 T65a)。使うのは arin-platform/src/storage/ だけ。
 # 1.2.1+spec-1.1.0 は 2026-11-06 公開(2 週間未満だが、tauri-utils がすでに同じ版を使っているため本人が例外を認めた。
