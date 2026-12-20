@@ -8,6 +8,7 @@
 import type { ClipboardFocus } from "../../logic/keys/clipboard";
 import type { ShortcutCommandId, ShortcutTable } from "../../logic/keys/shortcutTable";
 import {
+  type OpenWithMenuState,
   type TreeMenuCommand,
   type TreeMenuContext,
   type TreeMenuTarget,
@@ -26,6 +27,7 @@ export type TreeMenuActions = Pick<
   Actions,
   | "openEntry"
   | "openEntryExternally"
+  | "openEntryWith"
   | "expandDir"
   | "revealEntry"
   | "insertEntryPath"
@@ -62,8 +64,15 @@ export function treeMenuContextOf(
   shortcuts: ShortcutTable,
   /** 複数の選択の中の行が相手のときの、選んでいる項目(selectors の multiSelectionPaths)。1 つが相手なら null。 */
   selectedPaths: readonly string[] | null = null,
+  /** 「このアプリケーションで開く」の候補の状態(T59f。メニューを開いたときだけ。ショートカットでは渡さない)。 */
+  openWith?: OpenWithMenuState,
 ): TreeMenuContext {
-  const base = { hasTab: project.activeTerminalId !== null, showHidden: project.showHidden, shortcuts };
+  const base = {
+    hasTab: project.activeTerminalId !== null,
+    showHidden: project.showHidden,
+    shortcuts,
+    ...(openWith === undefined ? {} : { openWith }),
+  };
   return selectedPaths === null ? { ...base, multiple: false } : { ...base, multiple: true, selectedPaths };
 }
 
@@ -92,6 +101,10 @@ export function runTreeMenuCommand(
       return Promise.resolve();
     case "open-external":
       return actions.openEntryExternally(projectId, command.path);
+    case "open-with":
+      return actions.openEntryWith(projectId, command.path, command.appId);
+    case "none":
+      return Promise.resolve();
     case "reveal":
       return actions.revealEntry(projectId, command.path);
     case "insert-path":

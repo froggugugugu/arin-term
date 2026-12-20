@@ -27,7 +27,7 @@ use std::time::{Duration, Instant};
 use arin_core::fileops::{FileOpOutcome, NotAllowedReason};
 use arin_core::notification::NotificationContent;
 use arin_core::paths::shell::escape_shell_word;
-use arin_core::ports::desktop::{DesktopError, DesktopPort};
+use arin_core::ports::desktop::{AppCandidate, DesktopError, DesktopPort};
 use arin_core::ports::notification::{NotificationError, NotificationPort, RejectionReport};
 use arin_core::ports::pasteboard::PasteboardPort;
 use arin_core::ports::release::{ReleaseFetchError, ReleasePort};
@@ -211,6 +211,10 @@ enum DesktopCall {
     Open(PathBuf),
     Page(String),
     Url(String),
+    /// 候補の問い合わせ(T59f)。
+    Apps(PathBuf),
+    /// アプリで開く(T59f。ファイル、アプリ)。
+    OpenWith(PathBuf, PathBuf),
 }
 
 /// Finder もアプリも開かず、頼まれたパスと呼ばれたスレッドを記録する。`fail` を入れると次の 1 回をその失敗にする。
@@ -219,6 +223,8 @@ struct FakeDesktop {
     calls: Mutex<Vec<DesktopCall>>,
     threads: Mutex<Vec<ThreadId>>,
     fail: Mutex<Option<DesktopError>>,
+    /// 問い合わせに返す候補(T59f)。
+    apps: Mutex<Vec<AppCandidate>>,
 }
 
 impl FakeDesktop {
@@ -253,6 +259,15 @@ impl DesktopPort for FakeDesktop {
 
     fn open_web_url(&self, url: &str) -> Result<(), DesktopError> {
         self.record(DesktopCall::Url(url.to_owned()))
+    }
+
+    fn applications_for(&self, path: &Path) -> Result<Vec<AppCandidate>, DesktopError> {
+        lock(&self.calls).push(DesktopCall::Apps(path.to_path_buf()));
+        Ok(lock(&self.apps).clone())
+    }
+
+    fn open_with_application(&self, path: &Path, app: &Path) -> Result<(), DesktopError> {
+        self.record(DesktopCall::OpenWith(path.to_path_buf(), app.to_path_buf()))
     }
 }
 
@@ -1036,6 +1051,156 @@ fn finder_で表示と開くは偽のポートに正しいパスで届く(
     assert_eq!(outcome, FileOpOutcome::NotFound);
 }
 
+fn candidate(app: &str, name: &str, is_default: bool) -> AppCandidate {
+    AppCandidate {
+        app: PathBuf::from(app),
+        name: name.to_owned(),
+        is_default,
+    }
+}
+
+/// `list_open_with_apps` の応答(表示名と番号)。応答に絶対パスが無いことも確かめる。
+fn open_with_apps(
+    handle: &AppHandle<MockRuntime>,
+    window: &WebviewWindow<MockRuntime>,
+    ctx: &Ctx,
+    id: &str,
+    path: &str,
+) -> Vec<serde_json::Value> {
+    let body = call(
+        handle,
+        window,
+        "list_open_with_apps",
+        json!({ "projectId": id, "path": path }),
+    )
+    .unwrap_or_else(|e| panic!("list_open_with_apps が失敗した: {e}"));
+    let value: serde_json::Value = body.deserialize().expect("応答を JSON として読めなかった");
+    let text = value.to_string();
+    ctx.assert_no_absolute_path(&text);
+    assert!(
+        !text.contains("/Applications"),
+        "アプリのパスが画面へ出た: {text}"
+    );
+    value.as_array().cloned().expect("配列でない")
+}
+
+fn このアプリケーションで開くは候補の番号だけを返し_開く直前に確かめ直す(
+    handle: &AppHandle<MockRuntime>,
+    window: &WebviewWindow<MockRuntime>,
+    ctx: &Ctx,
+) {
+    let alpha = alpha_root(ctx);
+    let id = project_id_by_name(&snapshot(handle, window), "alpha");
+    let file = alpha.join("src/a b.ts");
+    *lock(&ctx.desktop.apps) = vec![
+        candidate("/Applications/Zed.app", "Zed", false),
+        candidate("/System/Applications/TextEdit.app", "TextEdit", true),
+        candidate("/Applications/Bad.app", "Bad\u{202e}Name", false),
+    ];
+    ctx.reset();
+
+    // 既定が先、表示できない名前は外す。届くのは表示名・番号・既定の印だけ。
+    let apps = open_with_apps(handle, window, ctx, &id, "src/a b.ts");
+    let names: Vec<&str> = apps.iter().map(|a| a["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["TextEdit", "Zed"]);
+    assert_eq!(apps[0]["isDefault"], json!(true));
+    let zed = apps[1]["id"].as_u64().unwrap();
+
+    // 番号で開くと、問い合わせ直してから偽のポートにファイルとアプリのパスが届く。
+    let outcome = op(
+        handle,
+        window,
+        ctx,
+        "open_entry_with",
+        json!({ "projectId": id, "path": "src/a b.ts", "appId": zed }),
+    );
+    assert_eq!(outcome, done());
+    assert_eq!(
+        ctx.desktop.calls(),
+        vec![
+            DesktopCall::Apps(file.clone()),
+            DesktopCall::Apps(file.clone()),
+            DesktopCall::OpenWith(file.clone(), PathBuf::from("/Applications/Zed.app")),
+        ]
+    );
+    for thread in lock(&ctx.desktop.threads).iter() {
+        assert_ne!(*thread, ctx.main_thread, "メインスレッドでアプリに渡した");
+    }
+
+    // 知らない番号・別のファイルへの番号は開かない。
+    let stale = "このアプリでは開けません。もう一度メニューを開いてください";
+    for (path, app_id) in [("src/a b.ts", 9999), ("a.md", zed)] {
+        ctx.reset();
+        let outcome = op(
+            handle,
+            window,
+            ctx,
+            "open_entry_with",
+            json!({ "projectId": id, "path": path, "appId": app_id }),
+        );
+        assert_eq!(outcome, failed(stale), "{path} {app_id}");
+        ctx.assert_untouched(path);
+    }
+
+    // 問い合わせ直したときに一覧から消えていたアプリでは開かない。
+    let apps = open_with_apps(handle, window, ctx, &id, "src/a b.ts");
+    let zed = apps[1]["id"].as_u64().unwrap();
+    *lock(&ctx.desktop.apps) = vec![candidate(
+        "/System/Applications/TextEdit.app",
+        "TextEdit",
+        true,
+    )];
+    ctx.reset();
+    let outcome = op(
+        handle,
+        window,
+        ctx,
+        "open_entry_with",
+        json!({ "projectId": id, "path": "src/a b.ts", "appId": zed }),
+    );
+    assert_eq!(outcome, failed(stale));
+    assert_eq!(ctx.desktop.calls(), vec![DesktopCall::Apps(file.clone())]);
+
+    // 問い合わせ直すと前の番号は使えない。
+    *lock(&ctx.desktop.apps) = vec![candidate("/Applications/Zed.app", "Zed", false)];
+    let first = open_with_apps(handle, window, ctx, &id, "src/a b.ts")[0]["id"]
+        .as_u64()
+        .unwrap();
+    let second = open_with_apps(handle, window, ctx, &id, "src/a b.ts")[0]["id"]
+        .as_u64()
+        .unwrap();
+    assert_ne!(first, second);
+    ctx.reset();
+    let outcome = op(
+        handle,
+        window,
+        ctx,
+        "open_entry_with",
+        json!({ "projectId": id, "path": "src/a b.ts", "appId": first }),
+    );
+    assert_eq!(outcome, failed(stale));
+
+    // フォルダ・リンク・実行できるもの・ルート・無いものは問い合わせず空。
+    for path in ["src", "link.md", "escape", "run.sh", "", "src/gone.ts"] {
+        ctx.reset();
+        assert!(
+            open_with_apps(handle, window, ctx, &id, path).is_empty(),
+            "{path:?}"
+        );
+        ctx.assert_untouched(path);
+    }
+    // ルートの外は拒否する。
+    let error = op_error(
+        handle,
+        window,
+        ctx,
+        "list_open_with_apps",
+        json!({ "projectId": id, "path": "../outside" }),
+    );
+    assert!(!error.is_empty());
+    lock(&ctx.desktop.apps).clear();
+}
+
 fn 開くはファイルだけでフォルダ_リンク_実行できるファイルは渡さない(
     handle: &AppHandle<MockRuntime>,
     window: &WebviewWindow<MockRuntime>,
@@ -1737,6 +1902,10 @@ const CHECKS: &[(&str, Check)] = &[
     (
         "出したあとで許可が無いと分かったら_off_に戻して保存し_理由を写しに出す",
         出したあとで許可が無いと分かったら_off_に戻して保存し_理由を写しに出す,
+    ),
+    (
+        "このアプリケーションで開くは候補の番号だけを返し_開く直前に確かめ直す",
+        このアプリケーションで開くは候補の番号だけを返し_開く直前に確かめ直す,
     ),
 ];
 

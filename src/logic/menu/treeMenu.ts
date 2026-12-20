@@ -40,13 +40,34 @@ export interface TreeMenuContext {
    * `multiple` が真のときだけ見る。
    */
   readonly selectedPaths?: readonly string[];
+  /**
+   * 「このアプリケーションで開く」の候補(T59f。Rust がそのファイルを開けるアプリを OS に問い合わせた結果)。
+   * 渡さない・`loading` のあいだは「読み込み中…」の無効の 1 行。`apps` が空なら「候補がありません」の無効の 1 行。
+   */
+  readonly openWith?: OpenWithMenuState;
 }
+
+/** 「このアプリケーションで開く」の候補 1 つ(Rust の OpenWithApp と同じ形。アプリのパスは持たない)。 */
+export interface OpenWithMenuApp {
+  readonly id: number;
+  readonly name: string;
+  readonly isDefault: boolean;
+}
+
+/** 「このアプリケーションで開く」の候補の読み込みの状態。 */
+export type OpenWithMenuState =
+  | { readonly state: "loading" }
+  | { readonly state: "ready"; readonly apps: readonly OpenWithMenuApp[] };
 
 /** 選ばれたときの操作。`path`・`parent`・`destination` はルート基準の相対パス(空の文字列はルート)。 */
 export type TreeMenuCommand =
   | { readonly type: "open"; readonly path: string }
   /** 既定のアプリで開く(M4.8。`.md`・`.markdown` は「開く」がエディタになるので、今までの開き方をここに残す)。 */
   | { readonly type: "open-external"; readonly path: string }
+  /** 選んだアプリで開く(T59f。FR-034)。`appId` は Rust が振った候補の番号(アプリのパスは送らない)。 */
+  | { readonly type: "open-with"; readonly path: string; readonly appId: number }
+  /** 何もしない(「このアプリケーションで開く」の「読み込み中…」「候補がありません」の行)。 */
+  | { readonly type: "none" }
   | { readonly type: "reveal"; readonly path: string }
   | { readonly type: "insert-path"; readonly path: string }
   /** そのフォルダを作業フォルダにして新しいターミナルを開く。`folder` は置き場所と同じ決め方(creationParent)。 */
@@ -78,8 +99,48 @@ export interface TreeMenuItem {
   readonly checked?: boolean;
 }
 
+/** 下の階層の 1 項目(「このアプリケーションで開く」の候補)。キーは持たない。 */
+export interface TreeMenuChoice {
+  readonly label: string;
+  readonly command: TreeMenuCommand;
+  readonly enabled: boolean;
+}
+
+/** 下の階層を持つ項目(「このアプリケーションで開く」。T59f)。 */
+export interface TreeMenuSubmenu {
+  readonly kind: "submenu";
+  readonly label: string;
+  readonly enabled: boolean;
+  readonly items: readonly TreeMenuChoice[];
+}
+
 /** メニューの 1 行。 */
-export type TreeMenuEntry = TreeMenuItem | { readonly kind: "separator" };
+export type TreeMenuEntry = TreeMenuItem | TreeMenuSubmenu | { readonly kind: "separator" };
+
+/** 「このアプリケーションで開く」の項目の名前。 */
+export const OPEN_WITH_LABEL = "このアプリケーションで開く";
+
+/**
+ * 「このアプリケーションで開く」の下の階層を作る。ファイル 1 つのときだけ有効(フォルダ・ルート・複数の選択では無効。
+ * 「開く」がふつうのファイルだけを開くのに合わせる)。候補は既定のアプリに「（既定）」を付ける。キーは付けない。
+ */
+function openWithSubmenu(target: TreeMenuTarget, one: boolean, state: OpenWithMenuState | undefined): TreeMenuSubmenu {
+  const enabled = target.kind === "file" && one;
+  const none = (label: string): TreeMenuChoice => ({ label, command: { type: "none" }, enabled: false });
+  let items: TreeMenuChoice[];
+  if (!enabled || target.kind !== "file") items = [none("候補がありません")];
+  else if (state === undefined || state.state === "loading") items = [none("読み込み中…")];
+  else if (state.apps.length === 0) items = [none("候補がありません")];
+  else {
+    const path = target.path;
+    items = state.apps.map((app) => ({
+      label: app.isDefault ? `${app.name}（既定）` : app.name,
+      command: { type: "open-with", path, appId: app.id },
+      enabled: true,
+    }));
+  }
+  return { kind: "submenu", label: OPEN_WITH_LABEL, enabled, items };
+}
 
 const SEPARATOR: TreeMenuEntry = { kind: "separator" };
 
@@ -171,6 +232,7 @@ export function buildTreeMenu(target: TreeMenuTarget, context: TreeMenuContext):
   return [
     item("開く", { type: "open", path }, "tree.open", one),
     ...external,
+    openWithSubmenu(target, one, context.openWith),
     item("Finder で表示", { type: "reveal", path }, "tree.reveal-in-finder", one),
     SEPARATOR,
     item("パスをターミナルに挿入", { type: "insert-path", path }, "tree.insert-path", context.hasTab && one),

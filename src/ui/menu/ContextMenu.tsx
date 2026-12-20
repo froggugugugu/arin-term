@@ -4,11 +4,15 @@ import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from
 
 import { menuKeyAction, moveMenuFocus } from "../../logic/menu/menuNavigation";
 
-/** 下の階層(色 ▸ など)の 1 項目。`checked` はいまの値の印(menuitemradio)。 */
+/**
+ * 下の階層(色 ▸ など)の 1 項目。`checked` はいまの値の印(menuitemradio)。どの項目も `checked` を持たない階層は
+ * ふつうの項目(menuitem。印の欄を空けない。「このアプリケーションで開く」T59f)。`enabled` が false なら薄く出して選べなくする。
+ */
 export interface ContextMenuChoice<C> {
   readonly label: string;
-  readonly checked: boolean;
+  readonly checked?: boolean;
   readonly command: C;
+  readonly enabled?: boolean;
 }
 
 /**
@@ -30,7 +34,13 @@ export interface ContextMenuCommand<C> {
  */
 export type ContextMenuEntry<C> =
   | ContextMenuCommand<C>
-  | { readonly kind: "submenu"; readonly label: string; readonly items: readonly ContextMenuChoice<C>[] }
+  | {
+      readonly kind: "submenu";
+      readonly label: string;
+      readonly items: readonly ContextMenuChoice<C>[];
+      /** false なら薄く出して開けなくする(既定は有効)。 */
+      readonly enabled?: boolean;
+    }
   | { readonly kind: "separator" };
 
 interface ContextMenuProps<C> {
@@ -48,7 +58,7 @@ interface ContextMenuProps<C> {
 
 /** 選べる項目か(無効の項目はキーボードの移動で飛ばし、押しても何もしない)。 */
 function isEnabled<C>(entry: Exclude<ContextMenuEntry<C>, { kind: "separator" }>): boolean {
-  return entry.kind !== "command" || entry.enabled !== false;
+  return entry.enabled !== false;
 }
 
 /** ウィンドウの端から空ける量。 */
@@ -151,7 +161,7 @@ export function ContextMenu<C>({ label, entries, x, y, onSelect, onClose }: Cont
   const openSubmenu = (index: number, focusInside: boolean) => {
     const entry = items[index];
     if (entry?.kind !== "submenu") return;
-    const checked = entry.items.findIndex((item) => item.checked);
+    const checked = entry.items.findIndex((item) => item.checked === true);
     setFocused(index);
     setSubmenu({ index, focused: focusInside ? Math.max(0, checked) : null });
   };
@@ -188,7 +198,7 @@ export function ContextMenu<C>({ label, entries, x, y, onSelect, onClose }: Cont
       case "activate":
         if (inSubmenu) {
           const choice = subItems[subFocused];
-          if (choice !== undefined) onSelect(choice.command);
+          if (choice !== undefined && choice.enabled !== false) onSelect(choice.command);
         } else activate(focused);
         return;
       case "open-submenu":
@@ -283,26 +293,36 @@ export function ContextMenu<C>({ label, entries, x, y, onSelect, onClose }: Cont
           className="context-menu context-menu--submenu"
           style={submenuPosition ?? hiddenStyle}
         >
-          {openEntry.items.map((choice, index) => (
-            <button
-              key={choice.label}
-              ref={(el) => {
-                choiceRefs.current[index] = el;
-              }}
-              type="button"
-              role="menuitemradio"
-              aria-checked={choice.checked}
-              tabIndex={submenu?.focused === index ? 0 : -1}
-              className="context-menu__item"
-              onPointerEnter={() => setSubmenu((s) => (s === null ? s : { ...s, focused: index }))}
-              onClick={() => onSelect(choice.command)}
-            >
-              <span className="context-menu__check" aria-hidden="true">
-                {choice.checked ? "✓" : ""}
-              </span>
-              <span className="context-menu__label">{choice.label}</span>
-            </button>
-          ))}
+          {openEntry.items.map((choice, index) => {
+            const radio = openEntry.items.some((item) => item.checked !== undefined);
+            const enabled = choice.enabled !== false;
+            return (
+              <button
+                // 同じ名前の項目がありうる(同じ名前のアプリが 2 つなど)ので、位置も鍵に入れる。
+                key={`${index}:${choice.label}`}
+                ref={(el) => {
+                  choiceRefs.current[index] = el;
+                }}
+                type="button"
+                role={radio ? "menuitemradio" : "menuitem"}
+                aria-checked={radio ? choice.checked === true : undefined}
+                aria-disabled={enabled ? undefined : true}
+                tabIndex={submenu?.focused === index ? 0 : -1}
+                className="context-menu__item"
+                onPointerEnter={() => setSubmenu((s) => (s === null ? s : { ...s, focused: index }))}
+                onClick={() => {
+                  if (enabled) onSelect(choice.command);
+                }}
+              >
+                {radio && (
+                  <span className="context-menu__check" aria-hidden="true">
+                    {choice.checked === true ? "✓" : ""}
+                  </span>
+                )}
+                <span className="context-menu__label">{choice.label}</span>
+              </button>
+            );
+          })}
         </div>
       )}
     </div>

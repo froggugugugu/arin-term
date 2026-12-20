@@ -23,7 +23,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, ThreadId};
 use std::time::{Duration, Instant, SystemTime};
 
-use arin_core::ports::desktop::{DesktopError, DesktopPort};
+use arin_core::ports::desktop::{AppCandidate, DesktopError, DesktopPort};
 use arin_core::ports::watch::{ActiveWatch, WatchError, WatchSink, WatcherPort};
 use arin_core::ports::{PtyError, PtyPort, PtySize, SpawnedPty};
 use arin_core::shortcuts::key::KeyChord;
@@ -611,6 +611,14 @@ impl DesktopPort for FakeDesktop {
 
     fn open_web_url(&self, url: &str) -> Result<(), DesktopError> {
         self.record(DesktopCall::Page(url.to_owned()), false)
+    }
+
+    fn applications_for(&self, _path: &Path) -> Result<Vec<AppCandidate>, DesktopError> {
+        Ok(Vec::new())
+    }
+
+    fn open_with_application(&self, path: &Path, _app: &Path) -> Result<(), DesktopError> {
+        self.record(DesktopCall::Open(path.to_path_buf()), self.open_fails)
     }
 }
 

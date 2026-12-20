@@ -52,6 +52,7 @@ import { TreeHeader } from "./TreeHeader";
 import { TreeDragGhost } from "./TreeDragGhost";
 import { TreeRow } from "./TreeRow";
 import { useExternalDropTarget } from "./useExternalDropTarget";
+import { useOpenWithApps } from "./useOpenWithApps";
 import { useTreeDrag } from "./useTreeDrag";
 
 interface FileTreeViewProps {
@@ -60,7 +61,7 @@ interface FileTreeViewProps {
   tree: TreeStore;
   ui: UiStore;
   actions: TreeMenuActions &
-    Pick<Actions, "selectTreePath" | "toggleDir" | "expandDir" | "collapseDir" | "commitInlineEdit" | "dropEntries" | "toggleTreeSelection" | "extendTreeSelection" | "focusTile">;
+    Pick<Actions, "selectTreePath" | "toggleDir" | "expandDir" | "collapseDir" | "commitInlineEdit" | "dropEntries" | "toggleTreeSelection" | "extendTreeSelection" | "focusTile" | "listOpenWithApps">;
 }
 
 /** 見える範囲の上下に余分に描く行の数。 */
@@ -339,6 +340,13 @@ export function FileTreeView({ project, tree, ui, actions }: FileTreeViewProps) 
     onDrop,
     setDragging: ui.getState().setTreeDragging,
   });
+  // 「このアプリケーションで開く」の候補(T59f)。ファイル 1 つのメニューを開いたときだけ Rust に問い合わせる。
+  const openWithPath =
+    treeMenu?.target.kind === "file" && !(selection.size > 1 && selection.has(treeMenu.target.path))
+      ? treeMenu.target.path
+      : null;
+  const openWith = useOpenWithApps(actions, projectId, openWithPath, treeMenu);
+
   // Finder などアプリの外から持ってきているときの置き先(T60a。ADR-028)。ツリーの中のドラッグが優先。
   const externalTarget = useExternalDropTarget(ui, treeRef);
   const dropTarget = drag.view?.target ?? externalTarget;
@@ -577,6 +585,7 @@ export function FileTreeView({ project, tree, ui, actions }: FileTreeViewProps) 
               project,
               shortcuts,
               inMultiSelection(treeMenu.target) ? multiSelectionPaths(tree.getState()) : null,
+              openWith,
             ),
           )}
           x={treeMenu.x}

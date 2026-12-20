@@ -487,6 +487,8 @@ const DEFAULT_REPLIES: TauriMockConfig = {
   cut_entries: { ok: { kind: "done", select: null } },
   paste_entries: { ok: { kind: "done", select: null } },
   copy_external_drop: { ok: { kind: "done", select: null } },
+  list_open_with_apps: { ok: [] },
+  open_entry_with: { ok: { kind: "done", select: null } },
   register_external_drop: { ok: null },
   reveal_entry: { ok: { kind: "done", select: null } },
   open_entry: { ok: { kind: "done", select: null } },

@@ -1040,6 +1040,34 @@ describe("actions(エディタで開く。M4.8。ADR-015 の 4、AC-E01)", () =>
   });
 });
 
+describe("actions(このアプリケーションで開く。T59f)", () => {
+  it("候補はプロジェクトと相対パスで問い合わせ_開くは番号を送る", async () => {
+    const { fake, errors, actions } = setup({
+      list_open_with_apps: () => [{ id: 3, name: "Zed", isDefault: true }],
+    });
+
+    await expect(actions.listOpenWithApps("p1", "a.md")).resolves.toEqual([{ id: 3, name: "Zed", isDefault: true }]);
+    await actions.openEntryWith("p1", "a.md", 3);
+
+    expect(fake.calls).toEqual([
+      { command: "list_open_with_apps", args: { projectId: "p1", path: "a.md" } },
+      { command: "open_entry_with", args: { projectId: "p1", path: "a.md", appId: 3 } },
+    ]);
+    expect(errors).toEqual([]);
+  });
+
+  it("候補を調べられなければ報告して空を返す", async () => {
+    const { errors, actions } = setup({
+      list_open_with_apps: () => {
+        throw "だめ";
+      },
+    });
+
+    await expect(actions.listOpenWithApps("p1", "a.md")).resolves.toEqual([]);
+    expect(errors).toEqual(["開けるアプリを調べられなかった: だめ"]);
+  });
+});
+
 describe("actions(並べ替えとタブをまとめて閉じる。ADR-019)", () => {
   it("並べ替えは動かしたあとの位置を付けて呼ぶ", async () => {
     const { fake, errors, actions } = setup();

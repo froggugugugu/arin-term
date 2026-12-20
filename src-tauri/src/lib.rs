@@ -487,6 +487,8 @@ pub fn builder_with_settings_watcher<R: Runtime>(
             commands::fileops::register_external_drop,
             commands::desktop::reveal_entry,
             commands::desktop::open_entry,
+            commands::desktop::list_open_with_apps,
+            commands::desktop::open_entry_with,
             commands::desktop::copy_entry_path,
             commands::desktop::copy_entry_paths,
             commands::desktop::insert_entry_path,

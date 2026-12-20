@@ -8,12 +8,12 @@
 //! objc2-app-kit 0.3.2 も `MainThreadMarker` を求めない。中で autoreleasepool を張る。
 //! `openURL:` は起動の受け付けまで少し待つことがあるので、呼び出し側(`src-tauri`)はメインスレッドの外から呼ぶのがよい【仮定】。
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use arin_core::ports::desktop::{DesktopError, DesktopPort};
+use arin_core::ports::desktop::{AppCandidate, DesktopError, DesktopPort};
 use objc2::rc::{Retained, autoreleasepool};
-use objc2_app_kit::NSWorkspace;
-use objc2_foundation::{NSArray, NSString, NSURL};
+use objc2_app_kit::{NSWorkspace, NSWorkspaceOpenConfiguration};
+use objc2_foundation::{NSArray, NSFileManager, NSString, NSURL};
 
 /// `NSWorkspace` による [`DesktopPort`] の実装。状態を持たない。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -52,6 +52,17 @@ impl DesktopPort for MacDesktop {
         arin_core::web_url::check_web_url(url)
             .map_err(|reason| DesktopError::Failed(reason.message().to_owned()))?;
         request_open_url(url)
+    }
+
+    fn applications_for(&self, path: &Path) -> Result<Vec<AppCandidate>, DesktopError> {
+        check_openable(path)?;
+        request_applications(path)
+    }
+
+    fn open_with_application(&self, path: &Path, app: &Path) -> Result<(), DesktopError> {
+        check_openable(path)?;
+        check_application(app)?;
+        request_open_with(path, app)
     }
 }
 
@@ -148,6 +159,82 @@ pub(crate) fn file_url_from_str(path: &str, dir: bool) -> Option<Retained<NSURL>
     NSURL::URLWithString(&NSString::from_str(&url))
 }
 
+/// アプリで開く前の、アプリの検査。絶対パスで、名前が `.app` で終わり、フォルダ(バンドル)としてあること。
+///
+/// # Errors
+///
+/// どれかに当たらないとき(`DesktopError::Failed`)、無いとき(`DesktopError::NotFound`)。
+pub fn check_application(app: &Path) -> Result<(), DesktopError> {
+    require_absolute(app)?;
+    if app.extension().and_then(|e| e.to_str()) != Some("app") {
+        return Err(DesktopError::Failed(format!(
+            "アプリではない: {}",
+            app.display()
+        )));
+    }
+    match std::fs::metadata(app) {
+        Ok(meta) if meta.is_dir() => Ok(()),
+        Ok(_) => Err(DesktopError::Failed(format!(
+            "アプリではない: {}",
+            app.display()
+        ))),
+        Err(e) => Err(missing_or_failed(app, &e)),
+    }
+}
+
+/// ファイルを開けるアプリの一覧を `NSWorkspace` に問い合わせる(`URLsForApplicationsToOpenURL:`。macOS 12 以降)。
+/// 既定のアプリ(`URLForApplicationToOpenURL:`)に印を付け、表示名は `NSFileManager` の `displayNameAtPath:`(Finder と同じ名前)。
+fn request_applications(path: &Path) -> Result<Vec<AppCandidate>, DesktopError> {
+    autoreleasepool(|_| {
+        let url = file_url(path)?;
+        let workspace = NSWorkspace::sharedWorkspace();
+        let default = workspace
+            .URLForApplicationToOpenURL(&url)
+            .and_then(|app| app.path())
+            .map(|p| p.to_string());
+        let files = NSFileManager::defaultManager();
+        let mut found = Vec::new();
+        for app in workspace.URLsForApplicationsToOpenURL(&url).to_vec() {
+            let Some(app_path) = app.path().map(|p| p.to_string()) else {
+                continue;
+            };
+            let name = files
+                .displayNameAtPath(&NSString::from_str(&app_path))
+                .to_string();
+            found.push(AppCandidate {
+                is_default: default.as_deref() == Some(app_path.as_str()),
+                app: PathBuf::from(app_path),
+                name,
+            });
+        }
+        Ok(found)
+    })
+}
+
+/// ファイルをアプリで開かせる(`openURLs:withApplicationAtURL:configuration:completionHandler:`。実際にアプリが起動する)。
+/// 受け付けの結果は待たない(完了の通知は受けない)。シェルもプロセスも使わない。
+fn request_open_with(path: &Path, app: &Path) -> Result<(), DesktopError> {
+    autoreleasepool(|_| {
+        let url = file_url(path)?;
+        let app_text = app
+            .to_str()
+            .ok_or_else(|| DesktopError::Failed(format!("UTF-8 でないパス: {}", app.display())))?;
+        let app_url = file_url_from_str(app_text, true).ok_or_else(|| {
+            DesktopError::Failed(format!("URL にできないパス: {}", app.display()))
+        })?;
+        let urls = NSArray::from_retained_slice(&[url]);
+        let configuration = NSWorkspaceOpenConfiguration::configuration();
+        NSWorkspace::sharedWorkspace()
+            .openURLs_withApplicationAtURL_configuration_completionHandler(
+                &urls,
+                &app_url,
+                &configuration,
+                None,
+            );
+        Ok(())
+    })
+}
+
 /// Finder に、項目を選んだ状態で表示させる(実際に Finder が前に出る)。
 fn request_reveal(path: &Path) -> Result<(), DesktopError> {
     autoreleasepool(|_| {
@@ -230,6 +317,28 @@ mod tests {
                 "{bad}"
             );
         }
+    }
+
+    #[test]
+    fn アプリでないものではアプリとして開かない() {
+        for bad in ["relative.app", "/tmp", "/bin/sh", "/nowhere/None.app"] {
+            assert!(check_application(Path::new(bad)).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn 開けるアプリの一覧を問い合わせられる() {
+        // 本物の NSWorkspace に問い合わせる(読むだけ。アプリは開かない)。テキストのファイルには何か 1 つはある。
+        let dir = std::env::temp_dir().join(format!("arin-open-with-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = std::fs::canonicalize(&dir).unwrap().join("a.txt");
+        std::fs::write(&file, "x").unwrap();
+        let apps = MacDesktop::new().applications_for(&file).unwrap();
+        std::fs::remove_file(&file).unwrap();
+        std::fs::remove_dir(&dir).unwrap();
+        assert!(!apps.is_empty());
+        assert!(apps.iter().all(|a| a.app.is_absolute()));
+        assert!(apps.iter().filter(|a| a.is_default).count() <= 1);
     }
 
     #[test]

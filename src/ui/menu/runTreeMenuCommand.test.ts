@@ -42,6 +42,7 @@ function fakeActions() {
   const actions: TreeMenuActions = {
     openEntry: record("openEntry"),
     openEntryExternally: record("openEntryExternally"),
+    openEntryWith: record("openEntryWith"),
     expandDir: (path) => void calls.push(["expandDir", path]),
     revealEntry: record("revealEntry"),
     insertEntryPath: record("insertEntryPath"),
@@ -91,6 +92,13 @@ describe("runTreeMenuCommand(ツリーのメニューで選ばれた項目を操
     expect(run({ kind: "file", path: "a.md" }, { type: "open-external", path: "a.md" }).calls).toEqual([
       ["openEntryExternally", "p1", "a.md"],
     ]);
+  });
+
+  it("このアプリケーションで開くは候補の番号を付けて_openEntryWith_へ_無効の行は何もしない(T59f)", () => {
+    expect(run({ kind: "file", path: "a.md" }, { type: "open-with", path: "a.md", appId: 7 }).calls).toEqual([
+      ["openEntryWith", "p1", "a.md", 7],
+    ]);
+    expect(run({ kind: "file", path: "a.md" }, { type: "none" }).calls).toEqual([]);
   });
 
   it("パスの操作はプロジェクトとパスを付けて呼び_挿入は表示中のタブへ", () => {

@@ -19,6 +19,7 @@ import type { FontSizeTarget } from "./generated/FontSizeTarget";
 import type { MenuCommand } from "./generated/MenuCommand";
 import type { NewEntryKind } from "./generated/NewEntryKind";
 import type { OpenDocumentOutcome } from "./generated/OpenDocumentOutcome";
+import type { OpenWithApp } from "./generated/OpenWithApp";
 import type { PathKind } from "./generated/PathKind";
 import type { ProjectColor } from "./generated/ProjectColor";
 import type { ProjectId } from "./generated/ProjectId";
@@ -187,6 +188,10 @@ export interface CommandMap {
   /** デスクトップとパス(T42d)。項目はルート基準の相対パス(ルートは空の文字列)。絶対パスも挿入する文字列も送らない。 */
   reveal_entry: { args: { projectId: ProjectId; path: RelPath }; result: FileOpOutcome };
   open_entry: { args: { projectId: ProjectId; path: RelPath }; result: FileOpOutcome };
+  /** 「このアプリケーションで開く」の候補(T59f)。表示名と Rust が振った番号だけ。アプリのパスは届かない。 */
+  list_open_with_apps: { args: { projectId: ProjectId; path: RelPath }; result: OpenWithApp[] };
+  /** 候補の番号 appId のアプリで開く(T59f)。Rust が開く直前に、その候補がいまの一覧にあるかを確かめ直す。 */
+  open_entry_with: { args: { projectId: ProjectId; path: RelPath; appId: number }; result: FileOpOutcome };
   copy_entry_path: { args: { projectId: ProjectId; path: RelPath; kind: PathKind }; result: FileOpOutcome };
   /** 複数の項目のパスを改行区切りでコピー(T59d。FR-033)。 */
   copy_entry_paths: { args: { projectId: ProjectId; paths: RelPath[]; kind: PathKind }; result: FileOpOutcome };
@@ -548,6 +553,12 @@ export interface ArinIpc {
   /** 項目 path を Finder で選んだ状態で表示する。ルート(空の文字列)も表示できる。 */
   revealEntry(projectId: ProjectId, path: RelPath): Promise<FileOpOutcome>;
   /**
+   * ファイル path を開けるアプリの候補(T59f。表示名と番号だけ)。開けないファイル(フォルダ・リンク・実行できるもの)は空。
+   */
+  listOpenWithApps(projectId: ProjectId, path: RelPath): Promise<OpenWithApp[]>;
+  /** ファイル path を候補の番号 appId のアプリで開く(T59f)。 */
+  openEntryWith(projectId: ProjectId, path: RelPath, appId: number): Promise<FileOpOutcome>;
+  /**
    * ファイル path を既定のアプリで開く。フォルダ(画面が開閉する)・リンク・実行できるファイル・ルートは開かず
    * failed か notAllowed を返す。
    */
@@ -744,6 +755,8 @@ export function createIpc(transport: IpcTransport): ArinIpc {
     registerExternalDrop: (token) => done(invoke("register_external_drop", { token })),
     revealEntry: (projectId, path) => invoke("reveal_entry", { projectId, path }),
     openEntry: (projectId, path) => invoke("open_entry", { projectId, path }),
+    listOpenWithApps: (projectId, path) => invoke("list_open_with_apps", { projectId, path }),
+    openEntryWith: (projectId, path, appId) => invoke("open_entry_with", { projectId, path, appId }),
     copyEntryPath: (projectId, path, kind) => invoke("copy_entry_path", { projectId, path, kind }),
     copyEntryPaths: (projectId, paths, kind) => invoke("copy_entry_paths", { projectId, paths, kind }),
     insertEntryPath: (projectId, paths, terminalId) =>

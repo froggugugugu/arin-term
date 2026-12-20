@@ -26,6 +26,7 @@ import type { FontSizeTarget } from "../ipc/generated/FontSizeTarget";
 import type { InvalidNameReason } from "../ipc/generated/InvalidNameReason";
 import type { NewEntryKind } from "../ipc/generated/NewEntryKind";
 import type { NotAllowedReason } from "../ipc/generated/NotAllowedReason";
+import type { OpenWithApp } from "../ipc/generated/OpenWithApp";
 import type { PathKind } from "../ipc/generated/PathKind";
 import type { ProjectColor } from "../ipc/generated/ProjectColor";
 import type { ProjectId } from "../ipc/generated/ProjectId";
@@ -96,6 +97,8 @@ export type ActionsBackend = Pick<
   | "registerExternalDrop"
   | "revealEntry"
   | "openEntry"
+  | "listOpenWithApps"
+  | "openEntryWith"
   | "copyEntryPath"
   | "copyEntryPaths"
   | "insertEntryPath"
@@ -313,6 +316,13 @@ export interface Actions {
   openEntry(projectId: ProjectId, path: RelPath): Promise<void>;
   /** 既定のアプリで開く(拡張子によらない。`.md` の右クリックの「既定のアプリで開く」。M4.8)。 */
   openEntryExternally(projectId: ProjectId, path: RelPath): Promise<void>;
+  /**
+   * 「このアプリケーションで開く」の候補(T59f。表示名と Rust が振った番号だけ)。失敗は報告して空を返す(メニューは
+   * 「候補がありません」になる)。
+   */
+  listOpenWithApps(projectId: ProjectId, path: RelPath): Promise<OpenWithApp[]>;
+  /** 候補の番号 appId のアプリで開く(T59f。FR-034)。 */
+  openEntryWith(projectId: ProjectId, path: RelPath, appId: number): Promise<void>;
   /** パスをコピー(FR-015。Rust がクリップボードに書く)。 */
   copyEntryPath(projectId: ProjectId, path: RelPath, kind: PathKind): Promise<void>;
   /** 複数の項目のパスを、渡した順に改行区切りでコピー(T59d。FR-033。Rust がクリップボードに書く)。 */
@@ -746,6 +756,16 @@ export function createActions({ ipc, ui, app, tree, treeController, reportError,
         : runSimple("開けなかった", projectId, path, [], () => ipc.openEntry(projectId, path)),
     openEntryExternally: (projectId, path) =>
       runSimple("開けなかった", projectId, path, [], () => ipc.openEntry(projectId, path)),
+    listOpenWithApps: async (projectId, path) => {
+      try {
+        return await ipc.listOpenWithApps(projectId, path);
+      } catch (cause) {
+        reportError(`開けるアプリを調べられなかった: ${describeError(cause)}`);
+        return [];
+      }
+    },
+    openEntryWith: (projectId, path, appId) =>
+      runSimple("開けなかった", projectId, path, [], () => ipc.openEntryWith(projectId, path, appId)),
     copyEntryPath: (projectId, path, kind) =>
       runSimple("パスをコピーできなかった", projectId, path, [], () => ipc.copyEntryPath(projectId, path, kind)),
     copyEntryPaths: (projectId, paths, kind) =>
