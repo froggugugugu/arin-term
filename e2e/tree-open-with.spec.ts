@@ -34,11 +34,16 @@ const APPS = [
   { id: 13, name: "Xcode", isDefault: false },
 ];
 
-async function open(page: Page, apps: typeof APPS = APPS): Promise<void> {
+async function open(
+  page: Page,
+  apps: typeof APPS = APPS,
+  terminalAppearance: "light" | "dark" = "dark",
+): Promise<void> {
   await installTauriMock(
     page,
     {
-      get_app_snapshot: { ok: projectsSnapshot([APP]) },
+      // ターミナルの配色は Rust が決めて写しで届く(T56b)。画像はテーマに合わせた値にする
+      get_app_snapshot: { ok: projectsSnapshot([APP], { terminalAppearance }) },
       get_tree_expanded: { ok: ["src"] },
       list_open_with_apps: { ok: apps },
     },
@@ -136,7 +141,7 @@ test.describe("画像(ライト・ダーク)", () => {
   for (const colorScheme of ["light", "dark"] as const) {
     test(`このアプリケーションで開くのメニューの画像を撮る_${colorScheme}`, async ({ page }) => {
       await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
-      await open(page);
+      await open(page, APPS, colorScheme);
       await openMenuAt(page, 2);
       await openSubmenu(page);
       await page.screenshot({ path: shotPath(`tree-open-with-menu-${colorScheme}`) });
