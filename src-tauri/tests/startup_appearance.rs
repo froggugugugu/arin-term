@@ -51,7 +51,9 @@ fn main() {
             // 適用のあとに積んだ読み直しが届く(本物では `run_on_main_thread` の後ろでウィンドウの外観を読む)。
             arin_lib::lifecycle::on_window_theme_changed(handle, tauri::Theme::Dark);
             assert_eq!(sessions.snapshot().terminal_appearance, Appearance::Dark);
-            println!("test 起動直後の写しのターミナルの外観はテーマの適用前の値で決まらない ... ok");
+            println!(
+                "test 起動直後の写しのターミナルの外観はテーマの適用前の値で決まらない ... ok"
+            );
             seen.set(true);
             for window in handle.webview_windows().into_values() {
                 window.destroy().expect("ウィンドウを閉じられなかった");

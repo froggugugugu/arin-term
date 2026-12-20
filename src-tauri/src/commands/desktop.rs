@@ -551,18 +551,10 @@ mod tests {
         // A を問い合わせ、応答の前に B を問い合わせる。B が先に終わり、A があとに終わる。
         let generation_a = choices.begin();
         let generation_b = choices.begin();
-        let listed_b = choices.replace(
-            generation_b,
-            &project,
-            &b,
-            vec![candidate("/A/B.app", "B")],
-        );
-        let listed_a = choices.replace(
-            generation_a,
-            &project,
-            &a,
-            vec![candidate("/A/A.app", "A")],
-        );
+        let listed_b =
+            choices.replace(generation_b, &project, &b, vec![candidate("/A/B.app", "B")]);
+        let listed_a =
+            choices.replace(generation_a, &project, &a, vec![candidate("/A/A.app", "A")]);
         assert!(listed_a.is_empty(), "古い問い合わせは候補を返さない");
         assert_eq!(
             choices.app_for(&project, &b, listed_b[0].id),
