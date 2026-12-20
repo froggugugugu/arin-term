@@ -269,7 +269,7 @@ LICENSE.txt:
    limitations under the License.
 ```
 
-## @codemirror/autocomplete 6.20.4(MIT) / @codemirror/commands 6.11.2(MIT) / @codemirror/lang-css 6.3.1(MIT) / @codemirror/lang-html 6.4.12(MIT) / @codemirror/lang-javascript 6.2.5(MIT) / @codemirror/lang-javascript/node_modules/@codemirror/lint 6.9.7(MIT) / @codemirror/lang-markdown 6.5.3(MIT) / @codemirror/language 6.13.1(MIT) / @codemirror/search 6.7.3(MIT) / @codemirror/state 6.7.6(MIT) / @codemirror/streamparser 6.0.0(MIT) / @codemirror/view 6.44.2(MIT) / codemirror 6.0.2(MIT) / codemirror/node_modules/@codemirror/lint 6.9.7(MIT)
+## @codemirror/autocomplete 6.20.4(MIT) / @codemirror/commands 6.11.2(MIT) / @codemirror/lang-css 6.3.1(MIT) / @codemirror/lang-html 6.4.12(MIT) / @codemirror/lang-javascript 6.2.5(MIT) / @codemirror/lang-javascript/node_modules/@codemirror/lint 6.9.7(MIT) / @codemirror/lang-markdown 6.5.3(MIT) / @codemirror/language 6.13.1(MIT) / @codemirror/search 6.7.3(MIT) / @codemirror/state 6.7.6(MIT) / @codemirror/streamparser 6.0.0(MIT) / @codemirror/view 6.44.3(MIT) / codemirror 6.0.2(MIT) / codemirror/node_modules/@codemirror/lint 6.9.7(MIT)
 
 LICENSE:
 
