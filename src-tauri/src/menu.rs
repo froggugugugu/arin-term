@@ -20,7 +20,7 @@
 //! Tauri は、メニューを指定しないと macOS で既定のメニュー(`Menu::default`)を付ける。既定のものには ⌘W
 //! (ウィンドウを閉じる)や ⌘M などが入っていてタブ操作とぶつかるので使わない。
 //! 標準の「終了」(`terminate:`)と「すべてを選択」(`selectAll:`)は使わない。前者は終了の要求
-//! (`RunEvent::ExitRequested`)を経由せずにアプリを終わらせ(Tauri 2.12.5 / tao 0.37.2 は
+//! (`RunEvent::ExitRequested`)を経由せずにアプリを終わらせ(Tauri 2.13.0 / tao 0.38.0 は
 //! `applicationShouldTerminate:` を持たない)、後者は xterm.js ではなく文書全体を選ぶ。
 
 use std::sync::{PoisonError, RwLock};

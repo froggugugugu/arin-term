@@ -14,9 +14,9 @@ Arin 本体は MIT License([LICENSE](LICENSE))です。
 
 | クレート | 版 | ソースの入手先 |
 | -------- | -- | -------------- |
-| cssparser | 0.37.0 | https://github.com/servo/rust-cssparser 、https://crates.io/crates/cssparser/0.37.0 |
+| cssparser | 0.38.0 | https://github.com/servo/rust-cssparser 、https://crates.io/crates/cssparser/0.38.0 |
 | cssparser-macros | 0.7.1 | https://github.com/servo/rust-cssparser 、https://crates.io/crates/cssparser-macros/0.7.1 |
-| selectors | 0.38.0 | https://github.com/servo/stylo 、https://crates.io/crates/selectors/0.38.0 |
+| selectors | 0.41.0 | https://github.com/servo/stylo 、https://crates.io/crates/selectors/0.41.0 |
 | dtoa-short | 0.3.5 | https://github.com/upsuper/dtoa-short 、https://crates.io/crates/dtoa-short/0.3.5 |
 | option-ext | 0.2.0 | https://github.com/soc/option-ext 、https://crates.io/crates/option-ext/0.2.0 |
 

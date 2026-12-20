@@ -81,7 +81,8 @@
 - OS 連携のクレート(objc2 系・libc・base64)は Tauri が引き込む版と同じにする。Tauri を上げたら `Cargo.lock` に 2 つの版が載っていないか確かめ、ずれたら合わせる(ADR-009)
 - 依存(本番の npm・Rust の通常の依存)を変えたら `npm run licenses` で `THIRD_PARTY_LICENSES.md` を作り直してコミットする(`release.yml` が `licenses:check` で止める)。MPL-2.0 のクレートの版が変わったら `THIRD_PARTY_NOTICES.md` の表も直す
 - mermaid の推移的な `dompurify`(3.5.1。脆弱性の修正で 2026-12-19 に上げた)・`cytoscape`(3.34.4)は公開 2 週間の規則で `overrides` に止めている。2 週間を過ぎたら外して上げる(ADR-017)
-- `notify` は 8.2.1 に固定。推移的な `notify-types` は `Cargo.lock` で 2.1.0 に止めている(`cargo update` で上がりうる)
+- `notify` は 9.0.0 に固定。推移的な `notify-types` は `Cargo.lock` で 2.3.1(`cargo update` で上がりうる)
+- Tauri の推移的な組(tauri-runtime・tauri-runtime-wry 2.13.0、tauri-utils 2.11.0、tauri-macros・tauri-codegen 2.8.0)は `~` の範囲なので `cargo update` で公開 2 週間未満の版に上がりうる。上げるときは `cargo update -p <名前> --precise <版>` で 1 つずつ合わせる
 - Biome は React のフックの 2 規則だけを見る。わざと依存を外すときは `biome-ignore` に理由を書く。後片付けで `ref.current` を読む誤りは検出されないのでレビューで見る(ADR-008)
 
 ## 5. テスト
@@ -132,7 +133,7 @@
 | ツリーに `.arin-copy-…` が見える | コピーは宛先のフォルダに一時的な作業用フォルダを作る | 監視はこの名前を隠す。一覧は隠しファイル表示が OFF のとき隠し、ON なら残ったものを出す(`[arin:fileops]` の行と合わせて本人が片付ける) |
 | `scripts/smoke.test.mjs` がときどき落ちる | 一時フォルダの数を数える検査が、ほかのテストと同時に動かすと乱れる | 単独で再実行して確かめる |
 | 画面の表示が前の状態に戻る(タイルのフォーカス・ページ) | 写しを作る→送るが直列でなく、古い写しがあとから届いた(送り手はコマンド・読み取りスレッド・見回りなど複数) | `SessionRegistry::notify` の中で写しを作って送るまでを直列にした(`sessions.rs`)。写しを送る経路を足すときも `notify` を通す |
-| メニューのキーを `MenuItem::set_accelerator` で替えられない | 読めない文字列は黙って `None` になり、muda の macOS の実装は `None` でキーを消さない(Tauri 2.12.5・muda 0.20.0。ADR-012 の 5) | 表を差し替えたら `menu::rebuild` でメニューを丸ごと作り直す |
+| メニューのキーを `MenuItem::set_accelerator` で替えられない | 読めない文字列は黙って `None` になり、muda の macOS の実装は `None` でキーを消さない(Tauri 2.12.5・muda 0.20.0 で確認し、Tauri 2.13.0・muda 0.22.1 でも同じ。ADR-012 の 5) | 表を差し替えたら `menu::rebuild` でメニューを丸ごと作り直す |
 | 引用符の無い点つきの ID(`terminal.new-tab = …`)が 1 つの ID にならない | TOML では入れ子の表(`terminal` の下の `new-tab`)になる | `[shortcuts]` の下の入れ子の表は 1 段だけ `.` でつないで読む(`parse_settings_toml`)。見本は引用符で囲む形だけを示す(ADR-012 の 2) |
 | シンボリックリンクの `settings.toml` の先を保存しても反映されない | 監視は状態フォルダに張るので、リンクの先の変更は届かない | 保存のあとにリンク自体を触る(`touch`)か再起動する(見本にも書いた。ADR-012 の 1・5) |
 | ターミナルの文字の大きさを変えても行・桁が変わらない | 文字の大きさだけを変えても置き場所の大きさは変わらず、`ResizeObserver` が鳴らない。`display: none` の中では xterm.js が文字の寸法を 0 で測りうる | 表示中は当ててから明示して寸法を合わせ直す。隠しているものは覚えておき、表示に戻すときに当てる(`XtermEngine.ts`・`TerminalManager.ts`) |
