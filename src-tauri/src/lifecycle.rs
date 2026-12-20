@@ -173,7 +173,7 @@ pub fn on_window_focus_changed<R: Runtime>(app: &AppHandle<R>, focused: bool) {
 /// 位置と件数と番号だけを `external-drag` で送る。画面が番号を付けて `copy_external_drop`(ツリー)か
 /// `register_external_drop`(ほか。フォルダの登録)を呼ぶ。
 ///
-/// 位置: Tauri 2.12.5(wry)の macOS の実装は、`draggingLocation` を中身の高さで上下を返した値をそのまま渡す
+/// 位置: Tauri 2.13.0(wry 0.58)の macOS の実装は、`draggingLocation` を中身の高さで上下を返した値をそのまま渡す
 /// (名前は物理の位置だが、値はポイント=CSS ピクセル)。拡大縮小せずにそのまま送る(実機で合うかを確かめる)。
 pub fn on_external_drag<R: Runtime>(app: &AppHandle<R>, event: DragDropEvent) {
     let Some(drops) = app.try_state::<ExternalDrops>() else {

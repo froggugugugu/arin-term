@@ -67,6 +67,11 @@ name = "session_pty"
 name = "app_terminal_marker"
 harness = false
 
+# 起動直後の写しのターミナルの外観(T56b)。setup より前に外観を当てる口へ記録の中身を入れる。理由は app_ready_marker と同じ。
+[[test]]
+name = "startup_appearance"
+harness = false
+
 # メニューバーの組み立てと、項目が選ばれたときの動き(T33e)。理由は app_builder と同じ。
 [[test]]
 name = "app_menu"

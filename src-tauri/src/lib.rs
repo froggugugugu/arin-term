@@ -411,11 +411,8 @@ pub fn builder_with_settings_watcher<R: Runtime>(
             let check_updates = sessions.check_updates();
             app.manage(sessions);
             app.manage(persistence);
-            // ターミナルの配色に使う外観を、テーマを当てたあとのウィンドウの外観から読む(T56b。本物のランタイムだけ。
-            // 模擬ランタイムは外観を持たないので、読まずにダークのまま)。
-            if app.state::<ThemeApplier>().is_installed() {
-                refresh_appearance(app.handle());
-            }
+            // ターミナルの配色に使う外観はここでは読まない(T56b)。上のテーマの適用はまだ効いておらず、ここで読むと
+            // 適用前の古い外観になる。正しい値は、適用のあとに積んだ読み直し(`install_theme_applier`)が届ける。
             if check_updates {
                 update::check(app.handle(), false);
             }
@@ -569,7 +566,10 @@ fn install_theme_applier(app: &tauri::App) {
             ThemeMode::Dark => Some(tauri::Theme::Dark),
         });
         // 外観の切替はイベントループで当たるので、そのあとに(同じループの後ろで)ウィンドウの外観を読み直す(T56b)。
-        // テーマを替えても OS の外観の通知は来ない(`ThemeChanged` は OS の外観が替わったときだけ)。
+        // テーマを替えても OS の外観の通知は来ない(`ThemeChanged` は OS の外観が替わったときだけ)。起動時もここが
+        // 唯一の読み取り(setup はシステムのテーマでも `apply` を呼ぶ)。
+        // 前提: 切替のあと `window.theme()` が新しい値を返すのは、tauri-runtime-wry 2.13.0 の SetTheme が各ウィンドウの
+        // `set_theme` も呼ぶため(tao はウィンドウの外観を覚えて OS の通知でしか更新しない)。Tauri を上げたら確かめる。
         let reader = handle.clone();
         let _ = handle.run_on_main_thread(move || refresh_appearance(&reader));
     });
