@@ -768,8 +768,8 @@ export const HTTP_CLIENT_EDGE_EXCEPTIONS = [
     from: "tauri",
     to: "reqwest",
     reason:
-      "tauri 2.12 は android と iOS(apple で macos でないもの)のときだけ reqwest に依存する。" +
-      "aarch64-apple-darwin では組み込まれない(2026-11-14 に tauri 2.12.5 の Cargo.toml と cargo tree で確認)",
+      "tauri 2.13 は android と iOS(apple で macos でないもの)のときだけ reqwest に依存する。" +
+      "aarch64-apple-darwin では組み込まれない(2026-12-20 に tauri 2.13.0 の Cargo.toml と cargo tree で確認)",
   },
 ];
 
