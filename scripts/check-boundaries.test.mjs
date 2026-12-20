@@ -18,6 +18,7 @@ import {
   checkNoNetworkApi,
   checkNetworkOnlyInRelease,
   checkBrowserOpenOnlyInDesktop,
+  checkNoDroppedPathsInFrontend,
   checkCodeMirrorImports,
   checkCodeMirrorNoIpc,
   checkMermaidImports,
@@ -43,8 +44,8 @@ describe("違反の無い見本", () => {
     assert.deepEqual(violations.map(formatViolation), []);
   });
 
-  it("17 項目すべてを走らせる", () => {
-    assert.equal(CHECKS.length, 17);
+  it("18 項目すべてを走らせる", () => {
+    assert.equal(CHECKS.length, 18);
   });
 
   it("CLI として実行すると終了コード 0 を返す", () => {
@@ -377,6 +378,18 @@ describe("8c. URL を開くのは DesktopPort の実装だけ(ADR-025)", () => {
 
   it("違反の無い見本では何も出さない", () => {
     assert.deepEqual(checkBrowserOpenOnlyInDesktop(fixture("clean")), []);
+  });
+});
+
+describe("8d. 画面は落とされたファイルのパスを受け取らない(T60a。ADR-028)", () => {
+  it("onDragDropEvent・TauriEvent.DRAG_*・tauri://drag を見つけ_コメントは数えない", () => {
+    const violations = checkNoDroppedPathsInFrontend(fixture("dropped-paths"));
+    assert.deepEqual(places(violations), ["src/ipc/drop.ts:3", "src/ipc/drop.ts:4", "src/ipc/drop.ts:5"]);
+    assert.ok(violations.every((v) => v.rule === "dropped-paths"));
+  });
+
+  it("違反の無い見本では何も出さない", () => {
+    assert.deepEqual(checkNoDroppedPathsInFrontend(fixture("clean")), []);
   });
 });
 

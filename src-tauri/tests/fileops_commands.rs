@@ -45,7 +45,7 @@ use serde_json::json;
 use support::{request, request_with};
 use tauri::ipc::{InvokeBody, InvokeResponseBody};
 use tauri::test::{MockRuntime, get_ipc_response};
-use tauri::{AppHandle, Manager, RunEvent, WebviewWindow};
+use tauri::{AppHandle, Listener, Manager, RunEvent, WebviewWindow};
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
@@ -1343,6 +1343,164 @@ fn 複製は同じフォルダにのコピーの名前で写し既存を上書�
     assert_eq!(tree_of(&alpha), before);
 }
 
+/// Finder などアプリの外から落とした項目(T60a。ADR-028)。ウィンドウのドロップのイベントを Rust が受け、画面へは番号と
+/// 件数と位置だけを送る。画面が番号と置き先(プロジェクトの ID と相対パス)を付けて呼ぶと、必ずコピーで置かれ元は残る。
+fn 外から落とした項目は番号で預かりツリーへはコピーだけで置く(
+    handle: &AppHandle<MockRuntime>,
+    window: &WebviewWindow<MockRuntime>,
+    ctx: &Ctx,
+) {
+    let id = alpha_id(handle, window);
+    let alpha = ctx.work.join("alpha");
+    let (finder, _) = ctx.folder("finder-drop");
+    fs::write(finder.join("dropped.txt"), "外から").expect("作れなかった");
+    fs::create_dir_all(finder.join("dropped-dir")).expect("作れなかった");
+    fs::write(finder.join("dropped-dir/inner.txt"), "中身").expect("作れなかった");
+
+    let events: Arc<Mutex<Vec<String>>> = Arc::default();
+    let sink = Arc::clone(&events);
+    let listener = handle.listen("external-drag", move |event| {
+        lock(&sink).push(event.payload().to_owned());
+    });
+    let drag = |event: tauri::DragDropEvent| arin_lib::lifecycle::on_external_drag(handle, event);
+
+    drag(tauri::DragDropEvent::Enter {
+        paths: vec![finder.join("dropped.txt")],
+        position: tauri::PhysicalPosition::new(10.0, 20.0),
+    });
+    drag(tauri::DragDropEvent::Over {
+        position: tauri::PhysicalPosition::new(11.0, 21.0),
+    });
+    drag(tauri::DragDropEvent::Drop {
+        paths: vec![finder.join("dropped.txt"), finder.join("dropped-dir")],
+        position: tauri::PhysicalPosition::new(12.0, 22.0),
+    });
+    handle.unlisten(listener);
+    let sent = lock(&events).clone();
+    let values: Vec<serde_json::Value> = sent
+        .iter()
+        .map(|text| serde_json::from_str(text).expect("JSON"))
+        .collect();
+    assert_eq!(
+        values,
+        vec![
+            json!({ "kind": "over", "x": 10.0, "y": 20.0 }),
+            json!({ "kind": "over", "x": 11.0, "y": 21.0 }),
+            json!({ "kind": "drop", "token": values[2]["token"], "count": 2, "x": 12.0, "y": 22.0 }),
+        ]
+    );
+    for text in &sent {
+        ctx.assert_no_absolute_path(text);
+    }
+    let token = values[2]["token"].as_u64().expect("番号");
+
+    ctx.rec.clear();
+    let outcome = op(
+        handle,
+        window,
+        ctx,
+        "copy_external_drop",
+        json!({ "token": token, "projectId": id, "destDir": "docs" }),
+    );
+    assert_eq!(outcome, done(Some("docs/dropped.txt")));
+    assert_eq!(read(&alpha.join("docs/dropped.txt")), "外から");
+    assert_eq!(read(&alpha.join("docs/dropped-dir/inner.txt")), "中身");
+    assert_eq!(read(&finder.join("dropped.txt")), "外から", "元が変わった");
+    assert!(finder.join("dropped-dir/inner.txt").exists(), "元が消えた");
+    assert!(
+        ctx.rec.ops().iter().all(|o| matches!(o, Op::Copy(..))),
+        "コピー以外の操作を呼んだ: {:?}",
+        ctx.rec.ops()
+    );
+
+    // 済んだ番号ではもう写さない(同じドロップを 2 回置かない)。
+    let outcome = op(
+        handle,
+        window,
+        ctx,
+        "copy_external_drop",
+        json!({ "token": token, "projectId": id, "destDir": "docs" }),
+    );
+    assert!(
+        matches!(outcome, FileOpOutcome::Failed { .. }),
+        "{outcome:?}"
+    );
+
+    // もう一度落とすと衝突になり、対処を付けて同じ番号で呼び直せる。
+    drag(tauri::DragDropEvent::Drop {
+        paths: vec![finder.join("dropped.txt")],
+        position: tauri::PhysicalPosition::new(0.0, 0.0),
+    });
+    let token = token + 1;
+    let outcome = op(
+        handle,
+        window,
+        ctx,
+        "copy_external_drop",
+        json!({ "token": token, "projectId": id, "destDir": "docs" }),
+    );
+    assert_eq!(
+        outcome,
+        FileOpOutcome::Conflict {
+            name: "dropped.txt".into(),
+            total: 1
+        }
+    );
+    let outcome = op(
+        handle,
+        window,
+        ctx,
+        "copy_external_drop",
+        json!({ "token": token, "projectId": id, "destDir": "docs", "resolution": "keepBoth" }),
+    );
+    assert_eq!(outcome, done(Some("docs/dropped 2.txt")));
+
+    // 置き先は範囲の検査を通す(ルートの外へは置かない)。
+    drag(tauri::DragDropEvent::Drop {
+        paths: vec![finder.join("dropped.txt")],
+        position: tauri::PhysicalPosition::new(0.0, 0.0),
+    });
+    let token = token + 1;
+    // `..` は RelPath の読み込みで拒否される(コマンドの失敗)。何も置かない。
+    op_error(
+        handle,
+        window,
+        ctx,
+        "copy_external_drop",
+        json!({ "token": token, "projectId": id, "destDir": "../outside" }),
+    );
+    assert!(!ctx.work.join("outside/dropped.txt").exists());
+
+    // ツリーの外に落としたものは、今までどおりフォルダだけを登録する(番号は 1 回だけ使える)。
+    drag(tauri::DragDropEvent::Drop {
+        paths: vec![finder.join("dropped-dir"), finder.join("dropped.txt")],
+        position: tauri::PhysicalPosition::new(0.0, 0.0),
+    });
+    let token = token + 1;
+    call(
+        handle,
+        window,
+        "register_external_drop",
+        json!({ "token": token }),
+    )
+    .expect("register_external_drop が失敗した");
+    let names: Vec<String> = snapshot(handle, window)
+        .projects
+        .iter()
+        .map(|p| p.name.clone())
+        .collect();
+    assert!(names.contains(&"dropped-dir".to_owned()), "{names:?}");
+    assert!(
+        !names.contains(&"dropped.txt".to_owned()),
+        "ファイルは登録しない: {names:?}"
+    );
+
+    for file in ["docs/dropped.txt", "docs/dropped 2.txt"] {
+        fs::remove_file(alpha.join(file)).expect("消せなかった");
+    }
+    fs::remove_dir_all(alpha.join("docs/dropped-dir")).expect("消せなかった");
+}
+
 const CHECKS: &[(&str, Check)] = &[
     (
         "新規ファイルで空のファイルができ作った相対パスが返る",
@@ -1399,6 +1557,10 @@ const CHECKS: &[(&str, Check)] = &[
     (
         "複製は同じフォルダにのコピーの名前で写し既存を上書きしない",
         複製は同じフォルダにのコピーの名前で写し既存を上書きしない,
+    ),
+    (
+        "外から落とした項目は番号で預かりツリーへはコピーだけで置く",
+        外から落とした項目は番号で預かりツリーへはコピーだけで置く,
     ),
     (
         "どの操作の前後でも一時フォルダの外が変わらない",

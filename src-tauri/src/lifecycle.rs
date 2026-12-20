@@ -17,7 +17,8 @@ use arin_core::layout::theme::Appearance;
 use arin_core::workspace::QuitRequest;
 use tauri::{AppHandle, DragDropEvent, Emitter, Manager, RunEvent, Runtime, WindowEvent};
 
-use crate::events::QUIT_REQUESTED_EVENT;
+use crate::events::{EXTERNAL_DRAG_EVENT, QUIT_REQUESTED_EVENT};
+use crate::external_drop::ExternalDrops;
 use crate::patrol::PatrolThread;
 use crate::persistence::Persistence;
 use crate::projects::Projects;
@@ -28,8 +29,8 @@ use crate::tree_watch::TreeWatch;
 /// アプリのイベントループのイベントを受ける(`run` に渡す)。
 ///
 /// - ウィンドウが前面でなくなったら、保存できていない変更を待たずに書く(設計書 §6.2「書き込みの契機」)
-/// - ウィンドウに Finder から落とされたら、フォルダだけを登録する(FR-001、計画書 M2 の【仮定】7)。
-///   フォルダを調べるのに待つことがあるので、メインスレッドの外で行う
+/// - ウィンドウへの Finder などからのドラッグは `on_external_drag` へ(T60a。ADR-028)。落とされたパスは預かり、
+///   画面が落とし先を決めて、ツリーならコピー、ほかの場所ならこれまでどおりフォルダだけを登録する(FR-001)
 /// - ウィンドウの外観が替わったら、ターミナルの配色に使う外観を当て直す(T56b)
 /// - ウィンドウの閉じるボタンは終了の要求として扱う。終わってよいと決まっていなければ、動作中のターミナルがあるときだけ
 ///   閉じるのを止めて確認を求める(FR-063)。無ければそのまま閉じて終わる
@@ -53,12 +54,9 @@ pub fn on_run_event<R: Runtime>(app: &AppHandle<R>, event: RunEvent) {
             ..
         } => on_window_theme_changed(app, theme),
         RunEvent::WindowEvent {
-            event: WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }),
+            event: WindowEvent::DragDrop(event),
             ..
-        } => {
-            let app = app.clone();
-            tauri::async_runtime::spawn_blocking(move || on_paths_dropped(&app, paths));
-        }
+        } => on_external_drag(app, event),
         RunEvent::Exit => {
             // 設定ファイルの監視のスレッドを止め、監視を捨てる(FSEvents のスレッドを残さない。T65c)。
             if let Some(watch) = app.try_state::<SettingsWatch>() {
@@ -168,6 +166,30 @@ pub fn on_window_focus_changed<R: Runtime>(app: &AppHandle<R>, focused: bool) {
     }
     if !focused && let Some(persistence) = app.try_state::<Persistence>() {
         persistence.flush();
+    }
+}
+
+/// ウィンドウへの外からのドラッグ(T60a。ADR-028)。落とされた絶対パスは `ExternalDrops` が預かり、画面へは
+/// 位置と件数と番号だけを `external-drag` で送る。画面が番号を付けて `copy_external_drop`(ツリー)か
+/// `register_external_drop`(ほか。フォルダの登録)を呼ぶ。
+///
+/// 位置: Tauri 2.12.5(wry)の macOS の実装は、`draggingLocation` を中身の高さで上下を返した値をそのまま渡す
+/// (名前は物理の位置だが、値はポイント=CSS ピクセル)。拡大縮小せずにそのまま送る(実機で合うかを確かめる)。
+pub fn on_external_drag<R: Runtime>(app: &AppHandle<R>, event: DragDropEvent) {
+    let Some(drops) = app.try_state::<ExternalDrops>() else {
+        return;
+    };
+    let payload = match event {
+        DragDropEvent::Enter { paths, position } => {
+            drops.on_enter(!paths.is_empty(), position.x, position.y)
+        }
+        DragDropEvent::Over { position } => drops.on_over(position.x, position.y),
+        DragDropEvent::Drop { paths, position } => drops.on_drop(paths, position.x, position.y),
+        DragDropEvent::Leave => drops.on_leave(),
+        _ => None,
+    };
+    if let Some(payload) = payload {
+        let _ = app.emit(EXTERNAL_DRAG_EVENT, payload);
     }
 }
 

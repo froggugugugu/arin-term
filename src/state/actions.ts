@@ -92,6 +92,8 @@ export type ActionsBackend = Pick<
   | "copyEntries"
   | "cutEntries"
   | "pasteEntries"
+  | "copyExternalDrop"
+  | "registerExternalDrop"
   | "revealEntry"
   | "openEntry"
   | "copyEntryPath"
@@ -293,6 +295,11 @@ export interface Actions {
   cutEntries(projectId: ProjectId, paths: RelPath[]): Promise<void>;
   /** ペーストボードのファイルをフォルダ destDir へ置く(FR-027)。 */
   pasteEntries(projectId: ProjectId, destDir: RelPath): Promise<void>;
+  /**
+   * Finder などアプリの外から落とした項目(Rust が番号 token で預かる)を扱う(T60a。ADR-028)。target があれば
+   * そのプロジェクトのフォルダへ写す(必ずコピー。衝突はペーストと同じ確認)。無ければ(ツリーの外)フォルダだけを登録する。
+   */
+  dropExternal(token: number, target: { projectId: ProjectId; destDir: RelPath } | null): Promise<void>;
   /** 衝突の確認で選んだ対処を付けて呼び直す(FR-030)。確認を閉じてから呼ぶ。確認が無ければ何もしない。 */
   resolveConflict(resolution: ConflictResolution): Promise<void>;
   /** 衝突の確認で「中止」を選んだ。確認を閉じるだけ(呼び直さない)。 */
@@ -462,6 +469,11 @@ export function createActions({ ipc, ui, app, tree, treeController, reportError,
       case "paste":
         return run("ペーストできなかった", async () => {
           const outcome = await ipc.pasteEntries(projectId, request.destDir, resolution);
+          settle(projectId, outcome, { target: request.destDir, reload: [request.destDir], retry: request });
+        });
+      case "externalDrop":
+        return run("落とした項目をコピーできなかった", async () => {
+          const outcome = await ipc.copyExternalDrop(request.token, projectId, request.destDir, resolution);
           settle(projectId, outcome, { target: request.destDir, reload: [request.destDir], retry: request });
         });
     }
@@ -710,6 +722,10 @@ export function createActions({ ipc, ui, app, tree, treeController, reportError,
     cutEntries: (projectId, paths) =>
       runSimple("切り取れなかった", projectId, paths[0] ?? "", [], () => ipc.cutEntries(projectId, paths)),
     pasteEntries: (projectId, destDir) => runRetryable({ op: "paste", projectId, destDir }),
+    dropExternal: (token, target) =>
+      target === null
+        ? run("落としたフォルダを登録できなかった", () => ipc.registerExternalDrop(token))
+        : runRetryable({ op: "externalDrop", projectId: target.projectId, destDir: target.destDir, token }),
     resolveConflict: async (resolution) => {
       const pending = ui.getState().treeConflict;
       if (pending === null) return;

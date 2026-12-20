@@ -1307,3 +1307,48 @@ describe("actions(並べ替えとタブをまとめて閉じる。ADR-019)", () 
     expect(ui.getState().settingsOpen).toBe(false);
   });
 });
+
+describe("actions(外から落とした項目。T60a。ADR-028)", () => {
+  it("ツリーに落とすと番号と置き先だけを付けてコピーを呼び_衝突は対処を付けて呼び直す", async () => {
+    const replies: FileOpOutcome[] = [
+      { kind: "conflict", name: "a.ts", total: 2 },
+      { kind: "done", select: "src/a 2.ts" },
+    ];
+    const t = await treeSetup({ copy_external_drop: () => replies.shift() ?? { kind: "done", select: null } });
+
+    await t.actions.dropExternal(7, { projectId: "p1", destDir: "src" });
+    expect(t.ui.getState().treeConflict).toEqual({
+      request: { op: "externalDrop", projectId: "p1", destDir: "src", token: 7 },
+      name: "a.ts",
+      total: 2,
+    });
+
+    await t.actions.resolveConflict("keepBoth");
+
+    expect(t.ops()).toEqual([
+      { command: "copy_external_drop", args: { token: 7, projectId: "p1", destDir: "src" } },
+      { command: "copy_external_drop", args: { token: 7, projectId: "p1", destDir: "src", resolution: "keepBoth" } },
+    ]);
+    expect(t.ui.getState().treeConflict).toBeNull();
+    expect(t.errors).toEqual([]);
+  });
+
+  it("ツリーの外に落とすと番号だけを付けて登録を呼ぶ(今までどおりフォルダの登録)", async () => {
+    const t = await treeSetup();
+
+    await t.actions.dropExternal(3, null);
+
+    expect(t.ops()).toEqual([{ command: "register_external_drop", args: { token: 3 } }]);
+    expect(t.errors).toEqual([]);
+  });
+
+  it("コピーの失敗の文言は知らせに出す", async () => {
+    const t = await treeSetup({
+      copy_external_drop: () => ({ kind: "failed", message: "改行などの制御文字を含む名前の項目はコピーできません" }),
+    });
+
+    await t.actions.dropExternal(1, { projectId: "p1", destDir: "" });
+
+    expect(t.ui.getState().treeNotice?.message).toBe("改行などの制御文字を含む名前の項目はコピーできません");
+  });
+});

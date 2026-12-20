@@ -302,6 +302,25 @@ describe("startApp(画面側の起動の手順)", () => {
     expect(listenersAtReady).toBe(1);
     expect(seen).toEqual(["editor-1"]);
   });
+
+  it("外からのドラッグを準備完了の通知より先に購読して受け手に渡す(T60a)", async () => {
+    let listenersAtReady = -1;
+    let fakeRef: ReturnType<typeof setup>["fake"] | undefined;
+    const ctx = setup({
+      notify_app_ready: () => {
+        listenersAtReady = fakeRef?.listenerCount("external-drag") ?? 0;
+        return null;
+      },
+    });
+    fakeRef = ctx.fake;
+    const seen: string[] = [];
+
+    await ctx.run({ onExternalDrag: (event) => seen.push(event.kind) });
+    ctx.fake.emit("external-drag", { kind: "drop", token: 1, count: 1, x: 0, y: 0 });
+
+    expect(listenersAtReady).toBe(1);
+    expect(seen).toEqual(["drop"]);
+  });
 });
 
 describe("startApp(設定の表と知らせへの追従。T65e)", () => {

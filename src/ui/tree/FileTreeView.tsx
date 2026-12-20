@@ -45,12 +45,13 @@ import {
 } from "../menu/runTreeMenuCommand";
 import { InterfaceMetricsContext } from "../design/applyInterfaceMetrics";
 import type { ProjectCard } from "../snapshotTypes";
-import { requestTerminalFocus } from "./dropZones";
+import { requestTerminalFocus, TREE_PROJECT_ATTRIBUTE } from "./dropZones";
 import { FileIcon, FolderIcon } from "./icons";
 import { type InlineEditEnd, InlineNameInput } from "./InlineNameInput";
 import { TreeHeader } from "./TreeHeader";
 import { TreeDragGhost } from "./TreeDragGhost";
 import { TreeRow } from "./TreeRow";
+import { useExternalDropTarget } from "./useExternalDropTarget";
 import { useTreeDrag } from "./useTreeDrag";
 
 interface FileTreeViewProps {
@@ -338,7 +339,9 @@ export function FileTreeView({ project, tree, ui, actions }: FileTreeViewProps) 
     onDrop,
     setDragging: ui.getState().setTreeDragging,
   });
-  const dropTarget = drag.view?.target ?? null;
+  // Finder などアプリの外から持ってきているときの置き先(T60a。ADR-028)。ツリーの中のドラッグが優先。
+  const externalTarget = useExternalDropTarget(ui, treeRef);
+  const dropTarget = drag.view?.target ?? externalTarget;
 
   /**
    * インライン編集を閉じる。edit は入力欄を出したときの編集(別の編集に置き換わっていたら何もしない)。
@@ -527,6 +530,7 @@ export function FileTreeView({ project, tree, ui, actions }: FileTreeViewProps) 
         tabIndex={0}
         data-testid="file-tree"
         data-tree-root=""
+        {...{ [TREE_PROJECT_ATTRIBUTE]: projectId }}
         data-focused={focused ? "true" : "false"}
         data-has-selection={selected !== null ? "true" : "false"}
         data-menu-open={treeMenu !== null ? "true" : undefined}

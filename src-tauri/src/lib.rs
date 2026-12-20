@@ -14,6 +14,7 @@
 mod commands;
 pub mod diagnostics;
 pub mod events;
+pub mod external_drop;
 pub mod fileops;
 pub mod launch;
 pub mod lifecycle;
@@ -260,6 +261,7 @@ pub fn builder_with_settings_watcher<R: Runtime>(
         .manage(ready)
         .manage(first_output)
         .manage(QuitGate::default())
+        .manage(external_drop::ExternalDrops::new())
         .manage(ThemeApplier::default())
         // ショートカットの表(T42e)。メニュー(`menu::build`)と `get_shortcuts` がこれを見る。
         // 設定ファイルの値を当てた表(T65b)。動作中の差し替えは `Shortcuts::replace` と `menu::rebuild`(T65c)。
@@ -481,6 +483,8 @@ pub fn builder_with_settings_watcher<R: Runtime>(
             commands::fileops::copy_entries,
             commands::fileops::cut_entries,
             commands::fileops::paste_entries,
+            commands::fileops::copy_external_drop,
+            commands::fileops::register_external_drop,
             commands::desktop::reveal_entry,
             commands::desktop::open_entry,
             commands::desktop::copy_entry_path,

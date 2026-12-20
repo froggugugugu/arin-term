@@ -127,7 +127,9 @@ export type RetryableFileOp =
   | { readonly op: "rename"; readonly projectId: ProjectId; readonly path: RelPath; readonly newName: string }
   | { readonly op: "move"; readonly projectId: ProjectId; readonly source: RelPath; readonly destDir: RelPath }
   | { readonly op: "copy"; readonly projectId: ProjectId; readonly source: RelPath; readonly destDir: RelPath }
-  | { readonly op: "paste"; readonly projectId: ProjectId; readonly destDir: RelPath };
+  | { readonly op: "paste"; readonly projectId: ProjectId; readonly destDir: RelPath }
+  /** 外から落とした項目のコピー(T60a。ADR-028)。token は Rust が預かったドロップの番号。 */
+  | { readonly op: "externalDrop"; readonly projectId: ProjectId; readonly destDir: RelPath; readonly token: number };
 
 /** 衝突の確認(置き換える・両方残す・中止。FR-030)。ファイル操作が conflict を返したときに開く。 */
 export interface TreeConflict {
@@ -241,6 +243,12 @@ export interface UiState {
   /** ツリーの項目をドラッグ中か(T43d が立てる。更新を保留する)。 */
   readonly treeDragging: boolean;
   setTreeDragging: (dragging: boolean) => void;
+  /**
+   * Finder などアプリの外からファイルを持ってきているときの位置(CSS ピクセル。T60a。ADR-028)。無ければ null。
+   * ツリーが置き先の行を強調するのに読む(落とした項目のパスは持たない。Rust が預かる)。
+   */
+  readonly externalDrag: { readonly x: number; readonly y: number } | null;
+  setExternalDrag: (position: { readonly x: number; readonly y: number } | null) => void;
   /** ツリー(行やヘッダ。名前の入力欄を除く)にフォーカスがあるか。キーとコピー・ペーストの振り分けに使う(C-04)。 */
   readonly treeFocused: boolean;
   setTreeFocused: (focused: boolean) => void;
@@ -363,6 +371,8 @@ export function createUiStore(): UiStore {
     dismissTreeNotice: () => set({ treeNotice: null }),
     treeDragging: false,
     setTreeDragging: (dragging) => set({ treeDragging: dragging }),
+    externalDrag: null,
+    setExternalDrag: (position) => set({ externalDrag: position }),
     treeFocused: false,
     setTreeFocused: (focused) => set({ treeFocused: focused }),
     shortcuts: DEFAULT_SHORTCUT_TABLE,

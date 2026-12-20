@@ -20,6 +20,7 @@ use arin_core::editor::{
     CheckDocumentOutcome, CheckText, EditorCloseRequest, OpenDocumentOutcome, SaveDocumentOutcome,
     SaveMode,
 };
+use arin_core::fileops::external_drop::ExternalDragEvent;
 use arin_core::fileops::{ConflictResolution, FileOpOutcome, NewEntryKind};
 use arin_core::layout::font_sizes::FontSizeTarget;
 use arin_core::layout::theme::{Appearance, TerminalColorScheme, ThemeMode};
@@ -61,6 +62,8 @@ fn collect_generated(cfg: &Config) -> BTreeMap<PathBuf, String> {
     collector.visit::<FileOpOutcome>();
     collector.visit::<ConflictResolution>();
     collector.visit::<NewEntryKind>();
+    // 外からのドラッグのイベント(T60a。ADR-028)。
+    collector.visit::<ExternalDragEvent>();
     // ショートカットの表(計画書 T38d)。行・コマンドの ID・受け口もたどって生成する。
     collector.visit::<ShortcutTable>();
     // タイル表示の表示モードとグリッド(計画書 T46a)。

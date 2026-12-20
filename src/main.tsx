@@ -28,6 +28,7 @@ import { XtermEngine } from "./terminal/xterm/XtermEngine";
 import { AppShell } from "./ui/shell/AppShell";
 import { installContextMenuGuard } from "./ui/shell/contextMenuGuard";
 import { createTreeClipboard } from "./ui/menu/runTreeMenuCommand";
+import { externalDropTargetAt } from "./ui/tree/dropZones";
 import { installClipboardRouting } from "./ui/terminals/clipboardRouting";
 
 /**
@@ -119,6 +120,22 @@ export async function boot(ipc: ArinIpc, container: HTMLElement): Promise<StartA
       },
       // ⌘W で表示中のエディタが未保存だった(M4.8)。閉じる確認を開く。
       onEditorCloseRequested: (request) => editor.handleCloseRequested(request.editorId),
+      // Finder などアプリの外からのドラッグ(T60a。ADR-028)。位置でツリーの置き先を強調し、落としたら位置の下の要素から
+      // 置き先を決める: ツリーならコピー、ほか(カード・ターミナルなど)は今までどおりフォルダの登録。パスは Rust が預かる。
+      onExternalDrag: (event) => {
+        switch (event.kind) {
+          case "over":
+            ui.getState().setExternalDrag({ x: event.x, y: event.y });
+            return;
+          case "leave":
+            ui.getState().setExternalDrag(null);
+            return;
+          case "drop":
+            ui.getState().setExternalDrag(null);
+            void actions.dropExternal(event.token, externalDropTargetAt(event.x, event.y));
+            return;
+        }
+      },
     },
     // ショートカットの表と設定の知らせを Rust から受け取る(届くまで・失敗したときは既定の表の見本)。
     // 設定が変わったと届くたびに startApp が取り直して渡す(T65e)。

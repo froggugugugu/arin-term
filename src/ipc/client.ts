@@ -13,6 +13,7 @@ import type { DirListing } from "./generated/DirListing";
 import type { DisplayMode } from "./generated/DisplayMode";
 import type { EditorCloseRequest } from "./generated/EditorCloseRequest";
 import type { EditorId } from "./generated/EditorId";
+import type { ExternalDragEvent } from "./generated/ExternalDragEvent";
 import type { FileOpOutcome } from "./generated/FileOpOutcome";
 import type { FontSizeTarget } from "./generated/FontSizeTarget";
 import type { MenuCommand } from "./generated/MenuCommand";
@@ -176,6 +177,13 @@ export interface CommandMap {
     args: { projectId: ProjectId; destDir: RelPath; resolution?: ConflictResolution };
     result: FileOpOutcome;
   };
+  /** 外から落とされた項目(番号 token で Rust が預かる)をフォルダへ写す(T60a。ADR-028)。必ずコピー。 */
+  copy_external_drop: {
+    args: { token: number; projectId: ProjectId; destDir: RelPath; resolution?: ConflictResolution };
+    result: FileOpOutcome;
+  };
+  /** 外から落とされた項目を、ツリーの外に落としたものとして扱う(フォルダだけを登録する。FR-001)。 */
+  register_external_drop: { args: { token: number }; result: null };
   /** デスクトップとパス(T42d)。項目はルート基準の相対パス(ルートは空の文字列)。絶対パスも挿入する文字列も送らない。 */
   reveal_entry: { args: { projectId: ProjectId; path: RelPath }; result: FileOpOutcome };
   open_entry: { args: { projectId: ProjectId; path: RelPath }; result: FileOpOutcome };
@@ -218,6 +226,8 @@ export interface EventMap {
   "editor-close-requested": EditorCloseRequest;
   /** 新しい版の確認の結果(ADR-018)。 */
   "update-changed": UpdateNotice | null;
+  /** Finder などアプリの外からのドラッグ(T60a。ADR-028)。位置・件数・番号だけで、絶対パスは届かない。 */
+  "external-drag": ExternalDragEvent;
 }
 
 export type EventName = keyof EventMap;
@@ -517,6 +527,20 @@ export interface ArinIpc {
    * ペーストボードにファイルが無ければ何もせず done(select は null)。
    */
   pasteEntries(projectId: ProjectId, destDir: RelPath, resolution?: ConflictResolution): Promise<FileOpOutcome>;
+  /**
+   * Finder などアプリの外からのドラッグが届くたびに listener を呼ぶ(T60a。ADR-028)。落とされたパスは Rust が預かり、
+   * ここには位置・件数・番号だけが届く。購読が済んだら、やめる関数で解決する。
+   */
+  onExternalDrag(listener: (event: ExternalDragEvent) => void): Promise<Unlisten>;
+  /** 外から落とされた項目(番号 token)をフォルダ destDir の中へ写す。必ずコピー。衝突は pasteEntries と同じ。 */
+  copyExternalDrop(
+    token: number,
+    projectId: ProjectId,
+    destDir: RelPath,
+    resolution?: ConflictResolution,
+  ): Promise<FileOpOutcome>;
+  /** 外から落とされた項目(番号 token)をツリーの外に落としたものとして扱う(フォルダだけを登録する)。 */
+  registerExternalDrop(token: number): Promise<void>;
   /*
    * デスクトップとパス(FR-015・FR-016・FR-018・FR-024)。応答は FileOpOutcome(done の select は常に null)。
    * notFound=項目が無い、notAllowed=ルートの外(リンク経由を含む)・ルート自体、failed=1 行の文言。絶対パスは届かない。
@@ -714,6 +738,10 @@ export function createIpc(transport: IpcTransport): ArinIpc {
     cutEntries: (projectId, paths) => invoke("cut_entries", { projectId, paths }),
     pasteEntries: (projectId, destDir, resolution) =>
       invoke("paste_entries", withResolution({ projectId, destDir }, resolution)),
+    onExternalDrag: (listener) => transport.listen("external-drag", listener),
+    copyExternalDrop: (token, projectId, destDir, resolution) =>
+      invoke("copy_external_drop", withResolution({ token, projectId, destDir }, resolution)),
+    registerExternalDrop: (token) => done(invoke("register_external_drop", { token })),
     revealEntry: (projectId, path) => invoke("reveal_entry", { projectId, path }),
     openEntry: (projectId, path) => invoke("open_entry", { projectId, path }),
     copyEntryPath: (projectId, path, kind) => invoke("copy_entry_path", { projectId, path, kind }),

@@ -17,6 +17,7 @@
 
 import type { ArinIpc } from "../ipc/client";
 import type { EditorCloseRequest } from "../ipc/generated/EditorCloseRequest";
+import type { ExternalDragEvent } from "../ipc/generated/ExternalDragEvent";
 import type { MenuCommand } from "../ipc/generated/MenuCommand";
 import type { QuitRequest } from "../ipc/generated/QuitRequest";
 import type { ShortcutTable } from "../ipc/generated/ShortcutTable";
@@ -49,6 +50,8 @@ export interface StartAppDeps {
     onTreeChanged?: (change: TreeChange) => void;
     /** ⌘W で表示中のエディタが未保存だった(M4.8)。main.tsx がエディタの閉じる確認を開く。 */
     onEditorCloseRequested?: (request: EditorCloseRequest) => void;
+    /** Finder などアプリの外からのドラッグ(T60a。ADR-028)。main.tsx が置き先の強調とドロップの扱いへつなぐ。 */
+    onExternalDrag?: (event: ExternalDragEvent) => void;
   };
   /** Rust から受け取ったショートカットの表の受け手(main.tsx が uiStore.setShortcuts へつなぐ)。渡さなければ取得しない。 */
   onShortcuts?: (table: ShortcutTable) => void;
@@ -90,7 +93,7 @@ export async function startApp({
     mount();
     return fail("状態の更新を購読できなかった", cause);
   }
-  const { onMenuCommand, onQuitRequested, onTreeChanged, onEditorCloseRequested } = events;
+  const { onMenuCommand, onQuitRequested, onTreeChanged, onEditorCloseRequested, onExternalDrag } = events;
   try {
     if (onMenuCommand !== undefined) await ipc.onMenuCommand(onMenuCommand);
   } catch (cause) {
@@ -114,6 +117,12 @@ export async function startApp({
   } catch (cause) {
     mount();
     return fail("エディタを閉じる確認の要求を購読できなかった", cause);
+  }
+  try {
+    if (onExternalDrag !== undefined) await ipc.onExternalDrag(onExternalDrag);
+  } catch (cause) {
+    mount();
+    return fail("外からのドラッグを購読できなかった", cause);
   }
 
   // 取得は描画と並行して始める。失敗は下の await で受けるので、未処理の失敗にはならない。
