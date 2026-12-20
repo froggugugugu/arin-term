@@ -262,7 +262,7 @@ mod tests {
     fn 捨てる口は同じ番号の預かりだけを捨てる() {
         let drops = ExternalDrops::new();
         drops.on_drop(paths(&["/a"]), 0.0, 0.0);
-        drops.begin_copy(1, &project(1));
+        assert!(drops.begin_copy(1, &project(1)).is_some());
         drops.settle(1, &project(1), &conflict());
         drops.discard(2);
         assert!(
