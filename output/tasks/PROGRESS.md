@@ -16,13 +16,13 @@
 
 | 項目 | 内容 |
 | ---- | ---- |
-| 最終更新 | 2026-12-20(M6 日常の磨きの 11 タスク(T57a・T59d・T58a・T57b・T57e・T59a・T59b・T57c・T57d・T59c・T59e)を実装し、照合 PASS・レビュー・セキュリティ監査の指摘を直した。本人の 2026-12-19 の決定を受けて T61b(URL の ⌘クリック。ADR-025)・T61a(⌘F の検索)・T57f(macOS 通知。ADR-026)も実装し、レビューの 4 件を直した。PR #36(脆弱性の修正)はマージ済み。合否一覧は `output/reports/test/M6_acceptance.md`、決定は `output/design/ADR_024_m6-decisions.md`。止めた 5 タスク(T58b・T56a・T56b・T60a・T59f)は本人の確認待ち。以下は 2026-11-17 時点の記録: M4.8=Markdown エディタ(ADR-015)は T81a〜T85 と T86a の AI の分まで済み(実装・レビュー・照合・修正。最後は `367c281`)、合否一覧は `output/reports/test/M4.8_acceptance.md`。M4.7=透過・タイルの ⌘1〜9・Shift+Enter(ADR-014)は実装・レビュー・照合まで済み、合否一覧は `output/reports/test/M4.7_acceptance.md`。M4.6=文字の大きさの設定画面は T67〜T72 と T73a の AI の分まで済み、合否一覧は `output/reports/test/M4.6_acceptance.md`。M4 は T50b の AI の分まで済み。M4.5=ショートカットの設定は T64a〜T66b と T66c の AI の分まで済み、合否一覧は `output/reports/test/M4.5_acceptance.md`。**残りはどれも本人の確認**。再開の手順は §3 の 0 番) |
-| ブランチ | `main` と `feat/m6-polish`(下書きの PR #37)。以下は 2026-11-17 時点の記録: `feat/m4.8-markdown-editor`(`feat/m4.7-appearance-keys` から分岐)← `feat/m4.7-appearance-keys`(`feat/m4.6-font-settings` から分岐)← `feat/m4.6-font-settings`(`feat/m4.5-keybindings` から分岐)。この 3 本は本人の了承を受けて 2026-11-17 に push 済み(pull request はまだ)← `feat/m4.5-keybindings`(`feat/m4-tiles` から分岐。2026-11-16 に push 済み)← `feat/m4-tiles`(`feat/m3-tree` から分岐。`feat/m3-tree` ← `feat/m2-projects` ← `feat/m1-terminal`。4 本とも 2026-11-16 に push 済み。pull request はまだ作っていない)。`feat/m0-skeleton` は push 済みで、pull request #1(main 向け)が開いている |
+| 最終更新 | 2026-12-20(0.7.0 のリリースの準備: ブランチ `chore/release-0.7.0` で版を 0.7.0 に上げ、README・紹介ページ・合否一覧を更新した。タグ・push・PR は司令塔。PR #37・#38(M6 の残りの 5 タスク T58b・T56b・T56a・T60a・T59f。ADR-027・ADR-028)・#39(Tauri 2.13.0)はマージ済み。以下はそれより前の記録: M6 日常の磨きの 11 タスク(T57a・T59d・T58a・T57b・T57e・T59a・T59b・T57c・T57d・T59c・T59e)を実装し、照合 PASS・レビュー・セキュリティ監査の指摘を直した。本人の 2026-12-19 の決定を受けて T61b(URL の ⌘クリック。ADR-025)・T61a(⌘F の検索)・T57f(macOS 通知。ADR-026)も実装し、レビューの 4 件を直した。PR #36(脆弱性の修正)はマージ済み。合否一覧は `output/reports/test/M6_acceptance.md`、決定は `output/design/ADR_024_m6-decisions.md`。止めた 5 タスク(T58b・T56a・T56b・T60a・T59f)は本人の確認待ち。以下は 2026-11-17 時点の記録: M4.8=Markdown エディタ(ADR-015)は T81a〜T85 と T86a の AI の分まで済み(実装・レビュー・照合・修正。最後は `367c281`)、合否一覧は `output/reports/test/M4.8_acceptance.md`。M4.7=透過・タイルの ⌘1〜9・Shift+Enter(ADR-014)は実装・レビュー・照合まで済み、合否一覧は `output/reports/test/M4.7_acceptance.md`。M4.6=文字の大きさの設定画面は T67〜T72 と T73a の AI の分まで済み、合否一覧は `output/reports/test/M4.6_acceptance.md`。M4 は T50b の AI の分まで済み。M4.5=ショートカットの設定は T64a〜T66b と T66c の AI の分まで済み、合否一覧は `output/reports/test/M4.5_acceptance.md`。**残りはどれも本人の確認**。再開の手順は §3 の 0 番) |
+| ブランチ | `main` と `chore/release-0.7.0`(0.7.0 のリリースの準備。origin/main `73ad4dd` から)。以前の記録: `feat/m6-polish`(PR #37。マージ済み)。以下は 2026-11-17 時点の記録: `feat/m4.8-markdown-editor`(`feat/m4.7-appearance-keys` から分岐)← `feat/m4.7-appearance-keys`(`feat/m4.6-font-settings` から分岐)← `feat/m4.6-font-settings`(`feat/m4.5-keybindings` から分岐)。この 3 本は本人の了承を受けて 2026-11-17 に push 済み(pull request はまだ)← `feat/m4.5-keybindings`(`feat/m4-tiles` から分岐。2026-11-16 に push 済み)← `feat/m4-tiles`(`feat/m3-tree` から分岐。`feat/m3-tree` ← `feat/m2-projects` ← `feat/m1-terminal`。4 本とも 2026-11-16 に push 済み。pull request はまだ作っていない)。`feat/m0-skeleton` は push 済みで、pull request #1(main 向け)が開いている |
 | 最後のコミット | `git log --oneline -1` で確認する(本ファイルに書くと古くなるため) |
 | 起動コマンド | `npm run dev`(開発用)。`.app` は `npm run app` で `target/aarch64-apple-darwin/release/bundle/macos/Arin.app` にできる |
 | スモークテスト | `npm run app && npm run smoke && node scripts/smoke.mjs --tiles && node scripts/smoke.mjs --settings && node scripts/smoke.mjs --fonts` → 期待: 終了コード 0、「スモーク成功」(通常・壊れた `state.json`・タイル表示の 9 プロジェクト) |
 | 既知の壊れている箇所 | なし(残っている問題は `output/reports/test/M2_acceptance.md` の「判断が要る点・残っている問題」)。`scripts/smoke.test.mjs` の一時フォルダの数を数える検査は、ほかのテストを同時に動かすと落ちることがある(単独では通る) |
-| 待ち | **(2026-12-20)PR #37 の実機の確認(`M6_acceptance.md` の (1)〜(17))とマージ。ADR-024 の残りの【要確認】(1・2・3・5 と、【仮定】で進めた 4・6・7)の回答。Dependabot の本人が見る PR(#31・#27・#33・#26)**。PR #36 は 2026-12-19 にマージ済み、PR #35 は #36 で置き換わったので閉じた。M2〜M4.8 ほかの本人の確認は `docs/project.md` の概要を参照。以下は 2026-11-17 時点の記録: **本人の確認: M2(T36)・M3(T45)・M4(T50a。9 枚の体感)・M4.5(T66c の (1)〜(10)。`M4.5_acceptance.md`)・M4.6(T73a の (1)〜(9)。`M4.6_acceptance.md`)・M4.7(`M4.7_acceptance.md` の (1)〜(6))・M4.8(T86a の (1)〜(9) と ADR-015 の【要確認】1〜3。`M4.8_acceptance.md`)、1 週間のドッグフーディング**(描画方式は「DOM のまま」と決定済みで、T50b で反映した)。ゴミ箱の検証用の項目(`arin-probe-…` 2 つ、`arin-test-trash-…` 3 つ)の「戻す」の目視と片付け。push と pull request(本人に確認してから)。M0 の残り: pull request #1 のマージの判断、T1 の差分(コミット `b938d3d`)の了承 |
+| 待ち | **(2026-12-20 夕)0.7.0 のタグ・リリース(司令塔)。M6 の実機の確認(`M6_acceptance.md` の (1)〜(22))。ADR-024 の【仮定】で進めた 4・6・7 の回答。T62a は未着手**。以下はそれより前の記録: **(2026-12-20)PR #37 の実機の確認(`M6_acceptance.md` の (1)〜(17))とマージ。ADR-024 の残りの【要確認】(1・2・3・5 と、【仮定】で進めた 4・6・7)の回答。Dependabot の本人が見る PR(#31・#27・#33・#26)**。PR #36 は 2026-12-19 にマージ済み、PR #35 は #36 で置き換わったので閉じた。M2〜M4.8 ほかの本人の確認は `docs/project.md` の概要を参照。以下は 2026-11-17 時点の記録: **本人の確認: M2(T36)・M3(T45)・M4(T50a。9 枚の体感)・M4.5(T66c の (1)〜(10)。`M4.5_acceptance.md`)・M4.6(T73a の (1)〜(9)。`M4.6_acceptance.md`)・M4.7(`M4.7_acceptance.md` の (1)〜(6))・M4.8(T86a の (1)〜(9) と ADR-015 の【要確認】1〜3。`M4.8_acceptance.md`)、1 週間のドッグフーディング**(描画方式は「DOM のまま」と決定済みで、T50b で反映した)。ゴミ箱の検証用の項目(`arin-probe-…` 2 つ、`arin-test-trash-…` 3 つ)の「戻す」の目視と片付け。push と pull request(本人に確認してから)。M0 の残り: pull request #1 のマージの判断、T1 の差分(コミット `b938d3d`)の了承 |
 
 ---
 
@@ -134,15 +134,15 @@
 | T59b | 最近変わった項目の目印(FR-038) | 外の変更で項目に目印が付き 30 秒で消える。閉じたフォルダの中の変更はそのフォルダに付く。全部読み直しでは付けない | 🟡 2026-12-20(自動テストは CI で合格。実機は本人の確認待ち) |
 | T57c | タブ名に前面のプロセス名(FR-046) | 前面が `vim` ならタブ名が `vim`、シェルに戻ると「ターミナル N」。制御文字を除く | 🟡 2026-12-20(自動テストは CI で合格。実機は本人の確認待ち) |
 | T57d | タブ名を手で変える(FR-046) | 付けた名前がタブ・タイルのタイトル・終了の確認の一覧で同じ。空で自動の名前に戻る | 🟡 2026-12-20(自動テストは CI で合格。実機は本人の確認待ち) |
-| T58b | ⌘1〜9 でプロジェクトを選ぶ(FR-006) | タブ表示で ⌘2 → 2 番目のカード。無い番号は何もしない。タイル表示の動きは変わらない(【要確認】1 が先) | ❌ |
+| T58b | ⌘1〜9 でプロジェクトを選ぶ(FR-006) | タブ表示で ⌘2 → 2 番目のカード。無い番号は何もしない。タイル表示の動きは変わらない(【要確認】1 が先) | 🟡 2026-12-20(PR #38。自動テストは CI で合格。実機は本人の確認待ち) |
 | T59c | ファイル名の絞り込み(FR-021) | 打った文字を名前に含む項目と祖先だけが残り、消すと戻る。読込済みのフォルダだけが対象と分かる | 🟡 2026-12-20(自動テストは CI で合格。実機は本人の確認待ち) |
 | T59e | 複製(FR-034) | `a.ts` → `a のコピー.ts`、もう一度で `a のコピー 2.ts`。上書きしない。ルートは選べない | 🟡 2026-12-20(自動テストは CI で合格。実機は本人の確認待ち) |
 | T61b | URL の ⌘クリック(FR-047) | ⌘クリックで `open_url` が 1 回呼ばれ、⌘ 無しでは呼ばない。`file:`・`javascript:` は Rust が拒む(【要確認】8 が先) | 🟡 2026-12-20(自動テストは CI で合格。実機は本人の確認待ち) |
 | T61a | ⌘F のスクロールバック内の検索(FR-047) | ⌘F で帯が開き、一致を強調、Enter で次・⇧Enter で前、Esc で閉じてフォーカスが戻る(新しい依存) | 🟡 2026-12-20(自動テストは CI で合格。実機は本人の確認待ち) |
-| T56a | ターミナルのフォントの種類(FR-049) | 指定したフォントが全ターミナルに当たり、行・桁が合わせ直される(【要確認】2 が先) | ❌ |
-| T56b | ターミナルの配色をライト・ダークに追従(FR-049・062) | ライトで前景と地のコントラスト比が 4.5 以上、ダークは今と同じ(【要確認】3 で「追従する」ときだけ) | ❌ |
-| T60a | Finder からツリーへ落としてコピー(FR-031) | ツリーのフォルダの上に落とすとコピーされ元は残る。同名は 3 択の確認。画面の引数に絶対パスが無い(【要確認】5 が先) | ❌ |
-| T59f | このアプリケーションで開く(FR-034) | 開けるアプリがサブメニューに並び、選ぶとそのアプリで開く。画面にパスを渡さない(依存の変更) | ❌ |
+| T56a | ターミナルのフォントの種類(FR-049) | 指定したフォントが全ターミナルに当たり、行・桁が合わせ直される(【要確認】2 が先) | 🟡 2026-12-20(PR #38。自動テストは CI で合格。実機は本人の確認待ち) |
+| T56b | ターミナルの配色をライト・ダークに追従(FR-049・062) | ライトで前景と地のコントラスト比が 4.5 以上、ダークは今と同じ(【要確認】3 で「追従する」ときだけ) | 🟡 2026-12-20(PR #38。自動テストは CI で合格。実機は本人の確認待ち) |
+| T60a | Finder からツリーへ落としてコピー(FR-031) | ツリーのフォルダの上に落とすとコピーされ元は残る。同名は 3 択の確認。画面の引数に絶対パスが無い(【要確認】5 が先) | 🟡 2026-12-20(PR #38。自動テストは CI で合格。実機は本人の確認待ち) |
+| T59f | このアプリケーションで開く(FR-034) | 開けるアプリがサブメニューに並び、選ぶとそのアプリで開く。画面にパスを渡さない(依存の変更) | 🟡 2026-12-20(PR #38。自動テストは CI で合格。実機は本人の確認待ち) |
 | T57f | macOS 通知(FR-045) | 設定で ON のときアテンションの契機で通知を出す。OFF・前面で見ているときは出さない。既定 OFF(新しい依存。【要確認】9 が先) | 🟡 2026-12-20(自動テストは CI で合格。実機は本人の確認待ち) |
 | T62a | 合否一覧に残った小さな問題の修正 | 計画書 §6.2 の【T62a】の各項目にテストを足して合格 | ❌ |
 
@@ -174,6 +174,13 @@
 ---
 
 ## 4. セッションログ(新しいものを上に)
+
+### 2026-12-20(夕) — 0.7.0 のリリースの準備
+
+- **やったこと**: ブランチ `chore/release-0.7.0`(origin/main `73ad4dd` から)で版を 0.7.0 に上げた(`4c16b90`。`package.json`・`package-lock.json`・`Cargo.toml`・`Cargo.lock` の自分のクレート 3 行・`tauri.conf.json`・README・`scripts/install.sh`・`docs/release-notarization.md`・`e2e/screenshots/media.visual.ts`)。README と紹介ページに 0.6.0 のあとの機能を短く足し、設定画面とタイル表示の画像を撮り直した(`57176dd`。タブ表示・エディタの画像は手元の WebKit のクリックの座標のずれで撮れず前のまま)。`M6_acceptance.md` に止めていた 5 タスクとレビューの修正 5 件を足した
+- **これまでのマージ**: PR #36(脆弱性の修正)・#37(M6 の 14 タスク)・#38(M6 の残りの 5 タスク T58b・T56b・T56a・T60a・T59f と修正 5 件)・#39(Tauri 2.13.0)。Dependabot の #27(notify 9.0.0)・#31(TypeScript 7.0.2)もマージ済み。#33・#26 は #39 で置き換わったので閉じた
+- **検証**(1 つずつ回した): `npm run lint` 終了コード 0(境界検査 違反なし)、`npx vitest run` 69 ファイル 978 件合格、`npm audit` 0 件、`cargo audit` 脆弱性 0 件(警告 1 件: chrono の unmaintained、RUSTSEC-2026-0543)、`npm run licenses:check` 終了コード 0、`npm run app` 終了コード 0(Info.plist の版 0.7.0)、`npm run smoke` 成功(通常 2.1 秒・壊れた `state.json` 1.3 秒)。`npm run screenshots:pages` は 4 件合格(幅 390・1280、ライト・ダーク)。全体の `npm test`・`npm run e2e` は回していない(`root_follow`・`tree_watch` とクリックを使う E2E はこの Mac で落ちる。CI では PR #38 の `check` が成功)
+- **未完了 / 申し送り**: タグ `v0.7.0` の push とリリース(司令塔)。M6 の実機の確認(`M6_acceptance.md` の (1)〜(22))。T62a は未着手
 
 ### 2026-12-19〜20(続き) — M6 の追加分(T61b・T61a・T57f)と PR #36 のマージ
 
