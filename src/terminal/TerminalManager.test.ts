@@ -1895,3 +1895,70 @@ describe("TerminalManager(スクロールバックの検索。T61a)", () => {
     expect(got).toEqual([]);
   });
 });
+
+describe("TerminalManager(ターミナルの配色の外観。T56b)", () => {
+  it("外観を替えると、表示中と隠しているサーフェスの全部に当て、同じ外観では当て直さない", async () => {
+    const ctx = setup();
+    ctx.manager.present(["a"], ["b"]);
+    ctx.manager.attach("a", fakeSlot().slot);
+    await flush();
+    const shown = fakeSurface(ctx.engine, "a");
+    const hidden = fakeSurface(ctx.engine, "b");
+    const fitsBefore = shown.fitCount;
+
+    ctx.manager.setAppearance("light");
+    ctx.manager.setAppearance("light");
+
+    expect(shown.appearanceCalls).toEqual(["light"]);
+    expect(hidden.appearanceCalls).toEqual(["light"]);
+    // 文字の寸法は変わらないので合わせ直さない
+    expect(shown.fitCount).toBe(fitsBefore);
+  });
+
+  it("新しく作るサーフェスは今の外観で作る(写しが届く前はダーク)", () => {
+    const ctx = setup();
+    ctx.manager.getOrCreate("before");
+    ctx.manager.setAppearance("light");
+    ctx.manager.getOrCreate("after");
+
+    expect(fakeSurface(ctx.engine, "before").createdAppearance).toBe("dark");
+    expect(fakeSurface(ctx.engine, "after").createdAppearance).toBe("light");
+  });
+});
+
+describe("TerminalManager(書体。T56a)", () => {
+  it("名前を替えると表示中は当てて寸法を合わせ直し、隠しているものは表示に戻すときに当てる", async () => {
+    const ctx = setup();
+    ctx.manager.present(["a"], ["b"]);
+    ctx.manager.attach("a", fakeSlot().slot);
+    await flush();
+    const shown = fakeSurface(ctx.engine, "a");
+    const hidden = fakeSurface(ctx.engine, "b");
+    const fitsBefore = shown.fitCount;
+
+    ctx.manager.setFontFamily("Menlo");
+    ctx.manager.setFontFamily("Menlo");
+
+    expect(shown.fontFamilyCalls).toEqual(['"Menlo", monospace']);
+    expect(shown.fontFamily).toBe('"Menlo", monospace');
+    expect(shown.fitCount).toBeGreaterThan(fitsBefore);
+    expect(hidden.fontFamily).toBeUndefined();
+
+    ctx.manager.present(["b"], ["a"]);
+    expect(hidden.fontFamily).toBe('"Menlo", monospace');
+
+    // 既定に戻すと xterm.js の既定の並び
+    ctx.manager.setFontFamily(null);
+    expect(hidden.fontFamily).toBe("monospace");
+  });
+
+  it("新しく作るサーフェスは今の書体で作る(写しが届く前は指定しない)", () => {
+    const ctx = setup();
+    ctx.manager.getOrCreate("before");
+    ctx.manager.setFontFamily("SF Mono");
+    ctx.manager.getOrCreate("after");
+
+    expect(fakeSurface(ctx.engine, "before").createdFontFamily).toBeUndefined();
+    expect(fakeSurface(ctx.engine, "after").createdFontFamily).toBe('"SF Mono", monospace');
+  });
+});

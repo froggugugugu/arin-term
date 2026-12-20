@@ -18,6 +18,8 @@ import type { TreeStore } from "../../state/treeStore";
 import type { UiStore } from "../../state/uiStore";
 import type { TerminalManager } from "../../terminal/TerminalManager";
 import { applyInterfaceMetrics, InterfaceMetricsContext } from "../design/applyInterfaceMetrics";
+import { applyEditorFont } from "../design/applyEditorFont";
+import { applyTerminalAppearance } from "../design/applyTerminalAppearance";
 import { applyTranslucency } from "../design/applyTranslucency";
 import { CloseTabsDialog } from "../dialogs/CloseTabsDialog";
 import { QuitDialog } from "../dialogs/QuitDialog";
@@ -60,6 +62,8 @@ interface AppShellProps {
  * (TerminalArea)。見えないターミナルは TerminalManager が隠したまま取り込みを続ける。
  * 画面の文字の大きさ(写しの fontSizes.interface。M4.6)は、:root の変数に当て、ツリーの行の高さは文脈で配る(ADR-013 の 4)。
  * 透過(写しの translucency。M4.7)は、ウィンドウとターミナルの地の不透明度の変数を :root に当てる(ADR-014 の 2)。
+ * ターミナルの外観(写しの terminalAppearance。T56b)は、ターミナルの置き場所の地と文字の色の変数を :root に当てる。
+ * フォントの種類(写しの terminalFontFamily。T56a)は、エディタの本文の書体の変数を :root に当てる。
  * エディタ(M4.8)の閉じる確認と保存の衝突の確認もここに置く。
  */
 export function AppShell({ store, ui, tree, actions, terminals, editor, editors }: AppShellProps) {
@@ -78,6 +82,15 @@ export function AppShell({ store, ui, tree, actions, terminals, editor, editors 
     () => applyTranslucency(document.documentElement, translucencyTokens(windowTranslucency, terminalTranslucency)),
     [windowTranslucency, terminalTranslucency],
   );
+  // ターミナルの置き場所の地と文字(T56b)。外観は Rust が決めて写しで届ける(写しが届く前はダーク)。
+  const terminalAppearance = snapshot?.terminalAppearance ?? "dark";
+  useInsertionEffect(
+    () => applyTerminalAppearance(document.documentElement, terminalAppearance),
+    [terminalAppearance],
+  );
+  // エディタの本文の書体(T56a)。ターミナルは TerminalManager が写しから当てる。
+  const fontFamily = snapshot?.terminalFontFamily ?? null;
+  useInsertionEffect(() => applyEditorFont(document.documentElement, fontFamily), [fontFamily]);
 
   return (
     <InterfaceMetricsContext value={metrics}>

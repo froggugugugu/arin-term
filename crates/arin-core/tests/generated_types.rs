@@ -20,11 +20,13 @@ use arin_core::editor::{
     CheckDocumentOutcome, CheckText, EditorCloseRequest, OpenDocumentOutcome, SaveDocumentOutcome,
     SaveMode,
 };
+use arin_core::fileops::external_drop::ExternalDragEvent;
 use arin_core::fileops::{ConflictResolution, FileOpOutcome, NewEntryKind};
 use arin_core::layout::font_sizes::FontSizeTarget;
-use arin_core::layout::theme::ThemeMode;
+use arin_core::layout::theme::{Appearance, TerminalColorScheme, ThemeMode};
 use arin_core::layout::tiles::{DisplayMode, TileGrid};
 use arin_core::layout::translucency::TranslucencyTarget;
+use arin_core::open_with::OpenWithApp;
 use arin_core::paths::{PathKind, RelPath};
 use arin_core::project::ProjectColor;
 use arin_core::shortcuts::table::ShortcutTable;
@@ -61,11 +63,17 @@ fn collect_generated(cfg: &Config) -> BTreeMap<PathBuf, String> {
     collector.visit::<FileOpOutcome>();
     collector.visit::<ConflictResolution>();
     collector.visit::<NewEntryKind>();
+    // 外からのドラッグのイベント(T60a。ADR-028)。
+    collector.visit::<ExternalDragEvent>();
+    // 「このアプリケーションで開く」の候補(T59f)。
+    collector.visit::<OpenWithApp>();
     // ショートカットの表(計画書 T38d)。行・コマンドの ID・受け口もたどって生成する。
     collector.visit::<ShortcutTable>();
     // タイル表示の表示モードとグリッド(計画書 T46a)。
     collector.visit::<DisplayMode>();
     collector.visit::<ThemeMode>();
+    collector.visit::<TerminalColorScheme>();
+    collector.visit::<Appearance>();
     // 新しい版の知らせ(ADR-018)。
     collector.visit::<UpdateNotice>();
     collector.visit::<TileGrid>();

@@ -128,6 +128,27 @@ impl Workspace {
         true
     }
 
+    /// ⌘1〜⌘9 の受け口(T58b。ADR-027 の 1)。表示の種類で振り分ける。
+    /// タブ表示: カード一覧の並びの `position` 番目(1 始まり)のプロジェクトを選ぶ(FR-006)。
+    /// タイル表示: `focus_tile_at` と同じ(ADR-014 の 4)。
+    /// 変わったら `true`。0 番・その番号が無いとき・既に選んでいるときは何もせず `false`。
+    pub fn focus_number(&mut self, position: usize) -> bool {
+        if self.display.mode == DisplayMode::Tiles {
+            return self.focus_tile_at(position);
+        }
+        let Some(target) = position
+            .checked_sub(1)
+            .and_then(|index| self.projects.projects().get(index))
+            .map(|project| project.id().clone())
+        else {
+            return false;
+        };
+        if self.projects.selected() == Some(&target) {
+            return false;
+        }
+        self.select_project(&target).is_ok()
+    }
+
     /// フォーカス中のタイルを拡大する、または拡大を解く(FR-054、前提 (d))。変わったら `true`。
     /// タブ表示のとき・フォーカス中のタイルが無いときは何もしない。拡大を解くと、フォーカス中のタイルのページに戻る。
     pub fn toggle_maximize(&mut self) -> bool {

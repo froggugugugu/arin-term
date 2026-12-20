@@ -938,6 +938,20 @@ export function checkBrowserOpenOnlyInDesktop(root) {
   return [...violations, ...frontend];
 }
 
+/**
+ * 8d. 外から落とされたファイルの絶対パスを画面で受け取らない(T60a。ADR-028)。Tauri はウィンドウへのドロップを
+ * `tauri://drag-drop` などのイベントでも画面へ送るが、画面はそれを購読しない(Rust が預かり、画面には位置と番号だけが
+ * `external-drag` で届く)。`onDragDropEvent`・`TauriEvent.DRAG_*`・`tauri://drag` の文字列を画面のソースに書かない。
+ * @returns {Violation[]}
+ */
+export function checkNoDroppedPathsInFrontend(root) {
+  return checkForbiddenPatterns(root, "dropped-paths", [
+    ["onDragDropEvent", /\bonDragDropEvent\b/g],
+    ["TauriEvent.DRAG_*", /\bDRAG_(?:DROP|ENTER|OVER|LEAVE)\b/g],
+    ["tauri://drag", /tauri:\/\/drag/g],
+  ]);
+}
+
 /** 9. 画面のソースに innerHTML・outerHTML・insertAdjacentHTML・document.write・dangerouslySetInnerHTML が無いこと(§12)。 */
 export function checkNoHtmlInjection(root) {
   return checkForbiddenPatterns(root, "html-injection", [
@@ -1129,6 +1143,7 @@ export const CHECKS = [
   { id: "network-api", title: "画面のソースに通信の API が無い", run: checkNoNetworkApi },
   { id: "network-process", title: "Rust の通信は新しい版の確認だけ", run: checkNetworkOnlyInRelease },
   { id: "browser-open", title: "URL を開くのは DesktopPort の実装だけ", run: checkBrowserOpenOnlyInDesktop },
+  { id: "dropped-paths", title: "画面は落とされたファイルのパスを受け取らない", run: checkNoDroppedPathsInFrontend },
   { id: "html-injection", title: "画面のソースに HTML の差し込みが無い", run: checkNoHtmlInjection },
   { id: "csp-connect-src", title: "CSP の connect-src が制限されている", run: checkCspConnectSrc },
   { id: "csp-script-style", title: "CSP のスクリプトが自アプリだけ、スタイルが自アプリとインラインだけ", run: checkCspScriptStyle },

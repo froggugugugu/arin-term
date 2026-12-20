@@ -16,16 +16,17 @@
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use arin_core::fileops::scope::{PathScopeGuard, ScopeError};
 use arin_core::fileops::{FileOpOutcome, NotAllowedReason};
+use arin_core::open_with::{OpenWithApp, OpenWithEntry, build_choices, is_inside_projects};
 use arin_core::paths::format::{
     PathFormatError, insertion_path_kind, insertion_text, path_text, paths_text,
 };
 use arin_core::paths::shell::has_control_char;
 use arin_core::paths::{PathKind, RelPath};
-use arin_core::ports::desktop::{DesktopError, DesktopPort};
+use arin_core::ports::desktop::{AppCandidate, DesktopError, DesktopPort};
 use arin_core::ports::fs::{EntryKind, FileSystemPort};
 use arin_core::ports::pasteboard::PasteboardPort;
 use arin_core::project::{ProjectError, ProjectId};
@@ -41,6 +42,9 @@ pub struct Desktop {
     fs: Arc<dyn FileSystemPort>,
     desktop: Arc<dyn DesktopPort>,
     pasteboard: Arc<dyn PasteboardPort>,
+    open_with: OpenWithChoices,
+    /// ホーム(「このアプリケーションで開く」の同じ名前の候補に添える置き場所を `~` に縮める)。
+    home: Option<PathBuf>,
 }
 
 impl Desktop {
@@ -50,12 +54,15 @@ impl Desktop {
         fs: Arc<dyn FileSystemPort>,
         desktop: Arc<dyn DesktopPort>,
         pasteboard: Arc<dyn PasteboardPort>,
+        home: Option<PathBuf>,
     ) -> Self {
         Self {
             sessions,
             fs,
             desktop,
             pasteboard,
+            open_with: OpenWithChoices::default(),
+            home,
         }
     }
 
@@ -96,33 +103,93 @@ impl Desktop {
     ///
     /// その ID のプロジェクトが無いとき。
     pub fn open(&self, id: &ProjectId, path: &RelPath) -> Result<FileOpOutcome, String> {
+        self.with_root(id, |guard, _root| match openable_file(guard, path) {
+            Ok(file) => from_desktop(
+                self.desktop.open_with_default_app(&file),
+                "既定のアプリで開けませんでした",
+            ),
+            Err(outcome) => outcome,
+        })
+    }
+
+    /// 「このアプリケーションで開く」の候補(T59f。FR-034)。対象は「開く」と同じ規則のファイルだけで、それ以外
+    /// (フォルダ・リンク・実行できるもの・無いもの)は空。候補には番号を振り直し(前の問い合わせの番号は使えなくなる)、
+    /// 番号とアプリのバンドルのパスを覚える。画面へは表示名と番号だけを返す。
+    ///
+    /// # Errors
+    ///
+    /// その ID のプロジェクトが無いとき。
+    pub fn list_open_with(
+        &self,
+        id: &ProjectId,
+        path: &RelPath,
+    ) -> Result<Vec<OpenWithApp>, String> {
+        // 問い合わせの前に世代を取る(OS への問い合わせは待つことがあり、別の問い合わせと終わる順が入れ替わる)。
+        let generation = self.open_with.begin();
+        let mut file = None;
         self.with_root(id, |guard, _root| {
-            let entry = match guard.entry(path) {
-                Ok(entry) => entry,
-                Err(e) => return e.into(),
+            if let Ok(found) = openable_file(guard, path) {
+                file = Some(found);
+            }
+            done()
+        })?;
+        let mut candidates = match file {
+            Some(file) => self.desktop.applications_for(&file).unwrap_or_default(),
+            None => Vec::new(),
+        };
+        if !candidates.is_empty() {
+            // 登録しているプロジェクトのルートの下にあるアプリは出さない(実パスで比べる)。
+            let roots = self.real_project_roots();
+            candidates.retain(|candidate| !is_inside_projects(&real_path(&candidate.app), &roots));
+        }
+        Ok(self
+            .open_with
+            .replace(generation, id, path, candidates, self.home.as_deref()))
+    }
+
+    /// 登録しているプロジェクトのルートの実パス(実パスにできないものは最後に分かっていたパス)。
+    fn real_project_roots(&self) -> Vec<PathBuf> {
+        self.sessions
+            .project_roots()
+            .into_iter()
+            .map(|project| real_path(project.root.last_known_path()))
+            .collect()
+    }
+
+    /// ファイルを、候補の番号 `app_id` のアプリで開く(T59f)。番号は直前の `list_open_with` で同じプロジェクト・
+    /// 同じファイルに振ったものだけ受け付ける。開く直前に OS へ問い合わせ直し、そのアプリがいまの一覧にあることを確かめる
+    /// (画面が任意のアプリを指定できない。そのあいだに消えたアプリでは開かない)。
+    ///
+    /// # Errors
+    ///
+    /// その ID のプロジェクトが無いとき。
+    pub fn open_with(
+        &self,
+        id: &ProjectId,
+        path: &RelPath,
+        app_id: u32,
+    ) -> Result<FileOpOutcome, String> {
+        let Some(app) = self.open_with.app_for(id, path, app_id) else {
+            return Ok(failed(
+                "このアプリでは開けません。もう一度メニューを開いてください",
+            ));
+        };
+        self.with_root(id, |guard, _root| {
+            let file = match openable_file(guard, path) {
+                Ok(file) => file,
+                Err(outcome) => return outcome,
             };
-            match entry.kind {
-                EntryKind::File => {}
-                EntryKind::Directory => return failed("フォルダは開けません"),
-                EntryKind::DirectoryLink | EntryKind::FileLink => {
-                    return failed("リンクは開けません");
-                }
-                EntryKind::Other => return failed("この種類の項目は開けません"),
-            }
-            if has_unopenable_extension(&entry.path) {
-                return failed("この種類のファイルは開けません。Finder で表示から開いてください");
-            }
-            match is_executable(&entry.path) {
-                Ok(false) => {}
-                Ok(true) => return failed("実行できるファイルは開けません"),
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                    return FileOpOutcome::NotFound;
-                }
-                Err(_) => return failed("ファイルを扱えませんでした"),
+            let listed = match self.desktop.applications_for(&file) {
+                Ok(apps) => apps.into_iter().any(|candidate| candidate.app == app),
+                Err(DesktopError::NotFound(_)) => return FileOpOutcome::NotFound,
+                Err(DesktopError::Failed(_)) => false,
+            };
+            if !listed {
+                return failed("このアプリでは開けません。もう一度メニューを開いてください");
             }
             from_desktop(
-                self.desktop.open_with_default_app(&entry.path),
-                "既定のアプリで開けませんでした",
+                self.desktop.open_with_application(&file, &app),
+                "このアプリで開けませんでした",
             )
         })
     }
@@ -355,6 +422,97 @@ fn has_unopenable_extension(path: &Path) -> bool {
         .any(|unopenable| extension.eq_ignore_ascii_case(unopenable))
 }
 
+/// 「開く」「このアプリケーションで開く」の対象を検査し、操作に使う絶対パスを返す。ふつうのファイルだけ
+/// (フォルダ・リンク・その他の種類・実行につながる拡張子・実行の権限があるものは開かない)。
+fn openable_file(guard: &PathScopeGuard<'_>, path: &RelPath) -> Result<PathBuf, FileOpOutcome> {
+    let entry = guard.entry(path).map_err(FileOpOutcome::from)?;
+    match entry.kind {
+        EntryKind::File => {}
+        EntryKind::Directory => return Err(failed("フォルダは開けません")),
+        EntryKind::DirectoryLink | EntryKind::FileLink => return Err(failed("リンクは開けません")),
+        EntryKind::Other => return Err(failed("この種類の項目は開けません")),
+    }
+    if has_unopenable_extension(&entry.path) {
+        return Err(failed(
+            "この種類のファイルは開けません。Finder で表示から開いてください",
+        ));
+    }
+    match is_executable(&entry.path) {
+        Ok(false) => Ok(entry.path),
+        Ok(true) => Err(failed("実行できるファイルは開けません")),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err(FileOpOutcome::NotFound),
+        Err(_) => Err(failed("ファイルを扱えませんでした")),
+    }
+}
+
+/// 「このアプリケーションで開く」の候補の覚え(T59f)。最後に始めた問い合わせの 1 回分だけ持つ(プロジェクト・ファイル・
+/// 番号 → アプリのバンドルのパス)。番号は問い合わせのたびに続きから振る(前のメニューの番号は当たらない)。
+/// 古い問い合わせがあとに終わっても覚えを替えない(世代番号)。
+#[derive(Debug, Default)]
+struct OpenWithChoices {
+    inner: Mutex<OpenWithInner>,
+}
+
+#[derive(Debug, Default)]
+struct OpenWithInner {
+    next_id: u32,
+    /// 最後に始めた問い合わせの世代番号。
+    generation: u64,
+    listed: Option<(ProjectId, RelPath, Vec<OpenWithEntry>)>,
+}
+
+impl OpenWithChoices {
+    fn lock(&self) -> std::sync::MutexGuard<'_, OpenWithInner> {
+        self.inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// 問い合わせを始める。返した世代番号を `replace` に渡す(問い合わせは別々のスレッドで並んで走るので、
+    /// あとに始めた問い合わせが先に終わりうる)。
+    fn begin(&self) -> u64 {
+        let mut inner = self.lock();
+        inner.generation = inner.generation.wrapping_add(1);
+        inner.generation
+    }
+
+    /// 候補を作って覚え直し、画面へ返す形にする。`generation` が最後に始めた問い合わせのものでなければ
+    /// (より新しい問い合わせがある)、覚えを替えずに空を返す(古い答えで新しいメニューの番号を消さない)。
+    fn replace(
+        &self,
+        generation: u64,
+        id: &ProjectId,
+        path: &RelPath,
+        candidates: Vec<AppCandidate>,
+        home: Option<&Path>,
+    ) -> Vec<OpenWithApp> {
+        let mut inner = self.lock();
+        if inner.generation != generation {
+            return Vec::new();
+        }
+        let first = inner.next_id.wrapping_add(1);
+        let entries = build_choices(candidates, first, home);
+        let count = u32::try_from(entries.len()).unwrap_or(u32::MAX);
+        inner.next_id = first.wrapping_add(count);
+        let choices = entries.iter().map(|e| e.choice.clone()).collect();
+        inner.listed = Some((id.clone(), path.clone(), entries));
+        choices
+    }
+
+    /// 番号 `app_id` のアプリ(同じプロジェクト・同じファイルに振ったものだけ)。
+    fn app_for(&self, id: &ProjectId, path: &RelPath, app_id: u32) -> Option<PathBuf> {
+        let inner = self.lock();
+        let (listed_id, listed_path, entries) = inner.listed.as_ref()?;
+        if listed_id != id || listed_path != path {
+            return None;
+        }
+        entries
+            .iter()
+            .find(|e| e.choice.id == app_id)
+            .map(|e| e.app.clone())
+    }
+}
+
 /// ルート(フォルダとして)か既存の項目かを検査し、操作に使う絶対パス(ルートは実パス、項目は親の実パス + 名前)を返す。
 fn scoped_any(guard: &PathScopeGuard<'_>, path: &RelPath) -> Result<PathBuf, ScopeError> {
     if path.is_root() {
@@ -362,6 +520,11 @@ fn scoped_any(guard: &PathScopeGuard<'_>, path: &RelPath) -> Result<PathBuf, Sco
     } else {
         guard.entry(path).map(|entry| entry.path)
     }
+}
+
+/// 実パス(リンクをたどったもの)。たどれなければそのまま(無いアプリは開く直前の確かめで開かない)。
+fn real_path(path: &Path) -> PathBuf {
+    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
 /// 実行の権限(所有者・グループ・その他のどれか)があるか。リンクはたどらない(呼ぶ側がふつうのファイルと確かめてある)。
@@ -395,6 +558,46 @@ mod tests {
                 "{name}"
             );
         }
+    }
+
+    fn candidate(path: &str, name: &str) -> AppCandidate {
+        AppCandidate {
+            app: PathBuf::from(path),
+            name: name.to_owned(),
+            is_default: false,
+        }
+    }
+
+    #[test]
+    fn 古い問い合わせがあとに終わっても新しい覚えを上書きしない() {
+        let choices = OpenWithChoices::default();
+        let project = ProjectId::parse("00000000-0000-4000-8000-000000000001").unwrap();
+        let a = RelPath::parse("a.md").unwrap();
+        let b = RelPath::parse("b.md").unwrap();
+        // A を問い合わせ、応答の前に B を問い合わせる。B が先に終わり、A があとに終わる。
+        let generation_a = choices.begin();
+        let generation_b = choices.begin();
+        let listed_b = choices.replace(
+            generation_b,
+            &project,
+            &b,
+            vec![candidate("/A/B.app", "B")],
+            None,
+        );
+        let listed_a = choices.replace(
+            generation_a,
+            &project,
+            &a,
+            vec![candidate("/A/A.app", "A")],
+            None,
+        );
+        assert!(listed_a.is_empty(), "古い問い合わせは候補を返さない");
+        assert_eq!(
+            choices.app_for(&project, &b, listed_b[0].id),
+            Some(PathBuf::from("/A/B.app")),
+            "B の候補は選べる"
+        );
+        assert_eq!(choices.app_for(&project, &a, listed_b[0].id), None);
     }
 
     #[test]
@@ -447,6 +650,31 @@ pub async fn reveal_entry<R: Runtime>(
     path: RelPath,
 ) -> Result<FileOpOutcome, String> {
     on_blocking_thread(app, move |d| d.reveal(&project_id, &path)).await
+}
+
+/// ファイル `path` を開けるアプリの候補(T59f。表示名と番号だけ。アプリのパスは画面へ返さない)。
+#[tauri::command]
+pub async fn list_open_with_apps<R: Runtime>(
+    app: AppHandle<R>,
+    project_id: ProjectId,
+    path: RelPath,
+) -> Result<Vec<OpenWithApp>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<Desktop>().list_open_with(&project_id, &path)
+    })
+    .await
+    .map_err(|e| format!("操作を完了できなかった: {e}"))?
+}
+
+/// ファイル `path` を候補の番号 `app_id` のアプリで開く(T59f。FR-034)。
+#[tauri::command]
+pub async fn open_entry_with<R: Runtime>(
+    app: AppHandle<R>,
+    project_id: ProjectId,
+    path: RelPath,
+    app_id: u32,
+) -> Result<FileOpOutcome, String> {
+    on_blocking_thread(app, move |d| d.open_with(&project_id, &path, app_id)).await
 }
 
 /// ファイル `path` を既定のアプリで開く(FR-018。フォルダは画面が開閉する)。

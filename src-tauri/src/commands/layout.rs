@@ -9,7 +9,7 @@
 //! どれも待たない(ロックを短く取り、送るのはロックの外)ので、ほかの寸法のコマンドと同じく同期のコマンドにする。
 
 use arin_core::layout::font_sizes::FontSizeTarget;
-use arin_core::layout::theme::ThemeMode;
+use arin_core::layout::theme::{TerminalColorScheme, ThemeMode};
 use arin_core::layout::tiles::DisplayMode;
 use arin_core::layout::translucency::TranslucencyTarget;
 use arin_core::terminal::TerminalId;
@@ -75,13 +75,37 @@ pub fn set_theme(
     }
 }
 
+/// ターミナルの配色(テーマに合わせる・いつもダーク)を替える(設定画面の「外観」。T56b、ADR-027 の 2)。変わったら
+/// 写しを送り、保存が予約される(状態ファイルの `ui.terminalColorScheme`)。知らない文字列は引数の読み取りで失敗し、何も変えない。
+#[tauri::command]
+pub fn set_terminal_color_scheme(
+    sessions: State<'_, SessionRegistry>,
+    scheme: TerminalColorScheme,
+) {
+    sessions.set_terminal_color_scheme(scheme);
+}
+
+/// ターミナルとエディタの本文のフォントの名前を替える(設定画面の入力欄の確定。T56a、ADR-027 の 3)。空なら既定に戻す。
+/// 変わったら写しを送り、保存が予約される(状態ファイルの `ui.terminalFontFamily`)。検査を通らない名前は理由の文で
+/// 失敗し、何も変えない。
+#[tauri::command]
+pub fn set_terminal_font_family(
+    sessions: State<'_, SessionRegistry>,
+    family: String,
+) -> Result<(), String> {
+    sessions
+        .set_terminal_font_family(&family)
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
 /// 選択して真ん中クリックで貼り付けるかを切り替える(設定画面。ADR-020)。変わったら写しを送り、保存が予約される。
 #[tauri::command]
 pub fn set_middle_click_paste(sessions: State<'_, SessionRegistry>, enabled: bool) {
     sessions.set_middle_click_paste(enabled);
 }
 
-/// 文字の大きさ 2 つと透過 2 つを既定に戻す(設定画面の「既定に戻す」。ADR-014 の 1・AC-G05。ADR-013 の
+/// 文字の大きさ 2 つと透過 2 つとフォントの種類(T56a)を既定に戻す(設定画面の「既定に戻す」。ADR-014 の 1・AC-G05。ADR-013 の
 /// `reset_font_sizes` を替えたもの)。変わったら写しを送る。
 #[tauri::command]
 pub fn reset_appearance(sessions: State<'_, SessionRegistry>) {

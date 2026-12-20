@@ -26,10 +26,12 @@ import type { FontSizeTarget } from "../ipc/generated/FontSizeTarget";
 import type { InvalidNameReason } from "../ipc/generated/InvalidNameReason";
 import type { NewEntryKind } from "../ipc/generated/NewEntryKind";
 import type { NotAllowedReason } from "../ipc/generated/NotAllowedReason";
+import type { OpenWithApp } from "../ipc/generated/OpenWithApp";
 import type { PathKind } from "../ipc/generated/PathKind";
 import type { ProjectColor } from "../ipc/generated/ProjectColor";
 import type { ProjectId } from "../ipc/generated/ProjectId";
 import type { RelPath } from "../ipc/generated/RelPath";
+import type { TerminalColorScheme } from "../ipc/generated/TerminalColorScheme";
 import type { TerminalId } from "../ipc/generated/TerminalId";
 import type { ThemeMode } from "../ipc/generated/ThemeMode";
 import type { TranslucencyTarget } from "../ipc/generated/TranslucencyTarget";
@@ -77,6 +79,8 @@ export type ActionsBackend = Pick<
   | "openUrl"
   | "setCheckUpdates"
   | "setMiddleClickPaste"
+  | "setTerminalColorScheme"
+  | "setTerminalFontFamily"
   | "setNotifications"
   | "confirmQuit"
   | "setShowHidden"
@@ -89,8 +93,13 @@ export type ActionsBackend = Pick<
   | "copyEntries"
   | "cutEntries"
   | "pasteEntries"
+  | "copyExternalDrop"
+  | "registerExternalDrop"
+  | "discardExternalDrop"
   | "revealEntry"
   | "openEntry"
+  | "listOpenWithApps"
+  | "openEntryWith"
   | "copyEntryPath"
   | "copyEntryPaths"
   | "insertEntryPath"
@@ -217,6 +226,13 @@ export interface Actions {
   setCheckUpdates(enabled: boolean): Promise<void>;
   /** 選択して真ん中クリックで貼り付けるかを切り替える(ADR-020)。結果は写しの middleClickPaste で届く。 */
   setMiddleClickPaste(enabled: boolean): Promise<void>;
+  /** ターミナルの配色(テーマに合わせる・いつもダーク)を替える(T56b)。結果は写しの terminalColorScheme で届く。 */
+  setTerminalColorScheme(scheme: TerminalColorScheme): Promise<void>;
+  /**
+   * ターミナルとエディタの本文のフォントの名前を替える(T56a。空なら既定)。結果は写しの terminalFontFamily で届く。
+   * 名前が検査を通らなかったときは理由の文を返す(設定画面に出す)。それ以外は null。
+   */
+  setTerminalFontFamily(family: string): Promise<string | null>;
   /**
    * アテンションの macOS 通知を切り替える(T57f、ADR-026)。結果は写しの notifications で届く。ON にして許可が取れなかったときは
    * 理由の文を返す(設定画面に出す)。それ以外は null。
@@ -283,6 +299,11 @@ export interface Actions {
   cutEntries(projectId: ProjectId, paths: RelPath[]): Promise<void>;
   /** ペーストボードのファイルをフォルダ destDir へ置く(FR-027)。 */
   pasteEntries(projectId: ProjectId, destDir: RelPath): Promise<void>;
+  /**
+   * Finder などアプリの外から落とした項目(Rust が番号 token で預かる)を扱う(T60a。ADR-028)。target があれば
+   * そのプロジェクトのフォルダへ写す(必ずコピー。衝突はペーストと同じ確認)。無ければ(ツリーの外)フォルダだけを登録する。
+   */
+  dropExternal(token: number, target: { projectId: ProjectId; destDir: RelPath } | null): Promise<void>;
   /** 衝突の確認で選んだ対処を付けて呼び直す(FR-030)。確認を閉じてから呼ぶ。確認が無ければ何もしない。 */
   resolveConflict(resolution: ConflictResolution): Promise<void>;
   /** 衝突の確認で「中止」を選んだ。確認を閉じるだけ(呼び直さない)。 */
@@ -296,6 +317,13 @@ export interface Actions {
   openEntry(projectId: ProjectId, path: RelPath): Promise<void>;
   /** 既定のアプリで開く(拡張子によらない。`.md` の右クリックの「既定のアプリで開く」。M4.8)。 */
   openEntryExternally(projectId: ProjectId, path: RelPath): Promise<void>;
+  /**
+   * 「このアプリケーションで開く」の候補(T59f。表示名と Rust が振った番号だけ)。失敗は報告して空を返す(メニューは
+   * 「候補がありません」になる)。
+   */
+  listOpenWithApps(projectId: ProjectId, path: RelPath): Promise<OpenWithApp[]>;
+  /** 候補の番号 appId のアプリで開く(T59f。FR-034)。 */
+  openEntryWith(projectId: ProjectId, path: RelPath, appId: number): Promise<void>;
   /** パスをコピー(FR-015。Rust がクリップボードに書く)。 */
   copyEntryPath(projectId: ProjectId, path: RelPath, kind: PathKind): Promise<void>;
   /** 複数の項目のパスを、渡した順に改行区切りでコピー(T59d。FR-033。Rust がクリップボードに書く)。 */
@@ -341,6 +369,11 @@ export function createActions({ ipc, ui, app, tree, treeController, reportError,
     } catch (cause) {
       reportError(`${what}: ${describeError(cause)}`);
     }
+  };
+
+  /** 外から落とした項目の預かりを Rust に捨てさせる(待たない)。 */
+  const discardExternalDrop = (token: number) => {
+    void run("落とした項目を片付けられなかった", () => ipc.discardExternalDrop(token));
   };
 
   const remove = (id: ProjectId, confirmed: boolean) =>
@@ -407,6 +440,9 @@ export function createActions({ ipc, ui, app, tree, treeController, reportError,
         if (retry === undefined) notice(`「${outcome.name}」と同じ名前の項目があります`);
         else if (isShown(projectId)) {
           ui.getState().openTreeConflict({ request: retry, name: outcome.name, total: outcome.total });
+        } else if (retry.op === "externalDrop") {
+          // 確認を出せないので使わない。Rust の預かりを捨てる(ADR-028)。
+          discardExternalDrop(retry.token);
         }
         return;
       case "invalidName":
@@ -452,6 +488,11 @@ export function createActions({ ipc, ui, app, tree, treeController, reportError,
       case "paste":
         return run("ペーストできなかった", async () => {
           const outcome = await ipc.pasteEntries(projectId, request.destDir, resolution);
+          settle(projectId, outcome, { target: request.destDir, reload: [request.destDir], retry: request });
+        });
+      case "externalDrop":
+        return run("落とした項目をコピーできなかった", async () => {
+          const outcome = await ipc.copyExternalDrop(request.token, projectId, request.destDir, resolution);
           settle(projectId, outcome, { target: request.destDir, reload: [request.destDir], retry: request });
         });
     }
@@ -609,6 +650,16 @@ export function createActions({ ipc, ui, app, tree, treeController, reportError,
     setCheckUpdates: (enabled) => run("アップデートの確認を切り替えられなかった", () => ipc.setCheckUpdates(enabled)),
     setMiddleClickPaste: (enabled) =>
       run("真ん中クリックの貼り付けを切り替えられなかった", () => ipc.setMiddleClickPaste(enabled)),
+    setTerminalColorScheme: (scheme) =>
+      run("ターミナルの配色を変えられなかった", () => ipc.setTerminalColorScheme(scheme)),
+    setTerminalFontFamily: async (family) => {
+      try {
+        await ipc.setTerminalFontFamily(family);
+        return null;
+      } catch (cause) {
+        return describeError(cause);
+      }
+    },
     setNotifications: async (enabled) => {
       try {
         await ipc.setNotifications(enabled);
@@ -690,6 +741,14 @@ export function createActions({ ipc, ui, app, tree, treeController, reportError,
     cutEntries: (projectId, paths) =>
       runSimple("切り取れなかった", projectId, paths[0] ?? "", [], () => ipc.cutEntries(projectId, paths)),
     pasteEntries: (projectId, destDir) => runRetryable({ op: "paste", projectId, destDir }),
+    dropExternal: (token, target) => {
+      // 新しいドロップで Rust は前の預かりを捨てている。前のドロップの衝突の確認が残っていれば閉じる
+      // (古い番号のまま選べる状態にしない)。
+      if (ui.getState().treeConflict?.request.op === "externalDrop") ui.getState().closeTreeConflict();
+      return target === null
+        ? run("落としたフォルダを登録できなかった", () => ipc.registerExternalDrop(token))
+        : runRetryable({ op: "externalDrop", projectId: target.projectId, destDir: target.destDir, token });
+    },
     resolveConflict: async (resolution) => {
       const pending = ui.getState().treeConflict;
       if (pending === null) return;
@@ -698,9 +757,12 @@ export function createActions({ ipc, ui, app, tree, treeController, reportError,
       await continueBatch(pending.request);
     },
     cancelConflict: () => {
+      const request = ui.getState().treeConflict?.request;
       // 中止は、まとめて落とした残りも実行しない。
-      if (batch !== null && batch.after === ui.getState().treeConflict?.request) batch = null;
+      if (batch !== null && batch.after === request) batch = null;
       ui.getState().closeTreeConflict();
+      // 外から落とした項目の中止は、Rust の預かりを捨てる(同じ番号で後から写させない。ADR-028)。
+      if (request?.op === "externalDrop") discardExternalDrop(request.token);
     },
     revealEntry: (projectId, path) =>
       runSimple("Finder で表示できなかった", projectId, path, [], () => ipc.revealEntry(projectId, path)),
@@ -710,6 +772,16 @@ export function createActions({ ipc, ui, app, tree, treeController, reportError,
         : runSimple("開けなかった", projectId, path, [], () => ipc.openEntry(projectId, path)),
     openEntryExternally: (projectId, path) =>
       runSimple("開けなかった", projectId, path, [], () => ipc.openEntry(projectId, path)),
+    listOpenWithApps: async (projectId, path) => {
+      try {
+        return await ipc.listOpenWithApps(projectId, path);
+      } catch (cause) {
+        reportError(`開けるアプリを調べられなかった: ${describeError(cause)}`);
+        return [];
+      }
+    },
+    openEntryWith: (projectId, path, appId) =>
+      runSimple("開けなかった", projectId, path, [], () => ipc.openEntryWith(projectId, path, appId)),
     copyEntryPath: (projectId, path, kind) =>
       runSimple("パスをコピーできなかった", projectId, path, [], () => ipc.copyEntryPath(projectId, path, kind)),
     copyEntryPaths: (projectId, paths, kind) =>

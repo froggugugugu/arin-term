@@ -164,8 +164,12 @@ test.describe("開閉とキーボード(AC-F01・AC-F12)", () => {
     const order = [
       terminalStepper(page),
       interfaceStepper(page),
+      // フォントの種類の入力欄が文字の大きさの組に入った(T56a、ADR-027 の 3)
+      page.getByTestId("font-family-input"),
       // テーマの切替(選ばれている 1 つだけが Tab に止まる。ADR-016)
       dialog(page).getByRole("radio", { name: "システム", exact: true }),
+      // ターミナルの配色の切替(T56b、ADR-027 の 2)
+      dialog(page).getByRole("radio", { name: "テーマに合わせる", exact: true }),
       page.getByRole("spinbutton", { name: "ウィンドウの透過" }),
       page.getByRole("spinbutton", { name: "ターミナルの背景の透過" }),
       // ターミナルの組(真ん中クリックの貼り付け)が外観の下に入った(ADR-020)
@@ -462,7 +466,8 @@ test.describe("見た目(AC-F13)", () => {
     test(`設定画面の画像を撮る_${colorScheme}`, async ({ page }) => {
       // ADR-018 でアップデートの組、ADR-020 でターミナルの組が増えたので、シートが枠に収まる高さにした
       // (低いウィンドウではシートの中がスクロールする)
-      await page.setViewportSize({ width: 960, height: 800 });
+      // T56a でフォントの入力欄の行が増えたので高さを足した
+      await page.setViewportSize({ width: 960, height: 880 });
       await page.emulateMedia({ colorScheme });
       const base = projectsSnapshot([APP, LOG]);
       await open(page, base);
@@ -496,7 +501,8 @@ test.describe("見た目(AC-F13)", () => {
       // ADR-018 でアップデートの組が増えたので、既定のウィンドウの高さ 800 で確かめる。
       // ADR-020 でターミナルの組が増え、画面の文字が 18 のときは 800 では縦に送る(約 84px)ので、900 で確かめる。
       // T57f でターミナルの組に通知の行が増えたので、1000 で確かめる
-      await page.setViewportSize({ width: 960, height: 1000 });
+      // T56b でターミナルの配色、T56a でフォントの行が増えたので、1120 で確かめる(ADR-027)
+      await page.setViewportSize({ width: 960, height: 1120 });
       await emitEvent(page, "app-snapshot", withFontSizes(base, { terminal: 9, interface: 18 }));
       await expect(interfaceStepper(page)).toHaveAttribute("aria-valuenow", "18");
       await expect(upButton(page, "interface")).toBeDisabled();

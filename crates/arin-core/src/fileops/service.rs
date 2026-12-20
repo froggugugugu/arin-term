@@ -21,6 +21,7 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use super::clipboard::{FileClipboard, PastePlan, PasteReport, PasteSource};
+use super::external_drop::{ExternalDrop, MAX_EXTERNAL_DROP_ITEMS};
 use super::name::validate_name;
 use super::scope::{PathScopeGuard, ScopedEntry, ScopedFolder};
 use super::types::{ConflictResolution, FileOpOutcome, NewEntryKind, NotAllowedReason};
@@ -368,20 +369,82 @@ impl<'a> FileOperationService<'a> {
             }
             PasteSource::Copy { paths } => (Transfer::Copy, Sources::External(paths)),
         };
+        self.place_all(
+            mode,
+            &sources,
+            &|dest| Some(plan.skip_for(dest)),
+            dest_root,
+            dest_dir,
+            resolution,
+        )
+    }
 
+    /// Finder などアプリの外から落とされた項目を、`dest_root` の中のフォルダ `dest_dir` へ写す(T60a。ADR-028)。
+    /// 必ずコピーで、元には触れない。手順と衝突の扱いはペーストボードのファイルのペーストと同じ
+    /// (`run_paste` のコピー。範囲の検査・元の検査・件数の付いた衝突・途中の衝突の呼び直しで置き終えた項目を飛ばす)。
+    /// 項目が無いときは何もしない。数が `MAX_EXTERNAL_DROP_ITEMS` を超えるとき・名前に表示できない文字を含む項目が
+    /// あるときは、ファイルシステムに触れずに失敗する。結果は `ExternalDrop::settle` で映す。
+    #[must_use]
+    pub fn copy_external_drop(
+        &self,
+        drop: &ExternalDrop,
+        dest_root: &Path,
+        dest_dir: &RelPath,
+        resolution: Option<ConflictResolution>,
+    ) -> PasteReport {
+        let paths = drop.paths();
+        if paths.is_empty() {
+            return PasteReport::nothing(FileOpOutcome::Done { select: None });
+        }
+        if paths.len() > MAX_EXTERNAL_DROP_ITEMS {
+            return PasteReport::nothing(failed(&format!(
+                "一度にコピーできるのは {MAX_EXTERNAL_DROP_ITEMS} 項目までです"
+            )));
+        }
+        if drop.has_hidden_or_control_name() {
+            return PasteReport::nothing(failed(
+                "改行などの制御文字を含む名前の項目はコピーできません",
+            ));
+        }
+        self.place_all(
+            Transfer::Copy,
+            &Sources::External(paths),
+            &|dest| drop.skip_for(dest),
+            dest_root,
+            dest_dir,
+            resolution,
+        )
+    }
+
+    /// 検査の前の元を、フォルダ `dest_dir` の中へ順に移す・写す(ペーストと外からのドロップで共通)。
+    /// `skip_for` は置く先の実パスから、先頭から飛ばす数(呼び直しで置き終えた項目)を返す。`None` はその置く先へは
+    /// 置かない(外からのドロップの衝突のあとの、最初と違う置く先への呼び直し)。
+    fn place_all(
+        &self,
+        mode: Transfer,
+        sources: &Sources<'_>,
+        skip_for: &dyn Fn(&Path) -> Option<usize>,
+        dest_root: &Path,
+        dest_dir: &RelPath,
+        resolution: Option<ConflictResolution>,
+    ) -> PasteReport {
         let guard = PathScopeGuard::new(self.fs, dest_root);
         let folder = match guard.folder(dest_dir) {
             Ok(folder) => folder,
             Err(error) => return PasteReport::nothing(error.into()),
         };
-        let skip = plan.skip_for(&folder.real);
+        let Some(skip) = skip_for(&folder.real) else {
+            return PasteReport::nothing(failed(
+                "落とした項目は最初に落とした場所にだけコピーできます。もう一度落としてください",
+            ));
+        };
         let report = |outcome, placed: usize| PasteReport {
             outcome,
             done: skip + placed,
             dest: Some(folder.real.clone()),
             source_gone: false,
         };
-        let checked = match self.checked_sources(&sources, skip) {
+        let checked = match self.checked_sources(sources, skip) {
             Ok(checked) => checked,
             Err(outcome) => return report(outcome, 0),
         };

@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 
+import { contrastRatio } from "../appearance/contrast";
+import { terminalColors } from "../appearance/terminalPalette";
 import { findDecorations } from "./findDecorations";
 
-describe("findDecorations(検索の一致の色。T61a)", () => {
-  it("トークンの値(#RRGGBB)をそのまま使う", () => {
-    const tokens: Record<string, string> = { "--color-highlight": " #2f6fde ", "--color-focus": "#4c9bff" };
-    expect(findDecorations((name) => tokens[name] ?? "")).toEqual({
+describe("findDecorations(検索の一致の色。T61a・T56b)", () => {
+  it("ダークは M6 の T61a の色のまま", () => {
+    expect(findDecorations("dark")).toEqual({
       activeMatchBackground: "#2f6fde",
       activeMatchBorder: "#2f6fde",
       activeMatchColorOverviewRuler: "#2f6fde",
@@ -14,11 +15,13 @@ describe("findDecorations(検索の一致の色。T61a)", () => {
     });
   });
 
-  it("読めない値・#RRGGBB でない値は既定の色にする(xterm.js の addon は #RRGGBB しか受けない)", () => {
-    const tokens: Record<string, string> = { "--color-highlight": "rgba(0,0,0,0.5)", "--color-focus": "#abc" };
-    const result = findDecorations((name) => tokens[name] ?? "");
-    expect(result.activeMatchBackground).toMatch(/^#[0-9a-f]{6}$/iu);
-    expect(result.matchBorder).toMatch(/^#[0-9a-f]{6}$/iu);
-    expect(findDecorations(() => "").activeMatchBackground).toMatch(/^#[0-9a-f]{6}$/iu);
+  it("どちらの外観でも #RRGGBB で、今の一致の地の上の文字が読める", () => {
+    for (const appearance of ["light", "dark"] as const) {
+      const result = findDecorations(appearance);
+      for (const value of Object.values(result)) expect(value).toMatch(/^#[0-9a-f]{6}$/iu);
+      expect(contrastRatio(result.activeMatchBackground, terminalColors(appearance).foreground)).toBeGreaterThanOrEqual(
+        4.5,
+      );
+    }
   });
 });

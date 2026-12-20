@@ -13,11 +13,13 @@ import type { DirListing } from "./generated/DirListing";
 import type { DisplayMode } from "./generated/DisplayMode";
 import type { EditorCloseRequest } from "./generated/EditorCloseRequest";
 import type { EditorId } from "./generated/EditorId";
+import type { ExternalDragEvent } from "./generated/ExternalDragEvent";
 import type { FileOpOutcome } from "./generated/FileOpOutcome";
 import type { FontSizeTarget } from "./generated/FontSizeTarget";
 import type { MenuCommand } from "./generated/MenuCommand";
 import type { NewEntryKind } from "./generated/NewEntryKind";
 import type { OpenDocumentOutcome } from "./generated/OpenDocumentOutcome";
+import type { OpenWithApp } from "./generated/OpenWithApp";
 import type { PathKind } from "./generated/PathKind";
 import type { ProjectColor } from "./generated/ProjectColor";
 import type { ProjectId } from "./generated/ProjectId";
@@ -27,6 +29,7 @@ import type { RemoveProjectOutcome } from "./generated/RemoveProjectOutcome";
 import type { SaveDocumentOutcome } from "./generated/SaveDocumentOutcome";
 import type { SaveMode } from "./generated/SaveMode";
 import type { ShortcutTable } from "./generated/ShortcutTable";
+import type { TerminalColorScheme } from "./generated/TerminalColorScheme";
 import type { TerminalId } from "./generated/TerminalId";
 import type { ThemeMode } from "./generated/ThemeMode";
 import type { UpdateNotice } from "./generated/UpdateNotice";
@@ -114,6 +117,13 @@ export interface CommandMap {
   set_check_updates: { args: { enabled: boolean }; result: null };
   /** 選択して真ん中クリックで貼り付けるか(写しの middleClickPaste。ADR-020)。 */
   set_middle_click_paste: { args: { enabled: boolean }; result: null };
+  /** ターミナルの配色(テーマに合わせる・いつもダーク。T56b)。結果は写しの terminalColorScheme・terminalAppearance で届く。 */
+  set_terminal_color_scheme: { args: { scheme: TerminalColorScheme }; result: null };
+  /**
+   * ターミナルとエディタの本文のフォントの名前(T56a)。空なら既定。Rust が検査し、通らなければ理由の文で失敗する(何も変えない)。
+   * 結果は写しの terminalFontFamily で届く。
+   */
+  set_terminal_font_family: { args: { family: string }; result: null };
   /**
    * アテンションで macOS 通知を出すか(写しの notifications。T57f、ADR-026)。ON にするときは Rust が通知の許可を求め、
    * 取れたときだけ ON にする。取れなければ理由の文で失敗する(OFF のまま)。
@@ -168,9 +178,22 @@ export interface CommandMap {
     args: { projectId: ProjectId; destDir: RelPath; resolution?: ConflictResolution };
     result: FileOpOutcome;
   };
+  /** 外から落とされた項目(番号 token で Rust が預かる)をフォルダへ写す(T60a。ADR-028)。必ずコピー。 */
+  copy_external_drop: {
+    args: { token: number; projectId: ProjectId; destDir: RelPath; resolution?: ConflictResolution };
+    result: FileOpOutcome;
+  };
+  /** 外から落とされた項目を、ツリーの外に落としたものとして扱う(フォルダだけを登録する。FR-001)。 */
+  register_external_drop: { args: { token: number }; result: null };
+  /** 外から落とされた項目(番号 token)の預かりを捨てる(衝突の確認で中止した・使わないと決めた)。 */
+  discard_external_drop: { args: { token: number }; result: null };
   /** デスクトップとパス(T42d)。項目はルート基準の相対パス(ルートは空の文字列)。絶対パスも挿入する文字列も送らない。 */
   reveal_entry: { args: { projectId: ProjectId; path: RelPath }; result: FileOpOutcome };
   open_entry: { args: { projectId: ProjectId; path: RelPath }; result: FileOpOutcome };
+  /** 「このアプリケーションで開く」の候補(T59f)。表示名と Rust が振った番号だけ。アプリのパスは届かない。 */
+  list_open_with_apps: { args: { projectId: ProjectId; path: RelPath }; result: OpenWithApp[] };
+  /** 候補の番号 appId のアプリで開く(T59f)。Rust が開く直前に、その候補がいまの一覧にあるかを確かめ直す。 */
+  open_entry_with: { args: { projectId: ProjectId; path: RelPath; appId: number }; result: FileOpOutcome };
   copy_entry_path: { args: { projectId: ProjectId; path: RelPath; kind: PathKind }; result: FileOpOutcome };
   /** 複数の項目のパスを改行区切りでコピー(T59d。FR-033)。 */
   copy_entry_paths: { args: { projectId: ProjectId; paths: RelPath[]; kind: PathKind }; result: FileOpOutcome };
@@ -210,6 +233,8 @@ export interface EventMap {
   "editor-close-requested": EditorCloseRequest;
   /** 新しい版の確認の結果(ADR-018)。 */
   "update-changed": UpdateNotice | null;
+  /** Finder などアプリの外からのドラッグ(T60a。ADR-028)。位置・件数・番号だけで、絶対パスは届かない。 */
+  "external-drag": ExternalDragEvent;
 }
 
 export type EventName = keyof EventMap;
@@ -426,6 +451,10 @@ export interface ArinIpc {
   setCheckUpdates(enabled: boolean): Promise<void>;
   /** 選択して真ん中クリックで貼り付けるかを切り替える(ADR-020)。結果は写しの middleClickPaste で届く。 */
   setMiddleClickPaste(enabled: boolean): Promise<void>;
+  /** ターミナルの配色を替える(T56b)。結果は写しの terminalColorScheme・terminalAppearance で届く。 */
+  setTerminalColorScheme(scheme: TerminalColorScheme): Promise<void>;
+  /** フォントの名前を替える(T56a)。検査を通らなければ理由の文で失敗する。 */
+  setTerminalFontFamily(family: string): Promise<void>;
   /** アテンションの macOS 通知を切り替える(T57f)。ON で許可が取れなければ理由の文で失敗する。結果は写しの notifications で届く。 */
   setNotifications(enabled: boolean): Promise<void>;
   /** 文字列をクリップボードに書く(ターミナルの右クリックの「コピー」)。 */
@@ -505,12 +534,34 @@ export interface ArinIpc {
    * ペーストボードにファイルが無ければ何もせず done(select は null)。
    */
   pasteEntries(projectId: ProjectId, destDir: RelPath, resolution?: ConflictResolution): Promise<FileOpOutcome>;
+  /**
+   * Finder などアプリの外からのドラッグが届くたびに listener を呼ぶ(T60a。ADR-028)。落とされたパスは Rust が預かり、
+   * ここには位置・件数・番号だけが届く。購読が済んだら、やめる関数で解決する。
+   */
+  onExternalDrag(listener: (event: ExternalDragEvent) => void): Promise<Unlisten>;
+  /** 外から落とされた項目(番号 token)をフォルダ destDir の中へ写す。必ずコピー。衝突は pasteEntries と同じ。 */
+  copyExternalDrop(
+    token: number,
+    projectId: ProjectId,
+    destDir: RelPath,
+    resolution?: ConflictResolution,
+  ): Promise<FileOpOutcome>;
+  /** 外から落とされた項目(番号 token)をツリーの外に落としたものとして扱う(フォルダだけを登録する)。 */
+  registerExternalDrop(token: number): Promise<void>;
+  /** 外から落とされた項目(番号 token)の預かりを Rust に捨てさせる(衝突の確認で中止した・使わないと決めた)。 */
+  discardExternalDrop(token: number): Promise<void>;
   /*
    * デスクトップとパス(FR-015・FR-016・FR-018・FR-024)。応答は FileOpOutcome(done の select は常に null)。
    * notFound=項目が無い、notAllowed=ルートの外(リンク経由を含む)・ルート自体、failed=1 行の文言。絶対パスは届かない。
    */
   /** 項目 path を Finder で選んだ状態で表示する。ルート(空の文字列)も表示できる。 */
   revealEntry(projectId: ProjectId, path: RelPath): Promise<FileOpOutcome>;
+  /**
+   * ファイル path を開けるアプリの候補(T59f。表示名と番号だけ)。開けないファイル(フォルダ・リンク・実行できるもの)は空。
+   */
+  listOpenWithApps(projectId: ProjectId, path: RelPath): Promise<OpenWithApp[]>;
+  /** ファイル path を候補の番号 appId のアプリで開く(T59f)。 */
+  openEntryWith(projectId: ProjectId, path: RelPath, appId: number): Promise<FileOpOutcome>;
   /**
    * ファイル path を既定のアプリで開く。フォルダ(画面が開閉する)・リンク・実行できるファイル・ルートは開かず
    * failed か notAllowed を返す。
@@ -676,6 +727,8 @@ export function createIpc(transport: IpcTransport): ArinIpc {
     openReleasePage: () => done(invoke("open_release_page", undefined)),
     setCheckUpdates: (enabled) => done(invoke("set_check_updates", { enabled })),
     setMiddleClickPaste: (enabled) => done(invoke("set_middle_click_paste", { enabled })),
+    setTerminalColorScheme: (scheme) => done(invoke("set_terminal_color_scheme", { scheme })),
+    setTerminalFontFamily: (family) => done(invoke("set_terminal_font_family", { family })),
     setNotifications: (enabled) => done(invoke("set_notifications", { enabled })),
     writeClipboardText: (text) => done(invoke("write_clipboard_text", { text })),
     readClipboardText: () => invoke("read_clipboard_text", undefined),
@@ -700,8 +753,15 @@ export function createIpc(transport: IpcTransport): ArinIpc {
     cutEntries: (projectId, paths) => invoke("cut_entries", { projectId, paths }),
     pasteEntries: (projectId, destDir, resolution) =>
       invoke("paste_entries", withResolution({ projectId, destDir }, resolution)),
+    onExternalDrag: (listener) => transport.listen("external-drag", listener),
+    copyExternalDrop: (token, projectId, destDir, resolution) =>
+      invoke("copy_external_drop", withResolution({ token, projectId, destDir }, resolution)),
+    registerExternalDrop: (token) => done(invoke("register_external_drop", { token })),
+    discardExternalDrop: (token) => done(invoke("discard_external_drop", { token })),
     revealEntry: (projectId, path) => invoke("reveal_entry", { projectId, path }),
     openEntry: (projectId, path) => invoke("open_entry", { projectId, path }),
+    listOpenWithApps: (projectId, path) => invoke("list_open_with_apps", { projectId, path }),
+    openEntryWith: (projectId, path, appId) => invoke("open_entry_with", { projectId, path, appId }),
     copyEntryPath: (projectId, path, kind) => invoke("copy_entry_path", { projectId, path, kind }),
     copyEntryPaths: (projectId, paths, kind) => invoke("copy_entry_paths", { projectId, paths, kind }),
     insertEntryPath: (projectId, paths, terminalId) =>

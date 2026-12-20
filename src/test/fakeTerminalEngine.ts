@@ -55,6 +55,16 @@ export interface FakeSurface extends TerminalSurface {
   fontSize: number;
   /** setFontSize に渡された順の値。 */
   readonly fontSizeCalls: number[];
+  /** createSurface に渡された初めの書体の並び(渡されなければ undefined)。 */
+  readonly createdFontFamily: string | undefined;
+  /** いま当てている書体の並び(隠しているあいだは表示に戻すまで当てない)。 */
+  fontFamily: string | undefined;
+  /** setFontFamily に渡された順の値。 */
+  readonly fontFamilyCalls: string[];
+  /** createSurface に渡された初めの配色の外観(渡されなければ undefined)。 */
+  readonly createdAppearance: "light" | "dark" | undefined;
+  /** setAppearance に渡された順の値。 */
+  readonly appearanceCalls: ("light" | "dark")[];
 }
 
 export interface FakeTerminalEngine extends TerminalEngine {
@@ -81,6 +91,8 @@ export function createFakeTerminalEngine(): FakeTerminalEngine {
       const findResultListeners: ((results: FindResults) => void)[] = [];
       /** 隠しているあいだに覚えた文字の大きさ(XtermSurface と同じく、表示に戻すときに当てる)。 */
       let pendingFontSize: number | null = null;
+      /** 隠しているあいだに覚えた書体の並び。 */
+      let pendingFontFamily: string | null = null;
       const surface: FakeSurface = {
         id,
         // node の環境には DOM が無い。テストでは要素の中身を見ないので、目印のオブジェクトで代える。
@@ -101,6 +113,23 @@ export function createFakeTerminalEngine(): FakeTerminalEngine {
         createdFontSize: options.fontSize,
         fontSize: options.fontSize ?? 15,
         fontSizeCalls: [],
+        createdFontFamily: options.fontFamily,
+        fontFamily: options.fontFamily,
+        fontFamilyCalls: [],
+        setFontFamily(fontFamily) {
+          surface.fontFamilyCalls.push(fontFamily);
+          if (!surface.visible) {
+            pendingFontFamily = fontFamily;
+            return;
+          }
+          surface.fontFamily = fontFamily;
+          surface.fit();
+        },
+        createdAppearance: options.appearance,
+        appearanceCalls: [],
+        setAppearance(appearance) {
+          surface.appearanceCalls.push(appearance);
+        },
         setFontSize(px) {
           surface.fontSizeCalls.push(px);
           if (!surface.visible) {
@@ -181,6 +210,10 @@ export function createFakeTerminalEngine(): FakeTerminalEngine {
         setVisible(visible) {
           surface.visibleCalls.push(visible);
           surface.visible = visible;
+          if (visible && pendingFontFamily !== null) {
+            surface.fontFamily = pendingFontFamily;
+            pendingFontFamily = null;
+          }
           if (visible && pendingFontSize !== null) {
             surface.fontSize = pendingFontSize;
             pendingFontSize = null;

@@ -10,6 +10,7 @@ pub mod fileops;
 pub mod git;
 pub mod layout;
 pub mod notification;
+pub mod open_with;
 pub mod paths;
 pub mod persistence;
 pub mod ports;

@@ -3,7 +3,7 @@
 //
 // 色の RGB は tokens.css が持ち、ここは不透明度だけを決める。tokens.css の色は `rgba(…, var(--…-alpha))` で受ける。
 // - ウィンドウの地(--color-window-bg): ライトは 1 − t/100、ダークは 1 − t/100 − 0.05(0 で留める)
-// - ターミナルの置き場所の地(--color-terminal-bg。黒): 1 − t/100
+// - ターミナルの置き場所の地(--color-terminal-bg。RGB はターミナルの外観で替わる。T56b): 1 − t/100
 // 範囲・刻みの規則は Rust(arin-core の layout/translucency.rs)が持つ。ここでは 0〜100 の外へ出さないことだけを守る。
 
 /** 既定の透過(Rust の `DEFAULT_WINDOW_TRANSLUCENCY`・`DEFAULT_TERMINAL_TRANSLUCENCY`)。写しが届く前に使う。 */

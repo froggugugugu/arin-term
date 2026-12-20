@@ -36,8 +36,9 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use arin_core::editor::{EditorError, EditorId, EditorTab, FileStamp, ReadOnlyReason};
+use arin_core::layout::font_family::FontFamilyError;
 use arin_core::layout::font_sizes::FontSizeTarget;
-use arin_core::layout::theme::ThemeMode;
+use arin_core::layout::theme::{Appearance, TerminalColorScheme, ThemeMode};
 use arin_core::layout::tiles::DisplayMode;
 use arin_core::layout::translucency::TranslucencyTarget;
 use arin_core::notification::NotificationContent;
@@ -1138,6 +1139,16 @@ impl SessionRegistry {
         changed
     }
 
+    /// ⌘1〜⌘9(T58b。ADR-027 の 1)。タブ表示では `position` 番目(1 始まり)のプロジェクトを選び、タイル表示では
+    /// `focus_tile_at` と同じ。変わったときだけ写しを送り `true` を返す。無い番号・既に選んでいるときは何もしない。
+    pub fn focus_number(&self, position: usize) -> bool {
+        let changed = lock(&self.inner.workspace).focus_number(position);
+        if changed {
+            self.notify();
+        }
+        changed
+    }
+
     /// フォーカス中のタイルを拡大する、または拡大を解く(FR-054)。変わったときだけ写しを送り `true` を返す。
     /// タブ表示のとき・フォーカス中のタイルが無いときは何もしない。
     pub fn toggle_tile_maximize(&self) -> bool {
@@ -1350,6 +1361,38 @@ impl SessionRegistry {
     /// (写しを送ると保存が予約され、システム以外のときだけ `ui.theme` が書かれる)。アプリの外観に当てるのは呼び出し側。
     pub fn set_theme(&self, theme: ThemeMode) -> bool {
         let changed = lock(&self.inner.workspace).set_theme(theme);
+        if changed {
+            self.notify();
+        }
+        changed
+    }
+
+    /// ターミナルの配色の選び方を替える(T56b)。変わったときだけ写しを送り `true` を返す(いつもダークのときだけ
+    /// `ui.terminalColorScheme` が書かれる)。
+    pub fn set_terminal_color_scheme(&self, scheme: TerminalColorScheme) -> bool {
+        let changed = lock(&self.inner.workspace).set_terminal_color_scheme(scheme);
+        if changed {
+            self.notify();
+        }
+        changed
+    }
+
+    /// ターミナルとエディタの本文のフォントの名前を替える(T56a)。変わったときだけ写しを送り `Ok(true)` を返す。
+    ///
+    /// # Errors
+    ///
+    /// 名前が検査を通らないとき(何も変えない)。
+    pub fn set_terminal_font_family(&self, input: &str) -> Result<bool, FontFamilyError> {
+        let changed = lock(&self.inner.workspace).set_terminal_font_family(input)?;
+        if changed {
+            self.notify();
+        }
+        Ok(changed)
+    }
+
+    /// 実際のアプリの外観を当てる(T56b。保存しない)。ターミナルに使う外観が変わったときだけ写しを送り `true` を返す。
+    pub fn set_appearance(&self, appearance: Appearance) -> bool {
+        let changed = lock(&self.inner.workspace).set_appearance(appearance);
         if changed {
             self.notify();
         }

@@ -71,3 +71,44 @@ export function dropHitAt(x: number, y: number, tree: HTMLElement): ResolvedHit 
 export function requestTerminalFocus(element: HTMLElement): void {
   element.dispatchEvent(new CustomEvent(TERMINAL_FOCUS_REQUEST));
 }
+
+/** 外から落とした項目の置き先(T60a。ADR-028)。`destDir` はルート基準の相対パス(ルートは空の文字列)。 */
+export interface ExternalDropTarget {
+  readonly projectId: string;
+  readonly destDir: string;
+}
+
+/** ツリーの要素に付ける、そのツリーのプロジェクトの ID の属性名(外からのドロップの置き先を決めるのに使う)。 */
+export const TREE_PROJECT_ATTRIBUTE = "data-tree-project-id";
+
+/**
+ * 外から落とした・持ってきた位置 (x, y) の置き先(T60a。ADR-028)。ツリーのフォルダの行はそのフォルダ、ファイルの行は
+ * その親、ヘッダと余白はルート(ツリーの中のドラッグと同じ決め方。tree は探すツリーの要素)。ターミナル・ツリーの外・
+ * 新規作成の入力欄の行は null(落とせない。ツリーの外は今までどおりフォルダの登録になる)。
+ */
+export function externalDropTargetIn(x: number, y: number, tree: HTMLElement): string | null {
+  const resolved = dropHitAt(x, y, tree);
+  if (resolved === null) return null;
+  const { hit } = resolved;
+  switch (hit.kind) {
+    case "folder":
+      return hit.path;
+    case "file": {
+      const slash = hit.path.lastIndexOf("/");
+      return slash < 0 ? "" : hit.path.slice(0, slash);
+    }
+    case "root":
+      return "";
+    case "terminal":
+      return null;
+  }
+}
+
+/** 位置 (x, y) の外からのドロップの置き先(どのツリーか、とその中のフォルダ)。ツリーの中でなければ null。 */
+export function externalDropTargetAt(x: number, y: number): ExternalDropTarget | null {
+  const tree = document.elementFromPoint(x, y)?.closest<HTMLElement>(`[${TREE_PROJECT_ATTRIBUTE}]`) ?? null;
+  const projectId = tree?.getAttribute(TREE_PROJECT_ATTRIBUTE) ?? "";
+  if (tree === null || projectId === "") return null;
+  const destDir = externalDropTargetIn(x, y, tree);
+  return destDir === null ? null : { projectId, destDir };
+}

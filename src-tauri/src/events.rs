@@ -23,3 +23,7 @@ pub const EDITOR_CLOSE_REQUESTED_EVENT: &str = "editor-close-requested";
 
 /// 新しい版の確認の結果を画面へ送るイベント(ADR-018)。中身は `arin_core::update::UpdateNotice`。
 pub const UPDATE_CHANGED_EVENT: &str = "update-changed";
+
+/// Finder などアプリの外からのドラッグの様子を画面へ送るイベント(T60a。ADR-028)。
+/// 中身は `arin_core::fileops::external_drop::ExternalDragEvent`(位置・件数・番号だけ。絶対パスは載せない)。
+pub const EXTERNAL_DRAG_EVENT: &str = "external-drag";

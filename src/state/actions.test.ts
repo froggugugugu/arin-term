@@ -72,6 +72,37 @@ describe("actions(文字の大きさ・透過と設定ファイル。M4.6・M4.7
     expect(errors).toEqual([]);
   });
 
+  it("ターミナルの配色を選ぶと_set_terminal_color_scheme_を選んだ値で呼ぶ(T56b)", async () => {
+    const { fake, errors, actions } = setup();
+
+    await actions.setTerminalColorScheme("always-dark");
+    await actions.setTerminalColorScheme("follow-theme");
+
+    expect(fake.calls).toEqual([
+      { command: "set_terminal_color_scheme", args: { scheme: "always-dark" } },
+      { command: "set_terminal_color_scheme", args: { scheme: "follow-theme" } },
+    ]);
+    expect(errors).toEqual([]);
+  });
+
+  it("フォントの名前を送り、検査を通らなければ理由の文を返す(T56a)", async () => {
+    const { fake, errors, actions } = setup({
+      set_terminal_font_family: ({ family }) => {
+        if (family.includes(";")) throw "フォント名に使えない文字があります";
+        return null;
+      },
+    });
+
+    await expect(actions.setTerminalFontFamily("Menlo")).resolves.toBeNull();
+    await expect(actions.setTerminalFontFamily("a;b")).resolves.toBe("フォント名に使えない文字があります");
+
+    expect(fake.calls).toEqual([
+      { command: "set_terminal_font_family", args: { family: "Menlo" } },
+      { command: "set_terminal_font_family", args: { family: "a;b" } },
+    ]);
+    expect(errors).toEqual([]);
+  });
+
   it("テーマを替えられなくても報告だけで、Promise は失敗しない", async () => {
     const { errors, actions } = setup({
       set_theme: () => {
@@ -1009,6 +1040,34 @@ describe("actions(エディタで開く。M4.8。ADR-015 の 4、AC-E01)", () =>
   });
 });
 
+describe("actions(このアプリケーションで開く。T59f)", () => {
+  it("候補はプロジェクトと相対パスで問い合わせ_開くは番号を送る", async () => {
+    const { fake, errors, actions } = setup({
+      list_open_with_apps: () => [{ id: 3, name: "Zed", isDefault: true }],
+    });
+
+    await expect(actions.listOpenWithApps("p1", "a.md")).resolves.toEqual([{ id: 3, name: "Zed", isDefault: true }]);
+    await actions.openEntryWith("p1", "a.md", 3);
+
+    expect(fake.calls).toEqual([
+      { command: "list_open_with_apps", args: { projectId: "p1", path: "a.md" } },
+      { command: "open_entry_with", args: { projectId: "p1", path: "a.md", appId: 3 } },
+    ]);
+    expect(errors).toEqual([]);
+  });
+
+  it("候補を調べられなければ報告して空を返す", async () => {
+    const { errors, actions } = setup({
+      list_open_with_apps: () => {
+        throw "だめ";
+      },
+    });
+
+    await expect(actions.listOpenWithApps("p1", "a.md")).resolves.toEqual([]);
+    expect(errors).toEqual(["開けるアプリを調べられなかった: だめ"]);
+  });
+});
+
 describe("actions(並べ替えとタブをまとめて閉じる。ADR-019)", () => {
   it("並べ替えは動かしたあとの位置を付けて呼ぶ", async () => {
     const { fake, errors, actions } = setup();
@@ -1274,5 +1333,94 @@ describe("actions(並べ替えとタブをまとめて閉じる。ADR-019)", () 
     ui.getState().openSettings();
 
     expect(ui.getState().settingsOpen).toBe(false);
+  });
+});
+
+describe("actions(外から落とした項目。T60a。ADR-028)", () => {
+  it("ツリーに落とすと番号と置き先だけを付けてコピーを呼び_衝突は対処を付けて呼び直す", async () => {
+    const replies: FileOpOutcome[] = [
+      { kind: "conflict", name: "a.ts", total: 2 },
+      { kind: "done", select: "src/a 2.ts" },
+    ];
+    const t = await treeSetup({ copy_external_drop: () => replies.shift() ?? { kind: "done", select: null } });
+
+    await t.actions.dropExternal(7, { projectId: "p1", destDir: "src" });
+    expect(t.ui.getState().treeConflict).toEqual({
+      request: { op: "externalDrop", projectId: "p1", destDir: "src", token: 7 },
+      name: "a.ts",
+      total: 2,
+    });
+
+    await t.actions.resolveConflict("keepBoth");
+
+    expect(t.ops()).toEqual([
+      { command: "copy_external_drop", args: { token: 7, projectId: "p1", destDir: "src" } },
+      { command: "copy_external_drop", args: { token: 7, projectId: "p1", destDir: "src", resolution: "keepBoth" } },
+    ]);
+    expect(t.ui.getState().treeConflict).toBeNull();
+    expect(t.errors).toEqual([]);
+  });
+
+  it("衝突の確認で中止したら番号だけを付けて預かりを捨てる", async () => {
+    const t = await treeSetup({ copy_external_drop: () => conflict("a.ts") });
+    await t.actions.dropExternal(7, { projectId: "p1", destDir: "src" });
+
+    t.actions.cancelConflict();
+
+    expect(t.ui.getState().treeConflict).toBeNull();
+    expect(t.ops()).toEqual([
+      { command: "copy_external_drop", args: { token: 7, projectId: "p1", destDir: "src" } },
+      { command: "discard_external_drop", args: { token: 7 } },
+    ]);
+  });
+
+  it("ほかの操作の衝突の確認を中止しても預かりの捨てる口は呼ばない", async () => {
+    const t = await treeSetup({ rename_entry: () => conflict("b.ts") });
+    await t.actions.renameEntry("p1", "src/a.ts", "b.ts");
+
+    t.actions.cancelConflict();
+
+    expect(t.ops().map((c) => c.command)).toEqual(["rename_entry"]);
+  });
+
+  it("衝突しても確認を出せない(表示中のツリーでない)なら預かりを捨てる", async () => {
+    const t = await treeSetup({ copy_external_drop: () => conflict("a.ts") });
+
+    await t.actions.dropExternal(4, { projectId: "p2", destDir: "" });
+
+    expect(t.ui.getState().treeConflict).toBeNull();
+    expect(t.ops()).toEqual([
+      { command: "copy_external_drop", args: { token: 4, projectId: "p2", destDir: "" } },
+      { command: "discard_external_drop", args: { token: 4 } },
+    ]);
+  });
+
+  it("衝突の確認を出したまま次のドロップが来たら古い番号の確認を閉じる", async () => {
+    const t = await treeSetup({ copy_external_drop: () => conflict("a.ts") });
+    await t.actions.dropExternal(7, { projectId: "p1", destDir: "src" });
+
+    await t.actions.dropExternal(8, null);
+
+    expect(t.ui.getState().treeConflict).toBeNull();
+    expect(t.ops().map((c) => c.command)).toEqual(["copy_external_drop", "register_external_drop"]);
+  });
+
+  it("ツリーの外に落とすと番号だけを付けて登録を呼ぶ(今までどおりフォルダの登録)", async () => {
+    const t = await treeSetup();
+
+    await t.actions.dropExternal(3, null);
+
+    expect(t.ops()).toEqual([{ command: "register_external_drop", args: { token: 3 } }]);
+    expect(t.errors).toEqual([]);
+  });
+
+  it("コピーの失敗の文言は知らせに出す", async () => {
+    const t = await treeSetup({
+      copy_external_drop: () => ({ kind: "failed", message: "改行などの制御文字を含む名前の項目はコピーできません" }),
+    });
+
+    await t.actions.dropExternal(1, { projectId: "p1", destDir: "" });
+
+    expect(t.ui.getState().treeNotice?.message).toBe("改行などの制御文字を含む名前の項目はコピーできません");
   });
 });

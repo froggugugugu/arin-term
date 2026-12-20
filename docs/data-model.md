@@ -30,6 +30,8 @@
 | `ui.windowTranslucency` / `ui.terminalTranslucency` | 整数(%) | ウィンドウの地(既定 45、0〜100)とターミナルの背景(既定 20、0〜80)の透過の度合い。5 刻み。既定のあいだはキーごとに書かない。無い・数でないときは既定、5 の倍数でない値は近い 5 の倍数に丸め、範囲の外は端に留める。どれも退避しない(M4.7。ADR-014。規則は `layout/translucency.rs`) |
 | `ui.editorVim` | 真偽 | エディタの Vim のキー操作(M4.8。ADR-015 の 6)。真のときだけ書く。無い・真偽値でないときは偽(退避しない。版は 1 のまま)。「既定に戻す」(`reset_appearance`)では戻さない |
 | `ui.theme` | 文字列 | テーマの選び方(ADR-016)。`"light"`・`"dark"` のときだけ書く。無い・知らない値はシステム(OS に追従。退避しない。版は 1 のまま)。「既定に戻す」(`reset_appearance`)では戻さない |
+| `ui.terminalColorScheme` | 文字列 | ターミナルの配色(T56b。ADR-027 の 2)。`"always-dark"`(いつもダーク)のときだけ書く。無い・知らない値はテーマに合わせる(退避しない。版は 1 のまま)。「既定に戻す」では戻さない |
+| `ui.terminalFontFamily` | 文字列 | ターミナルとエディタの本文のフォントの名前(T56a。ADR-027 の 3)。名前があるときだけ書く。無い・文字列でない・検査(`layout::font_family`: 100 文字まで、表示できる文字だけ、引用符・`;`・`{}`・`()`・`,`・`/`・`\`・`<>`・`*` を含まない)を通らないときは既定(退避しない。版は 1 のまま)。前後の空白は除く。「既定に戻す」で消える |
 | `ui.checkUpdates` | 真偽 | 起動時に新しい版を GitHub の Releases に問い合わせるか(ADR-018)。既定は偽。真のときだけ書く。無い・真偽値でないときは偽(退避しない。版は 1 のまま) |
 | `ui.middleClickPaste` | 真偽 | ターミナルで選んだ文字を真ん中クリックで貼るか(ADR-020)。既定は真。偽のときだけ書く。無い・真偽値でないときは真(退避しない。版は 1 のまま) |
 | `ui.notifications` | 真偽 | アテンションで macOS 通知を出すか(T57f、ADR-026)。既定は偽。真のときだけ書く。無い・真偽値でないときは偽(退避しない。版は 1 のまま)。真にするのは通知の許可が取れたときだけ |
@@ -73,6 +75,9 @@ Rust から画面へ渡す状態の写し。画面は届いたもので丸ごと
 | `editors` | `EditorTabSnapshot[]` | エディタのタブ(M4.8。プロジェクトの並び順、その中は開いた順)。文書の本文と版は載せない(コマンドの応答で渡す) |
 | `editor` | `EditorSettingsSnapshot` | `vim`(`ui.editorVim`) |
 | `theme` | `ThemeMode` | `system`・`light`・`dark`(`ui.theme`。ADR-016) |
+| `terminalColorScheme` | `TerminalColorScheme` | `follow-theme`・`always-dark`(`ui.terminalColorScheme`。T56b) |
+| `terminalAppearance` | `Appearance` | ターミナルに使う外観 `light`・`dark`。配色の選び方と実際のアプリの外観(ウィンドウの外観を Rust が読む。保存しない)から Rust が決める。外観を読むまではダーク(T56b) |
+| `terminalFontFamily` | `string \| null` | フォントの名前(`ui.terminalFontFamily`。検査済み)。`null` は既定。切替は `set_terminal_font_family`(T56a) |
 | `checkUpdates` | 真偽 | 起動時に新しい版を確かめるか(`ui.checkUpdates`。ADR-018) |
 | `middleClickPaste` | 真偽 | 選択して真ん中クリックで貼り付けるか(`ui.middleClickPaste`。ADR-020) |
 | `notifications` | 真偽 | アテンションで macOS 通知を出すか(`ui.notifications`。T57f、ADR-026) |
@@ -101,13 +106,13 @@ Rust から画面へ渡す状態の写し。画面は届いたもので丸ごと
 - ターミナルの選択とクリップボード(ADR-020): `set_middle_click_paste({enabled})`(変わったら写しを送る)、`write_clipboard_text({text})`(右クリックの「コピー」。空の文字列は書かない)、`read_clipboard_text`(右クリックの「ペースト」。プレーンテキスト。無ければ空の文字列)
 - ツリー: `list_directory`(応答 `DirListing`)、`set_show_hidden`、`get_tree_expanded({projectId})`(展開状態の保存値)、`set_tree_expanded({projectId, paths})`(展開状態を置き換える。写しは送らず、変わったときだけ保存を予約する。T59a)
 - ファイル操作(応答 `FileOpOutcome`): `create_entry`、`rename_entry`、`move_entry`、`copy_entry`、`duplicate_entry`(同じフォルダに `a のコピー.ts`・`a のコピー 2.ts`。T59e)、`trash_entry`、`copy_entries`、`cut_entries`、`paste_entries`
-- デスクトップ: `reveal_entry`、`open_entry`(ふつうのファイルだけ。実行の権限があるもの・`UNOPENABLE_EXTENSIONS` の拡張子は開かない。`src-tauri/src/commands/desktop.rs`)、`copy_entry_path`、`copy_entry_paths({projectId, paths, kind})`(複数のパスを改行でつないで書く。T59d。どちらも改行などの制御文字を含むパスが 1 つでもあれば何も書かずに `failed`)、`insert_entry_path`(ターミナルへ書く文字列は Rust の `insertion_text` が作る)、`insert_project_path({projectId, terminalId})`(カードをターミナルへドラッグ。ルートの絶対パスを書く。ADR-023)、`open_url({url})`(ターミナルの URL の ⌘クリック。`arin_core::web_url::check_web_url` を通した http・https の URL だけを `DesktopPort::open_web_url` で既定のブラウザに渡す。拒んだら理由の短い文で失敗する。ADR-025)
+- デスクトップ: `reveal_entry`、`open_entry`(ふつうのファイルだけ。実行の権限があるもの・`UNOPENABLE_EXTENSIONS` の拡張子は開かない。`src-tauri/src/commands/desktop.rs`)、`copy_entry_path`、`copy_entry_paths({projectId, paths, kind})`(複数のパスを改行でつないで書く。T59d。どちらも改行などの制御文字を含むパスが 1 つでもあれば何も書かずに `failed`)、`insert_entry_path`(ターミナルへ書く文字列は Rust の `insertion_text` が作る)、`insert_project_path({projectId, terminalId})`(カードをターミナルへドラッグ。ルートの絶対パスを書く。ADR-023)、`open_url({url})`(ターミナルの URL の ⌘クリック。`arin_core::web_url::check_web_url` を通した http・https の URL だけを `DesktopPort::open_web_url` で既定のブラウザに渡す。拒んだら理由の短い文で失敗する。ADR-025)、`list_open_with_apps({projectId, path})`(「このアプリケーションで開く」の候補 `OpenWithApp { id, name, isDefault }[]`。開けないファイルは空。T59f)、`open_entry_with({projectId, path, appId})`(直前の問い合わせの番号だけ受け付け、開く直前に問い合わせ直して一覧にあるアプリでだけ開く)
 - ショートカット: `get_shortcuts`(応答 `ShortcutTable`。設定ファイルの値を当てた表)、`get_settings_notice`(設定の知らせの 1 行か `null`。写しの `notice` とは別)
 - エディタ(M4.8。ADR-015 の 4 と末尾の追記。`src-tauri/src/commands/editor.rs`): `open_document({projectId, path})`(応答 `OpenDocumentOutcome`: `opened`(本文は BOM を外し、`lineEnding` は `lf`/`crlf`)/ `already-open` / `not-allowed`(`not-markdown`・`link`・`directory`・`too-large`・`not-text`・`outside-root`)/ `not-found` / `failed`)、`save_document({editorId, text, mode})`(`mode` は `normal`・`overwrite`・`create`。`normal` は外で変わっていれば `changed-outside`、`overwrite` は変わっていても置き換えるがファイルが無ければ `missing`、`create` は同じ名前があれば置き換えず `changed-outside`。ほかに `saved`・`read-only`・`too-large`・`failed`)、`check_document({editorId, withText})`(`withText` は `never`・`if-changed`・`always`。**Rust の状態を変えない**。応答 `unchanged` / `changed { text, lineEnding, token }` / `missing`)、`adopt_document({editorId, token})`(画面が `changed` の本文を当てたあとにだけ呼ぶ。Rust はここで版を持ち直す)、`set_document_dirty({editorId, dirty})`(変わり目だけ)、`select_editor`、`close_editor({editorId, discard})`(`closed` / `needs-confirmation`)、`set_editor_vim({enabled})`
 - `remove_project` の `needsConfirmation` と `QuitRequest` に `unsaved: UnsavedEditor[]`(`editorId`・`projectName`・`path`)。動作中のターミナルが無くても未保存のエディタがあれば確認する
 - ショートカットの表は 33 行(M4.8 で `editor.save` = `Cmd+S`、受け口 `screen` を足した)
 - 引数のパスはプロジェクトの ID と `RelPath`(ルートからの相対パス)。絶対パスは画面に渡さない
-- イベント: `app-snapshot`(状態が変わるたびに `AppSnapshot` 全体)、`tree-changed`(`TreeChange { projectId, dirs, paths, fullReload }`。`paths` は変わった項目で、最近変わった項目の目印に使う。T59b)、`menu-command`(`MenuCommand`。`"select-all"` と `"open-settings"`(「設定…」。画面が設定画面を開く))、`quit-requested`(`QuitRequest`。動作中のターミナルの一覧。画面が確認したら `confirm_quit`)、`settings-changed`(中身なし。設定の表か知らせが変わった。画面は `get_shortcuts` と `get_settings_notice` を呼び直す)、`editor-close-requested`(`EditorCloseRequest { editorId }`。⌘W で表示中のエディタが未保存のとき、Rust は閉じずにこれを送る。画面が確認して `close_editor` を呼ぶ)。出力はイベントではなくチャネルで生のバイト列を送る
+- イベント: `app-snapshot`(状態が変わるたびに `AppSnapshot` 全体)、`tree-changed`(`TreeChange { projectId, dirs, paths, fullReload }`。`paths` は変わった項目で、最近変わった項目の目印に使う。T59b)、`menu-command`(`MenuCommand`。`"select-all"` と `"open-settings"`(「設定…」。画面が設定画面を開く))、`quit-requested`(`QuitRequest`。動作中のターミナルの一覧。画面が確認したら `confirm_quit`)、`settings-changed`(中身なし。設定の表か知らせが変わった。画面は `get_shortcuts` と `get_settings_notice` を呼び直す)、`editor-close-requested`(`EditorCloseRequest { editorId }`。⌘W で表示中のエディタが未保存のとき、Rust は閉じずにこれを送る。画面が確認して `close_editor` を呼ぶ)、`external-drag`(`ExternalDragEvent`。`over { x, y }`・`leave`・`drop { token, count, x, y }`。Finder などからのドラッグの位置と番号だけで、絶対パスは載せない。ADR-028)。出力はイベントではなくチャネルで生のバイト列を送る
 - Finder からのドロップはコマンドではなく `src-tauri/src/lifecycle.rs` が受ける
 
 ### AppPaths(`crates/arin-core/src/paths/app_paths.rs`)

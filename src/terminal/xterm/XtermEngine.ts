@@ -11,6 +11,7 @@ import { SearchAddon } from "@xterm/addon-search";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { type ILink, Terminal } from "@xterm/xterm";
 
+import { terminalColors } from "../../logic/appearance/terminalPalette";
 import { DEFAULT_SHORTCUT_TABLE } from "../../logic/keys/defaultShortcuts";
 import { terminalKeyOwner } from "../../logic/keys/keyOwner";
 import { isShiftEnter, newlineInput } from "../../logic/keys/newline";
@@ -21,6 +22,7 @@ import { type CellText, findUrlRanges } from "../../logic/terminal/urlRanges";
 import type {
   FindResults,
   SurfaceOptions,
+  TerminalAppearance,
   TerminalEngine,
   TerminalId,
   TerminalSize,
@@ -35,6 +37,9 @@ const TRANSPARENT = "#00000000";
 
 /** URL を探すために上下へたどる、折り返しでつながった行の上限(長い出力でホバーのたびに重くしない)。 */
 const MAX_LINK_ROWS = 64;
+
+/** 外観の配色を xterm.js のテーマにする(地は透明のまま。置き場所の囲みが塗る。ADR-014 の 2・T56b)。 */
+const themeFor = (appearance: TerminalAppearance) => ({ ...terminalColors(appearance), background: TRANSPARENT });
 
 /** リンクを開くのは ⌘ を押しながらのクリックだけ(ほかの修飾キーは問わない)。 */
 const isOpenClick = (event: MouseEvent) => event.metaKey;
@@ -72,6 +77,10 @@ class XtermSurface implements TerminalSurface {
   #disposed = false;
   /** 隠しているあいだに求められた文字の大きさ。表示に戻すときに当てる(ADR-013 の 3)。 */
   #pendingFontSize: number | null = null;
+  /** 隠しているあいだに求められた書体の並び(T56a)。表示に戻すときに当てる。 */
+  #pendingFontFamily: string | null = null;
+  /** いまの配色の外観(T56b。検索の一致の色にも使う)。 */
+  #appearance: TerminalAppearance;
   /** ⌘クリックしたリンクの行き先を受け取る(T61b)。 */
   readonly #linkListeners: ((url: string) => void)[] = [];
   /** リンクの上にいるあいだ、行き先を出す小さな札(React の外。xterm.js の要素の中に置く)。 */
@@ -83,6 +92,7 @@ class XtermSurface implements TerminalSurface {
     this.element = document.createElement("div");
     this.element.style.width = "100%";
     this.element.style.height = "100%";
+    this.#appearance = options.appearance ?? "dark";
 
     // `unicode` の API が proposed 扱いのため allowProposedApi が要る。
     this.#terminal = new Terminal({
@@ -91,12 +101,15 @@ class XtermSurface implements TerminalSurface {
       // TUI がマウスを取っているあいだも、Option を押しながらのドラッグで文字を選択できるようにする
       // (macOS では既定だと選択を強制する手段が無く、コピーができない)。
       macOptionClickForcesSelection: true,
-      // 地は透明にし、置き場所の地(--color-terminal-bg。透過の設定ぶん透かした黒)を見せる(ADR-014 の 2)。
-      // 透過の値が変わっても xterm.js には何も送らない(CSS の変数だけが変わる)。色付きのセル・選択・カーソルは今のまま。
+      // 地は透明にし、置き場所の地(--color-terminal-bg。透過の設定ぶん透かした地)を見せる(ADR-014 の 2)。
+      // 透過の値が変わっても xterm.js には何も送らない(CSS の変数だけが変わる)。前景・カーソル・選択・ANSI の 16 色は
+      // ターミナルの外観の配色(T56b。src/logic/appearance/terminalPalette.ts)。
       allowTransparency: true,
-      theme: { background: TRANSPARENT },
+      theme: themeFor(this.#appearance),
       // 指定が無ければ xterm.js の既定(15。ADR-013 の 1 の既定と同じ)のまま。
       ...(options.fontSize === undefined ? {} : { fontSize: options.fontSize }),
+      // 指定が無ければ xterm.js の既定(monospace)のまま(T56a)。
+      ...(options.fontFamily === undefined ? {} : { fontFamily: options.fontFamily }),
       // OSC 8 のリンク(T61b。ADR-025)。xterm.js の既定(confirm と window.open)は使わない。表示の文字と行き先が
       // 違いうるので、上にいるあいだ行き先を札に出し、⌘クリックのときだけ行き先を外へ渡す(開いてよいかは Rust が決める)。
       linkHandler: {
@@ -266,10 +279,9 @@ class XtermSurface implements TerminalSurface {
     );
   }
 
-  /** 一致の色(トークンから。ライト・ダークで替わるので、探すたびに読む)。 */
+  /** 一致の色(ターミナルの外観の配色から。T56b)。 */
   #decorations() {
-    const style = getComputedStyle(this.element.ownerDocument.documentElement);
-    return findDecorations((name) => style.getPropertyValue(name));
+    return findDecorations(this.#appearance);
   }
 
   onOpenLink(listener: (url: string) => void): void {
@@ -310,6 +322,31 @@ class XtermSurface implements TerminalSurface {
     this.fit();
   }
 
+  setFontFamily(fontFamily: string): void {
+    if (this.#disposed) return;
+    if (!this.#visible) {
+      // 文字の大きさと同じく、display: none の中では文字の寸法を測れないので表示に戻すまで当てない。
+      this.#pendingFontFamily = fontFamily;
+      return;
+    }
+    this.#pendingFontFamily = null;
+    this.#applyFontFamily(fontFamily);
+  }
+
+  /** 書体を当て、置き場所に合わせて行・桁を決め直す(行・桁が変われば onResize が流れる)。 */
+  #applyFontFamily(fontFamily: string): void {
+    if (this.#terminal.options.fontFamily === fontFamily) return;
+    this.#terminal.options.fontFamily = fontFamily;
+    this.fit();
+  }
+
+  setAppearance(appearance: TerminalAppearance): void {
+    if (this.#disposed || this.#appearance === appearance) return;
+    this.#appearance = appearance;
+    // テーマを替えると xterm.js が描き直す(隠しているあいだは、表示に戻したときに描く)。文字の寸法は変わらない。
+    this.#terminal.options.theme = themeFor(appearance);
+  }
+
   setVisible(visible: boolean): void {
     if (this.#disposed || this.#visible === visible) return;
     this.#visible = visible;
@@ -318,6 +355,9 @@ class XtermSurface implements TerminalSurface {
       const pending = this.#pendingFontSize;
       this.#pendingFontSize = null;
       if (pending !== null) this.#applyFontSize(pending);
+      const pendingFamily = this.#pendingFontFamily;
+      this.#pendingFontFamily = null;
+      if (pendingFamily !== null) this.#applyFontFamily(pendingFamily);
       this.fit();
     } else {
       // 要素を隠すと、xterm.js は画面に出ていないことを IntersectionObserver で知り、描画を止める

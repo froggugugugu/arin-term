@@ -1321,3 +1321,69 @@ fn タイルが_0_枚なら番号は何もしない() {
     assert!(!ws.focus_tile_at(1));
     assert_eq!(ws.snapshot(), before);
 }
+
+// ---- ⌘1〜9 の振り分け(T58b。ADR-027 の 1。`focus_number`) ----
+
+#[test]
+fn タブ表示では番号でその番目のプロジェクトを選ぶ() {
+    let mut ws = workspace(&[1, 2, 3]);
+    ws.select_project(&pid(1)).unwrap();
+
+    assert!(ws.focus_number(2));
+    assert_eq!(selected(&ws), Some(pid(2)));
+    assert_eq!(ws.display_mode(), DisplayMode::Tabs);
+    check_invariants(&ws);
+
+    assert!(ws.focus_number(3));
+    assert_eq!(selected(&ws), Some(pid(3)));
+
+    // 既に選んでいる番号は何も変えない
+    let before = ws.snapshot();
+    assert!(!ws.focus_number(3));
+    assert_eq!(ws.snapshot(), before);
+}
+
+#[test]
+fn タブ表示で無い番号と_0_は何もしない() {
+    let mut ws = workspace(&[1, 1, 1]);
+    ws.select_project(&pid(1)).unwrap();
+    let before = ws.snapshot();
+    for position in [0, 4, 5, 9, usize::MAX] {
+        assert!(!ws.focus_number(position), "{position}");
+    }
+    assert_eq!(ws.snapshot(), before);
+}
+
+#[test]
+fn タブ表示ではタブが_0_枚のプロジェクトも選べる() {
+    let mut ws = workspace(&[2, 0]);
+    ws.select_project(&pid(1)).unwrap();
+    assert!(ws.focus_number(2));
+    assert_eq!(selected(&ws), Some(pid(2)));
+    check_invariants(&ws);
+}
+
+#[test]
+fn タイル表示では番号は今までどおりタイルへ() {
+    // A が 5 枚、B が 6 枚 → 7 番は B の 2 枚目
+    let mut ws = workspace(&[5, 6]);
+    ws.set_display_mode(DisplayMode::Tiles);
+    let all = all_ids(&ws);
+    assert!(ws.focus_number(7));
+    assert_eq!(
+        ws.snapshot().display.focused_terminal_id,
+        Some(all[6].clone())
+    );
+    // 2 番は 2 番目のタイル(2 番目のプロジェクトではない)
+    assert!(ws.focus_number(2));
+    assert_eq!(selected(&ws), Some(pid(1)));
+    assert_eq!(
+        ws.snapshot().display.focused_terminal_id,
+        Some(all[1].clone())
+    );
+    // 拡大中は何もしない
+    assert!(ws.toggle_maximize());
+    let before = ws.snapshot();
+    assert!(!ws.focus_number(1));
+    assert_eq!(ws.snapshot(), before);
+}

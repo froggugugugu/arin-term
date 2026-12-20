@@ -10,8 +10,9 @@
 use arin_core::fileops::{ConflictResolution, FileOpOutcome, NewEntryKind};
 use arin_core::paths::RelPath;
 use arin_core::project::ProjectId;
-use tauri::{AppHandle, Manager, Runtime};
+use tauri::{AppHandle, Manager, Runtime, State};
 
+use crate::external_drop::ExternalDrops;
 use crate::fileops::FileOps;
 
 /// `op` を待ってよいスレッドで `FileOps` に対して行う。
@@ -138,4 +139,50 @@ pub async fn paste_entries<R: Runtime>(
         ops.paste(&project_id, &dest_dir, resolution)
     })
     .await
+}
+
+/// 外から落とされた項目(番号 `token` で預かったもの)をフォルダ `dest_dir` の中へ写す(T60a。ADR-028)。
+/// 必ずコピー。絶対パスは受け取らず返さない(落とされたパスは Rust が預かっている)。衝突は `paste_entries` と同じ。
+#[tauri::command]
+pub async fn copy_external_drop<R: Runtime>(
+    app: AppHandle<R>,
+    token: u32,
+    project_id: ProjectId,
+    dest_dir: RelPath,
+    resolution: Option<ConflictResolution>,
+) -> Result<FileOpOutcome, String> {
+    let handle = app.clone();
+    on_blocking_thread(app, move |ops| {
+        ops.copy_external_drop(
+            &handle.state::<ExternalDrops>(),
+            token,
+            &project_id,
+            &dest_dir,
+            resolution,
+        )
+    })
+    .await
+}
+
+/// 外から落とされた項目(番号 `token`)の預かりを捨てる(衝突の確認で中止した・画面が使わないと決めた)。
+/// 違う番号なら何もしない。引数は番号だけ。
+#[tauri::command]
+pub fn discard_external_drop(drops: State<'_, ExternalDrops>, token: u32) {
+    drops.discard(token);
+}
+
+/// 外から落とされた項目(番号 `token`)を、ツリーの外に落としたものとして扱う: フォルダだけを登録する
+/// (これまでのウィンドウへのドロップと同じ。FR-001)。違う番号なら何もしない。
+#[tauri::command]
+pub async fn register_external_drop<R: Runtime>(
+    app: AppHandle<R>,
+    token: u32,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if let Some(paths) = app.state::<ExternalDrops>().take(token) {
+            crate::lifecycle::on_paths_dropped(&app, paths);
+        }
+    })
+    .await
+    .map_err(|e| format!("フォルダを登録できなかった: {e}"))
 }

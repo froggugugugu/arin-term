@@ -14,6 +14,7 @@
 mod commands;
 pub mod diagnostics;
 pub mod events;
+pub mod external_drop;
 pub mod fileops;
 pub mod launch;
 pub mod lifecycle;
@@ -250,6 +251,7 @@ pub fn builder_with_settings_watcher<R: Runtime>(
     let ready = ReadyNotice::new(launch.ready_marker().map(ToOwned::to_owned));
     let first_output = FirstOutputNotice::new(launch.terminal_marker().map(ToOwned::to_owned));
     let terminal = launch.terminal().clone();
+    let desktop_home = terminal.home.clone();
     let state_dir = launch.paths().state_dir().to_path_buf();
     // 設定ファイル(状態フォルダの `settings.toml`。差し替えたら差し替え先だけ)を、メニューを作る前に読む(T65b)。
     // 読むだけで、書き換え・退避はしない。問題は標準エラーに 1 つ 1 行(`[arin:settings]`)。
@@ -260,6 +262,7 @@ pub fn builder_with_settings_watcher<R: Runtime>(
         .manage(ready)
         .manage(first_output)
         .manage(QuitGate::default())
+        .manage(external_drop::ExternalDrops::new())
         .manage(ThemeApplier::default())
         // ショートカットの表(T42e)。メニュー(`menu::build`)と `get_shortcuts` がこれを見る。
         // 設定ファイルの値を当てた表(T65b)。動作中の差し替えは `Shortcuts::replace` と `menu::rebuild`(T65c)。
@@ -359,6 +362,7 @@ pub fn builder_with_settings_watcher<R: Runtime>(
                 Arc::clone(&fs),
                 Arc::clone(&desktop),
                 Arc::clone(&project_ports.pasteboard),
+                desktop_home.clone(),
             ));
             // 文書の読み書きは本物(`LocalDocuments`)。テストは一時のプロジェクトのフォルダだけに触れる。
             app.manage(Editors::new(
@@ -409,6 +413,8 @@ pub fn builder_with_settings_watcher<R: Runtime>(
             let check_updates = sessions.check_updates();
             app.manage(sessions);
             app.manage(persistence);
+            // ターミナルの配色に使う外観はここでは読まない(T56b)。上のテーマの適用はまだ効いておらず、ここで読むと
+            // 適用前の古い外観になる。正しい値は、適用のあとに積んだ読み直し(`install_theme_applier`)が届ける。
             if check_updates {
                 update::check(app.handle(), false);
             }
@@ -453,6 +459,8 @@ pub fn builder_with_settings_watcher<R: Runtime>(
             commands::layout::reset_appearance,
             commands::layout::set_theme,
             commands::layout::set_middle_click_paste,
+            commands::layout::set_terminal_color_scheme,
+            commands::layout::set_terminal_font_family,
             commands::notification::set_notifications,
             commands::clipboard::write_clipboard_text,
             commands::clipboard::read_clipboard_text,
@@ -474,8 +482,13 @@ pub fn builder_with_settings_watcher<R: Runtime>(
             commands::fileops::copy_entries,
             commands::fileops::cut_entries,
             commands::fileops::paste_entries,
+            commands::fileops::copy_external_drop,
+            commands::fileops::register_external_drop,
+            commands::fileops::discard_external_drop,
             commands::desktop::reveal_entry,
             commands::desktop::open_entry,
+            commands::desktop::list_open_with_apps,
+            commands::desktop::open_entry_with,
             commands::desktop::copy_entry_path,
             commands::desktop::copy_entry_paths,
             commands::desktop::insert_entry_path,
@@ -529,6 +542,12 @@ impl ThemeApplier {
         let _ = self.0.set(Box::new(apply));
     }
 
+    /// 当てる処理が入っているか(本物のランタイムで起動したときだけ真)。
+    #[must_use]
+    pub fn is_installed(&self) -> bool {
+        self.0.get().is_some()
+    }
+
     /// テーマを当てる。処理が入っていなければ何もしない。
     pub fn apply(&self, theme: ThemeMode) {
         if let Some(apply) = self.0.get() {
@@ -549,7 +568,23 @@ fn install_theme_applier(app: &tauri::App) {
             ThemeMode::Light => Some(tauri::Theme::Light),
             ThemeMode::Dark => Some(tauri::Theme::Dark),
         });
+        // 外観の切替はイベントループで当たるので、そのあとに(同じループの後ろで)ウィンドウの外観を読み直す(T56b)。
+        // テーマを替えても OS の外観の通知は来ない(`ThemeChanged` は OS の外観が替わったときだけ)。起動時もここが
+        // 唯一の読み取り(setup はシステムのテーマでも `apply` を呼ぶ)。
+        // 前提: 切替のあと `window.theme()` が新しい値を返すのは、tauri-runtime-wry 2.13.0 の SetTheme が各ウィンドウの
+        // `set_theme` も呼ぶため(tao はウィンドウの外観を覚えて OS の通知でしか更新しない)。Tauri を上げたら確かめる。
+        let reader = handle.clone();
+        let _ = handle.run_on_main_thread(move || refresh_appearance(&reader));
     });
+}
+
+/// ウィンドウの外観を読み、ターミナルの配色に使う外観として当てる(T56b)。読めなければ何もしない。
+fn refresh_appearance<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    if let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL)
+        && let Ok(theme) = window.theme()
+    {
+        lifecycle::on_window_theme_changed(app, theme);
+    }
 }
 
 /// ウィンドウの背景に macOS のサイドバーの素材(すりガラス)を重ねる(ADR-010)。

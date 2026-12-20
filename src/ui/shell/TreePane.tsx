@@ -38,6 +38,7 @@ interface TreePaneProps {
       | "cancelMove"
       | "focusTile"
       | "setTreeFilter"
+      | "listOpenWithApps"
     >;
 }
 

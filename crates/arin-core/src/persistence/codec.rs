@@ -23,6 +23,10 @@
 //! - `ui.notifications`(T57f、ADR-026)も同じ。真のときだけ書く
 //! - `ui.middleClickPaste`(ADR-020)は逆で、偽のときだけ書く。無い・真偽値でないときは退避せずに真
 //! - `ui.theme`(ADR-016)は `"light"`・`"dark"` のときだけ書く。無い・知らない値は退避せずにシステム
+//! - `ui.terminalFontFamily`(T56a、ADR-027 の 3)は名前があるときだけ書く。無い・文字列でない・検査
+//!   (`layout::font_family`)を通らないときは退避せずに既定(名前なし)
+//! - `ui.terminalColorScheme`(T56b、ADR-027 の 2)は `"always-dark"` のときだけ書く。無い・知らない値は退避せずに
+//!   テーマに合わせる
 //! - JSON として読めない・版が正しくない・新しすぎる・形が違うときは「退避する」を返す(決定 (d))。
 //!   退避の名前は [`broken_file_name`] が時計の値から作る(【仮定】3)
 //! - ブックマークは base64 の文字列のまま扱い、中身は解釈しない(【仮定】2)。null のものは作り直しの指示にする(【仮定】13)
@@ -34,8 +38,9 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 use thiserror::Error;
 
+use crate::layout::font_family::parse_font_family;
 use crate::layout::font_sizes::{FontSizeTarget, FontSizes};
-use crate::layout::theme::ThemeMode;
+use crate::layout::theme::{TerminalColorScheme, ThemeMode};
 use crate::layout::tiles::DisplayMode;
 use crate::layout::translucency::{Translucency, TranslucencyTarget};
 use crate::project::{Project, ProjectId};
@@ -75,6 +80,10 @@ pub struct PersistedLayout {
     pub middle_click_paste: bool,
     /// アテンションで macOS 通知を出すか(`ui.notifications`。T57f、ADR-026)。無い・真偽値でなければ偽。
     pub notifications: bool,
+    /// ターミナルの配色(`ui.terminalColorScheme`。T56b、ADR-027 の 2)。無い・知らない値ならテーマに合わせる。
+    pub terminal_color_scheme: TerminalColorScheme,
+    /// ターミナルとエディタの本文のフォントの名前(`ui.terminalFontFamily`。T56a)。無い・検査を通らなければ `None`(既定)。
+    pub terminal_font_family: Option<String>,
 }
 
 impl Default for PersistedLayout {
@@ -91,6 +100,8 @@ impl Default for PersistedLayout {
             check_updates: false,
             middle_click_paste: true,
             notifications: false,
+            terminal_color_scheme: TerminalColorScheme::FollowTheme,
+            terminal_font_family: None,
         }
     }
 }
@@ -240,6 +251,18 @@ struct UiSection {
         skip_serializing_if = "is_false"
     )]
     notifications: bool,
+    #[serde(
+        default,
+        deserialize_with = "lenient_terminal_color_scheme",
+        skip_serializing_if = "is_follow_theme"
+    )]
+    terminal_color_scheme: TerminalColorScheme,
+    #[serde(
+        default,
+        deserialize_with = "lenient_font_family",
+        skip_serializing_if = "Option::is_none"
+    )]
+    terminal_font_family: Option<String>,
 }
 
 impl Default for UiSection {
@@ -259,6 +282,8 @@ impl Default for UiSection {
             check_updates: false,
             middle_click_paste: true,
             notifications: false,
+            terminal_color_scheme: TerminalColorScheme::FollowTheme,
+            terminal_font_family: None,
         }
     }
 }
@@ -321,6 +346,33 @@ where
 #[allow(clippy::trivially_copy_pass_by_ref)] // serde の `skip_serializing_if` は参照を渡す。
 fn is_system_theme(theme: &ThemeMode) -> bool {
     *theme == ThemeMode::System
+}
+
+/// `ui.terminalColorScheme` を読む。知らない値・型の違う値(null を含む)は、状態ファイルを退避せずにテーマに合わせる
+/// (T56b、ADR-027 の 2)。
+fn lenient_terminal_color_scheme<'de, D>(deserializer: D) -> Result<TerminalColorScheme, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let value = Value::deserialize(deserializer)?;
+    Ok(serde_json::from_value(value).unwrap_or_default())
+}
+
+/// `ui.terminalFontFamily` を読む。文字列でない・検査を通らない値は、状態ファイルを退避せずに既定(名前なし)にする(T56a)。
+fn lenient_font_family<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let value = Value::deserialize(deserializer)?;
+    Ok(value
+        .as_str()
+        .and_then(|name| parse_font_family(name).ok().flatten()))
+}
+
+/// テーマに合わせる(既定)なら書かない。
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde の `skip_serializing_if` は参照を渡す。
+fn is_follow_theme(scheme: &TerminalColorScheme) -> bool {
+    *scheme == TerminalColorScheme::FollowTheme
 }
 
 /// タブ表示(既定)なら書かない(serde の `skip_serializing_if` は参照を渡す)。
@@ -442,6 +494,8 @@ pub fn encode(state: &PersistedState) -> Result<String, EncodeError> {
             check_updates: state.layout.check_updates,
             middle_click_paste: state.layout.middle_click_paste,
             notifications: state.layout.notifications,
+            terminal_color_scheme: state.layout.terminal_color_scheme,
+            terminal_font_family: state.layout.terminal_font_family.clone(),
         },
     };
     let mut text = serde_json::to_string_pretty(&file)
@@ -530,6 +584,8 @@ fn tidy(file: StateFile) -> LoadedState {
                 check_updates: file.ui.check_updates,
                 middle_click_paste: file.ui.middle_click_paste,
                 notifications: file.ui.notifications,
+                terminal_color_scheme: file.ui.terminal_color_scheme,
+                terminal_font_family: file.ui.terminal_font_family,
             },
         },
         rebuild_bookmarks,

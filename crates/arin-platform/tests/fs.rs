@@ -522,6 +522,36 @@ fn フォルダのコピーは中身ごと複製される() {
 }
 
 #[test]
+fn 名前付きパイプを含むフォルダのコピーは止まらずに終わる() {
+    // 外からのドロップ(ADR-028)とペーストは、一番上の項目の種類だけを確かめる。フォルダの中の FIFO を
+    // 読みに行って(書き手を待って)固まらないことを確かめる。
+    let tmp = TempDir::new("copy-fifo");
+    let from = tmp.mkdir("src");
+    tmp.write("src/a.txt", "a");
+    let fifo = std::ffi::CString::new(tmp.at("src/pipe").as_os_str().as_encoded_bytes())
+        .expect("NUL を含む");
+    // SAFETY: NUL で終わるパス。
+    assert_eq!(unsafe { libc::mkfifo(fifo.as_ptr(), 0o600) }, 0);
+    tmp.mkdir("dest");
+    let to = tmp.at("dest/src");
+    let (send, receive) = std::sync::mpsc::channel();
+    let (from_path, to_path) = (from.clone(), to.clone());
+    std::thread::spawn(move || {
+        let _ = send.send(local().copy_entry(&from_path, &to_path));
+    });
+    let result = receive
+        .recv_timeout(std::time::Duration::from_secs(10))
+        .expect("名前付きパイプを読みに行って止まった");
+    // copyfile(3) は FIFO を読まずに ENOTSUP で止める。全体を拒み、作りかけを宛先に残さない。
+    assert!(
+        matches!(result, Err(FsError::Io(_))),
+        "FIFO を含むのに写せた: {result:?}"
+    );
+    assert_eq!(names_in(&tmp.at("dest")), Vec::<String>::new());
+    assert_eq!(names_in(&from), vec!["a.txt", "pipe"]);
+}
+
+#[test]
 fn リンクのコピーはリンク自体を写す() {
     let tmp = TempDir::new("copy-link");
     let target = tmp.mkdir("target");

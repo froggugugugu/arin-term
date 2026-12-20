@@ -269,7 +269,7 @@ fn 表示に切替_前のページ_次のページ_拡大_タイルの番号が�
         assert_eq!(command.as_str(), format!("view.focus-tile-{n}"));
         assert_eq!(
             menu::label(command),
-            Some(format!("タイル {n} にフォーカス").as_str())
+            Some(format!("{n} 番目のタイル/プロジェクト").as_str())
         );
     }
     assert_eq!(
@@ -1053,7 +1053,7 @@ fn タイルの番号の項目を選ぶと表示中のページのそのタイ�
         open_tabs(handle, 12);
         let ids = tabs(handle).0;
 
-        // タブ表示では何もしない(ADR-014 の 4)。
+        // タブ表示ではプロジェクトの番号(T58b)。1 件だけで選び済みなので何も変わらない。
         let before = snapshot(handle);
         menu::on_menu_event(handle, C::ViewFocusTile1.as_str());
         assert_eq!(snapshot(handle), before, "タブ表示で状態が変わった");
@@ -1100,8 +1100,73 @@ fn タイルの番号の項目を選ぶと表示中のページのそのタイ�
     });
 }
 
+/// 3 件のプロジェクトを持つ状態フォルダ(1 件目を選び済み)。
+fn write_three_projects_state(dir: &Path) -> Vec<String> {
+    let ids = [
+        "3f2b8c1e-4d5a-4b6c-8d7e-9f0a1b2c3d41",
+        "3f2b8c1e-4d5a-4b6c-8d7e-9f0a1b2c3d42",
+        "3f2b8c1e-4d5a-4b6c-8d7e-9f0a1b2c3d43",
+    ];
+    let state = dir.join("state");
+    fs::create_dir(&state).expect("状態フォルダを作れなかった");
+    let projects: Vec<serde_json::Value> = ids
+        .iter()
+        .enumerate()
+        .map(|(i, id)| {
+            let root = dir.join(format!("project-{i}"));
+            fs::create_dir(&root).expect("プロジェクトのフォルダを作れなかった");
+            json!({
+                "id": id,
+                "bookmark": null,
+                "lastKnownPath": root,
+                "customName": null,
+                "colorId": "green"
+            })
+        })
+        .collect();
+    let text = serde_json::to_string_pretty(&json!({
+        "schemaVersion": 1,
+        "projects": projects,
+        "ui": { "selectedProjectId": ids[0] }
+    }))
+    .expect("JSON にできなかった");
+    fs::write(state.join("state.json"), text).expect("状態ファイルを置けなかった");
+    ids.iter().map(|id| (*id).to_owned()).collect()
+}
+
+fn タブ表示で番号の項目を選ぶとその番目のプロジェクトが選ばれる() {
+    let root = support::TempDir::new("menu-view-focus-project");
+    let ids = write_three_projects_state(root.path());
+    let launch = LaunchConfig::from_inputs(None, Some(root.path().join("state").as_os_str()), None)
+        .unwrap_or_else(|e| panic!("組み立ての設定を作れなかった: {e}"));
+    run_app(launch, move |handle| {
+        let selected = |handle: &AppHandle<MockRuntime>| {
+            snapshot(handle)
+                .selected_project_id
+                .map(|id| id.as_str().to_owned())
+        };
+        assert_eq!(snapshot(handle).display.mode, DisplayMode::Tabs);
+        assert_eq!(selected(handle).as_deref(), Some(ids[0].as_str()));
+
+        menu::on_menu_event(handle, C::ViewFocusTile2.as_str());
+        assert_eq!(selected(handle).as_deref(), Some(ids[1].as_str()));
+        menu::on_menu_event(handle, C::ViewFocusTile3.as_str());
+        assert_eq!(selected(handle).as_deref(), Some(ids[2].as_str()));
+
+        // 3 件のときの 5 番・9 番は何もしない。
+        let before = snapshot(handle);
+        menu::on_menu_event(handle, C::ViewFocusTile5.as_str());
+        menu::on_menu_event(handle, C::ViewFocusTile9.as_str());
+        assert_eq!(snapshot(handle), before, "無い番号で状態が変わった");
+    });
+}
+
 fn main() {
-    let tests: [(&str, fn()); 23] = [
+    let tests: [(&str, fn()); 24] = [
+        (
+            "タブ表示で番号の項目を選ぶとその番目のプロジェクトが選ばれる",
+            タブ表示で番号の項目を選ぶとその番目のプロジェクトが選ばれる,
+        ),
         (
             "アプリ名のメニューの先頭は設定と設定ファイルを開くで_設定ファイルを開くにはキーが無い",
             アプリ名のメニューの先頭は設定と設定ファイルを開くで_設定ファイルを開くにはキーが無い,

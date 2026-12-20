@@ -45,7 +45,9 @@ libc = "=0.2.191"
 # M3(T40d): Finder で表示・既定のアプリで開く(NSWorkspace。FR-018)と、ファイルの URL のペーストボード
 # (NSPasteboardItem。FR-027)の feature を足した。どちらも Tauri は有効にしていないが、版は同じで、
 # 新しいクレートは増えない(NSWorkspace が objc2-foundation の feature を推移的に足すだけ。ADR-007 の追記)。
-objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSPasteboard", "NSPasteboardItem", "NSOpenPanel", "NSSavePanel", "NSPanel", "NSWindow", "NSResponder", "NSApplication", "NSWorkspace"] }
+# 「このアプリケーションで開く」(T59f)の openURLs:withApplicationAtURL:configuration:completionHandler: に NSRunningApplication と
+# block2 の feature が要る(どちらも新しいクレートを増やさない。block2 は Tauri が同じ版で Cargo.lock に載せている)。
+objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSPasteboard", "NSPasteboardItem", "NSOpenPanel", "NSSavePanel", "NSPanel", "NSWindow", "NSResponder", "NSApplication", "NSWorkspace", "NSRunningApplication", "block2"] }
 # アテンションの macOS 通知(UNUserNotificationCenter。FR-045、T57f、ADR-026)。使うのは arin-platform/src/notification/ だけ。
 # 0.3.2 は 2025-10-04 公開(Zlib OR Apache-2.0 OR MIT)。objc2-app-kit がすでに同じ版を Cargo.lock に載せているので、新しいクレートは増えない。
 # feature は通知の許可・中身・依頼に要るものだけ(UNNotificationTrigger は依頼を作る関数が求める)。

@@ -36,6 +36,8 @@ export interface EditorSurface {
   text(): string;
   /** 本文の文字の大きさ(CSS ピクセル。ターミナルの文字の大きさ。ADR-015 の 7)。 */
   setFontSize(px: number): void;
+  /** 文字の寸法を測り直す(書体の CSS の変数 `--font-family-editor` が替わったあと。クリックの位置・カーソルのずれを防ぐ)。 */
+  remeasure(): void;
   /** Vim のキー操作を付け外しする(作り直さない。ADR-015 の 6)。 */
   setVim(enabled: boolean): void;
   /** 読み取り専用にする(カーソルの移動と選択・コピーはできる)。 */

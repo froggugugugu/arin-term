@@ -8,7 +8,9 @@ import {
   type TreeMenuContext,
   type TreeMenuEntry,
   type TreeMenuItem,
+  type TreeMenuSubmenu,
   type TreeMenuTarget,
+  OPEN_WITH_LABEL,
   treeShortcutCommand,
 } from "./treeMenu";
 
@@ -20,7 +22,12 @@ const context = (overrides: Partial<TreeMenuContext> = {}): TreeMenuContext => (
 });
 
 const items = (entries: readonly TreeMenuEntry[]): TreeMenuItem[] =>
-  entries.flatMap((entry) => (entry.kind === "separator" ? [] : [entry]));
+  entries.flatMap((entry) => (entry.kind === "command" ? [entry] : []));
+const openWithOf = (entries: readonly TreeMenuEntry[]): TreeMenuSubmenu => {
+  const entry = entries.find((e): e is TreeMenuSubmenu => e.kind === "submenu" && e.label === OPEN_WITH_LABEL);
+  if (entry === undefined) throw new Error("「このアプリケーションで開く」が無い");
+  return entry;
+};
 const labels = (entries: readonly TreeMenuEntry[]): string[] => items(entries).map((item) => item.label);
 const disabled = (entries: readonly TreeMenuEntry[]): string[] =>
   items(entries)
@@ -60,7 +67,7 @@ describe("buildTreeMenu(ツリーの右クリックのメニュー)", () => {
     const menu = buildTreeMenu(file, context());
     expect(labels(menu)).toEqual(ENTRY_LABELS);
     // PRD §6.4 の区切り(開く / ターミナル / パス / 編集 / 変更 / 新規)の間に区切りが入る
-    expect(menu.map((entry) => (entry.kind === "separator" ? "|" : "*")).join("")).toBe("**|**|**|***|***|**");
+    expect(menu.map((entry) => (entry.kind === "separator" ? "|" : "*")).join("")).toBe("***|**|**|***|***|**");
     expect(disabled(menu)).toEqual([]);
     expect(byLabel(menu, "開く").command).toEqual({ type: "open", path: "src/a b.ts" });
     expect(byLabel(menu, "Finder で表示").command).toEqual({ type: "reveal", path: "src/a b.ts" });
@@ -328,5 +335,57 @@ describe("複数の項目を選んでいるときのメニュー", () => {
     expect(
       treeShortcutCommand("tree.copy-absolute-path", file, context({ multiple: true, selectedPaths: ["a", "b"] })),
     ).toEqual({ type: "copy-paths", paths: ["a", "b"], style: "absolute" });
+  });
+});
+
+describe("buildTreeMenu(このアプリケーションで開く。T59f)", () => {
+  const apps = [
+    { id: 4, name: "テキストエディット", isDefault: true },
+    { id: 5, name: "Visual Studio Code", isDefault: false },
+    { id: 6, name: "Xcode", isDefault: false },
+  ];
+
+  it("ファイルでは開くのすぐ下に出し_候補を番号付きで並べ_既定に印を付ける", () => {
+    const menu = buildTreeMenu(file, context({ openWith: { state: "ready", apps } }));
+    const open = menu.findIndex((e) => e.kind === "command" && e.label === "開く");
+    expect(menu[open + 1]).toBe(openWithOf(menu));
+    const sub = openWithOf(menu);
+    expect(sub.enabled).toBe(true);
+    expect(sub.items.map((i) => i.label)).toEqual(["テキストエディット（既定）", "Visual Studio Code", "Xcode"]);
+    expect(sub.items.map((i) => i.command)).toEqual([
+      { type: "open-with", path: "src/a b.ts", appId: 4 },
+      { type: "open-with", path: "src/a b.ts", appId: 5 },
+      { type: "open-with", path: "src/a b.ts", appId: 6 },
+    ]);
+    expect(sub.items.every((i) => i.enabled)).toBe(true);
+  });
+
+  it("読み込み中と候補が無いときは無効の1行", () => {
+    for (const [state, label] of [
+      [undefined, "読み込み中…"],
+      [{ state: "loading" }, "読み込み中…"],
+      [{ state: "ready", apps: [] }, "候補がありません"],
+    ] as const) {
+      const sub = openWithOf(buildTreeMenu(file, context(state === undefined ? {} : { openWith: state })));
+      expect(sub.items).toEqual([{ label, command: { type: "none" }, enabled: false }]);
+    }
+  });
+
+  it("フォルダ・ルート・複数の選択では無効で_余白には出さない", () => {
+    for (const [target, ctx] of [
+      [folder, context()],
+      [root, context()],
+      [file, context({ multiple: true, selectedPaths: ["src/a b.ts", "b.ts"], openWith: { state: "ready", apps } })],
+    ] as const) {
+      const sub = openWithOf(buildTreeMenu(target, ctx));
+      expect(sub.enabled).toBe(false);
+      expect(sub.items.every((i) => !i.enabled)).toBe(true);
+    }
+    expect(buildTreeMenu(blank, context()).some((e) => e.kind === "submenu")).toBe(false);
+  });
+
+  it("ショートカットの表からは引かれない(キーを持たない)", () => {
+    const sub = openWithOf(buildTreeMenu(file, context({ openWith: { state: "ready", apps } })));
+    expect("shortcutId" in sub).toBe(false);
   });
 });
