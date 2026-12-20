@@ -20,7 +20,7 @@ use std::sync::{Arc, Mutex};
 
 use arin_core::fileops::scope::{PathScopeGuard, ScopeError};
 use arin_core::fileops::{FileOpOutcome, NotAllowedReason};
-use arin_core::open_with::{OpenWithApp, OpenWithEntry, build_choices};
+use arin_core::open_with::{OpenWithApp, OpenWithEntry, build_choices, is_inside_projects};
 use arin_core::paths::format::{
     PathFormatError, insertion_path_kind, insertion_text, path_text, paths_text,
 };
@@ -43,6 +43,8 @@ pub struct Desktop {
     desktop: Arc<dyn DesktopPort>,
     pasteboard: Arc<dyn PasteboardPort>,
     open_with: OpenWithChoices,
+    /// ホーム(「このアプリケーションで開く」の同じ名前の候補に添える置き場所を `~` に縮める)。
+    home: Option<PathBuf>,
 }
 
 impl Desktop {
@@ -52,6 +54,7 @@ impl Desktop {
         fs: Arc<dyn FileSystemPort>,
         desktop: Arc<dyn DesktopPort>,
         pasteboard: Arc<dyn PasteboardPort>,
+        home: Option<PathBuf>,
     ) -> Self {
         Self {
             sessions,
@@ -59,6 +62,7 @@ impl Desktop {
             desktop,
             pasteboard,
             open_with: OpenWithChoices::default(),
+            home,
         }
     }
 
@@ -129,11 +133,27 @@ impl Desktop {
             }
             done()
         })?;
-        let candidates = match file {
+        let mut candidates = match file {
             Some(file) => self.desktop.applications_for(&file).unwrap_or_default(),
             None => Vec::new(),
         };
-        Ok(self.open_with.replace(generation, id, path, candidates))
+        if !candidates.is_empty() {
+            // 登録しているプロジェクトのルートの下にあるアプリは出さない(実パスで比べる)。
+            let roots = self.real_project_roots();
+            candidates.retain(|candidate| !is_inside_projects(&real_path(&candidate.app), &roots));
+        }
+        Ok(self
+            .open_with
+            .replace(generation, id, path, candidates, self.home.as_deref()))
+    }
+
+    /// 登録しているプロジェクトのルートの実パス(実パスにできないものは最後に分かっていたパス)。
+    fn real_project_roots(&self) -> Vec<PathBuf> {
+        self.sessions
+            .project_roots()
+            .into_iter()
+            .map(|project| real_path(project.root.last_known_path()))
+            .collect()
     }
 
     /// ファイルを、候補の番号 `app_id` のアプリで開く(T59f)。番号は直前の `list_open_with` で同じプロジェクト・
@@ -464,13 +484,14 @@ impl OpenWithChoices {
         id: &ProjectId,
         path: &RelPath,
         candidates: Vec<AppCandidate>,
+        home: Option<&Path>,
     ) -> Vec<OpenWithApp> {
         let mut inner = self.lock();
         if inner.generation != generation {
             return Vec::new();
         }
         let first = inner.next_id.wrapping_add(1);
-        let entries = build_choices(candidates, first);
+        let entries = build_choices(candidates, first, home);
         let count = u32::try_from(entries.len()).unwrap_or(u32::MAX);
         inner.next_id = first.wrapping_add(count);
         let choices = entries.iter().map(|e| e.choice.clone()).collect();
@@ -499,6 +520,11 @@ fn scoped_any(guard: &PathScopeGuard<'_>, path: &RelPath) -> Result<PathBuf, Sco
     } else {
         guard.entry(path).map(|entry| entry.path)
     }
+}
+
+/// 実パス(リンクをたどったもの)。たどれなければそのまま(無いアプリは開く直前の確かめで開かない)。
+fn real_path(path: &Path) -> PathBuf {
+    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
 /// 実行の権限(所有者・グループ・その他のどれか)があるか。リンクはたどらない(呼ぶ側がふつうのファイルと確かめてある)。
@@ -551,10 +577,20 @@ mod tests {
         // A を問い合わせ、応答の前に B を問い合わせる。B が先に終わり、A があとに終わる。
         let generation_a = choices.begin();
         let generation_b = choices.begin();
-        let listed_b =
-            choices.replace(generation_b, &project, &b, vec![candidate("/A/B.app", "B")]);
-        let listed_a =
-            choices.replace(generation_a, &project, &a, vec![candidate("/A/A.app", "A")]);
+        let listed_b = choices.replace(
+            generation_b,
+            &project,
+            &b,
+            vec![candidate("/A/B.app", "B")],
+            None,
+        );
+        let listed_a = choices.replace(
+            generation_a,
+            &project,
+            &a,
+            vec![candidate("/A/A.app", "A")],
+            None,
+        );
         assert!(listed_a.is_empty(), "古い問い合わせは候補を返さない");
         assert_eq!(
             choices.app_for(&project, &b, listed_b[0].id),

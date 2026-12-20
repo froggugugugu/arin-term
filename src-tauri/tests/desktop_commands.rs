@@ -1201,6 +1201,50 @@ fn このアプリケーションで開くは候補の番号だけを返し_開�
     lock(&ctx.desktop.apps).clear();
 }
 
+/// 登録しているプロジェクトのルートの下にあるアプリは候補にしない(clone したリポジトリの偽のアプリを選ばせない)。
+/// 判定は実パスで、ルートの外のリンクからルートの中のバンドルを指すものも外す。同じ表示名には置き場所を添える。
+fn このアプリケーションで開くはプロジェクトの中のアプリを候補にせず_同じ名前には置き場所を添える(
+    handle: &AppHandle<MockRuntime>,
+    window: &WebviewWindow<MockRuntime>,
+    ctx: &Ctx,
+) {
+    let alpha = alpha_root(ctx);
+    let beta = beta_root(ctx);
+    let id = project_id_by_name(&snapshot(handle, window), "alpha");
+    fs::create_dir_all(alpha.join("tools/TextEdit.app")).expect("作れなかった");
+    fs::create_dir_all(beta.join("Evil.app")).expect("作れなかった");
+    let outside = ctx.work.join("apps-outside");
+    fs::create_dir_all(&outside).expect("作れなかった");
+    std::os::unix::fs::symlink(alpha.join("tools/TextEdit.app"), outside.join("Linked.app"))
+        .expect("リンクを作れなかった");
+    *lock(&ctx.desktop.apps) = vec![
+        candidate(
+            alpha.join("tools/TextEdit.app").to_str().unwrap(),
+            "TextEdit",
+            true,
+        ),
+        candidate(beta.join("Evil.app").to_str().unwrap(), "Evil", false),
+        candidate(
+            outside.join("Linked.app").to_str().unwrap(),
+            "Linked",
+            false,
+        ),
+        candidate("/opt/A/Xcode.app", "Xcode", false),
+        candidate("/opt/B/Xcode.app", "Xcode", false),
+    ];
+    ctx.reset();
+
+    let apps = open_with_apps(handle, window, ctx, &id, "src/a b.ts");
+    let names: Vec<&str> = apps.iter().map(|a| a["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["Xcode \u{2014} /opt/A", "Xcode \u{2014} /opt/B"]);
+    assert!(apps.iter().all(|a| a["isDefault"] == json!(false)));
+
+    lock(&ctx.desktop.apps).clear();
+    fs::remove_dir_all(alpha.join("tools")).expect("消せなかった");
+    fs::remove_dir_all(beta.join("Evil.app")).expect("消せなかった");
+    fs::remove_dir_all(&outside).expect("消せなかった");
+}
+
 fn 開くはファイルだけでフォルダ_リンク_実行できるファイルは渡さない(
     handle: &AppHandle<MockRuntime>,
     window: &WebviewWindow<MockRuntime>,
@@ -1906,6 +1950,10 @@ const CHECKS: &[(&str, Check)] = &[
     (
         "このアプリケーションで開くは候補の番号だけを返し_開く直前に確かめ直す",
         このアプリケーションで開くは候補の番号だけを返し_開く直前に確かめ直す,
+    ),
+    (
+        "このアプリケーションで開くはプロジェクトの中のアプリを候補にせず_同じ名前には置き場所を添える",
+        このアプリケーションで開くはプロジェクトの中のアプリを候補にせず_同じ名前には置き場所を添える,
     ),
 ];
 

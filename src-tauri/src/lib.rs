@@ -251,6 +251,7 @@ pub fn builder_with_settings_watcher<R: Runtime>(
     let ready = ReadyNotice::new(launch.ready_marker().map(ToOwned::to_owned));
     let first_output = FirstOutputNotice::new(launch.terminal_marker().map(ToOwned::to_owned));
     let terminal = launch.terminal().clone();
+    let desktop_home = terminal.home.clone();
     let state_dir = launch.paths().state_dir().to_path_buf();
     // 設定ファイル(状態フォルダの `settings.toml`。差し替えたら差し替え先だけ)を、メニューを作る前に読む(T65b)。
     // 読むだけで、書き換え・退避はしない。問題は標準エラーに 1 つ 1 行(`[arin:settings]`)。
@@ -361,6 +362,7 @@ pub fn builder_with_settings_watcher<R: Runtime>(
                 Arc::clone(&fs),
                 Arc::clone(&desktop),
                 Arc::clone(&project_ports.pasteboard),
+                desktop_home.clone(),
             ));
             // 文書の読み書きは本物(`LocalDocuments`)。テストは一時のプロジェクトのフォルダだけに触れる。
             app.manage(Editors::new(
