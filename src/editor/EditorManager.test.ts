@@ -226,6 +226,20 @@ describe("EditorManager(エディタの部品を React の外で持つ。ADR-015
     expect(t.engine.created[1]?.options.vim).toBe(true);
   });
 
+  it("フォントの種類が替わったら全部の部品に測り直しを求める(同じ値なら求めない)", async () => {
+    const t = setup();
+    const a = await opened(t.engine, t.manager, "e1");
+    const b = await opened(t.engine, t.manager, "e2");
+    t.manager.setFontFamily(null);
+    expect(a.remeasureCount).toBe(0);
+    t.manager.setFontFamily("SF Mono");
+    t.manager.setFontFamily("SF Mono");
+    expect(a.remeasureCount).toBe(1);
+    expect(b.remeasureCount).toBe(1);
+    t.manager.setFontFamily(null);
+    expect(a.remeasureCount).toBe(2);
+  });
+
   it("文字の大きさは全部の部品に当て_新しい部品はその大きさで作る", async () => {
     const t = setup();
     const a = await opened(t.engine, t.manager, "e1");

@@ -19,6 +19,7 @@ export interface FakeEditorSurface extends EditorSurface {
   detachCount: number;
   disposeCount: number;
   readonly fontSizeCalls: number[];
+  remeasureCount: number;
   readonly vimCalls: boolean[];
   readonly readOnlyCalls: boolean[];
   readonly setTextCalls: { text: string; lineEnding: LineEnding }[];
@@ -73,6 +74,7 @@ export function createFakeEditorEngine(): FakeEditorEngine {
         detachCount: 0,
         disposeCount: 0,
         fontSizeCalls: [],
+        remeasureCount: 0,
         vimCalls: [],
         readOnlyCalls: [],
         setTextCalls: [],
@@ -103,6 +105,9 @@ export function createFakeEditorEngine(): FakeEditorEngine {
         text: () => surface.current,
         setFontSize(px) {
           surface.fontSizeCalls.push(px);
+        },
+        remeasure() {
+          surface.remeasureCount++;
         },
         setVim(enabled) {
           surface.vim = enabled;

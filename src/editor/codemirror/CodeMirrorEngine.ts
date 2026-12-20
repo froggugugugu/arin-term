@@ -214,6 +214,12 @@ class CodeMirrorSurface implements EditorSurface {
     this.#view.requestMeasure();
   }
 
+  remeasure(): void {
+    if (this.#disposed) return;
+    // CodeMirror は文字の幅・行の高さを覚えている。書体の変数が替わっても自分では気づかないので測り直させる
+    this.#view.requestMeasure();
+  }
+
   setVim(enabled: boolean): void {
     if (this.#disposed || enabled === this.#vimEnabled) return;
     this.#vimEnabled = enabled;

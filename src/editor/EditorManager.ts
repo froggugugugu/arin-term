@@ -89,6 +89,8 @@ export class EditorManager {
   readonly #loadDiagrams: () => Promise<DiagramRenderer>;
   #diagrams: Promise<DiagramRenderer> | null = null;
   #fontSize: number;
+  /** 書体の名前(写しの terminalFontFamily)。替わったら部品に測り直しを求める。 */
+  #fontFamily: string | null = null;
   #vim: boolean;
   #disposed = false;
 
@@ -208,6 +210,16 @@ export class EditorManager {
     if (px === this.#fontSize) return;
     this.#fontSize = px;
     for (const entry of this.#entries.values()) entry.surface.setFontSize(px);
+  }
+
+  /**
+   * 書体の名前が替わったら、全部の部品に文字の寸法の測り直しを求める(書体そのものは :root の --font-family-editor で
+   * 当たる。AppShell の applyEditorFont。測り直しは次のフレームなので、変数が当たったあとに測る)。今と同じ値なら何もしない。
+   */
+  setFontFamily(name: string | null): void {
+    if (name === this.#fontFamily) return;
+    this.#fontFamily = name;
+    for (const entry of this.#entries.values()) entry.surface.remeasure();
   }
 
   /** Vim を全部の部品で付け外しする(作り直さない)。今と同じ値なら何もしない。 */

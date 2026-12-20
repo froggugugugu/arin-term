@@ -43,6 +43,8 @@ export interface EditorPort {
   replaceText(id: EditorId, text: string, lineEnding: LineEnding): void;
   setReadOnly(id: EditorId, readOnly: boolean): void;
   setFontSize(px: number): void;
+  /** 書体の名前(写しの terminalFontFamily)。替わったら部品に文字の寸法を測り直させる。 */
+  setFontFamily(name: string | null): void;
   setVim(enabled: boolean): void;
   retain(ids: ReadonlySet<EditorId>): void;
 }
@@ -351,6 +353,7 @@ export function syncEditors({ app, ui, editors, controller }: EditorSyncDeps): (
     editors.retain(ids);
     ui.getState().retainEditors(ids);
     editors.setFontSize(snapshot.fontSizes.terminal.value);
+    editors.setFontFamily(snapshot.terminalFontFamily);
     editors.setVim(snapshot.editor.vim);
     for (const editor of snapshot.editors) editors.setReadOnly(editor.id, editor.readOnly !== null);
     const shown = new Map(snapshot.projects.map((p) => [p.id, p.shownEditorId]));
