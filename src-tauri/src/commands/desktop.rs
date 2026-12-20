@@ -120,6 +120,8 @@ impl Desktop {
         id: &ProjectId,
         path: &RelPath,
     ) -> Result<Vec<OpenWithApp>, String> {
+        // 問い合わせの前に世代を取る(OS への問い合わせは待つことがあり、別の問い合わせと終わる順が入れ替わる)。
+        let generation = self.open_with.begin();
         let mut file = None;
         self.with_root(id, |guard, _root| {
             if let Ok(found) = openable_file(guard, path) {
@@ -131,7 +133,7 @@ impl Desktop {
             Some(file) => self.desktop.applications_for(&file).unwrap_or_default(),
             None => Vec::new(),
         };
-        Ok(self.open_with.replace(id, path, candidates))
+        Ok(self.open_with.replace(generation, id, path, candidates))
     }
 
     /// ファイルを、候補の番号 `app_id` のアプリで開く(T59f)。番号は直前の `list_open_with` で同じプロジェクト・
@@ -423,8 +425,9 @@ fn openable_file(guard: &PathScopeGuard<'_>, path: &RelPath) -> Result<PathBuf, 
     }
 }
 
-/// 「このアプリケーションで開く」の候補の覚え(T59f)。最後の問い合わせの 1 回分だけ持つ(プロジェクト・ファイル・
+/// 「このアプリケーションで開く」の候補の覚え(T59f)。最後に始めた問い合わせの 1 回分だけ持つ(プロジェクト・ファイル・
 /// 番号 → アプリのバンドルのパス)。番号は問い合わせのたびに続きから振る(前のメニューの番号は当たらない)。
+/// 古い問い合わせがあとに終わっても覚えを替えない(世代番号)。
 #[derive(Debug, Default)]
 struct OpenWithChoices {
     inner: Mutex<OpenWithInner>,
@@ -433,6 +436,8 @@ struct OpenWithChoices {
 #[derive(Debug, Default)]
 struct OpenWithInner {
     next_id: u32,
+    /// 最後に始めた問い合わせの世代番号。
+    generation: u64,
     listed: Option<(ProjectId, RelPath, Vec<OpenWithEntry>)>,
 }
 
@@ -443,14 +448,27 @@ impl OpenWithChoices {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// 候補を作って覚え直し、画面へ返す形にする。
+    /// 問い合わせを始める。返した世代番号を `replace` に渡す(問い合わせは別々のスレッドで並んで走るので、
+    /// あとに始めた問い合わせが先に終わりうる)。
+    fn begin(&self) -> u64 {
+        let mut inner = self.lock();
+        inner.generation = inner.generation.wrapping_add(1);
+        inner.generation
+    }
+
+    /// 候補を作って覚え直し、画面へ返す形にする。`generation` が最後に始めた問い合わせのものでなければ
+    /// (より新しい問い合わせがある)、覚えを替えずに空を返す(古い答えで新しいメニューの番号を消さない)。
     fn replace(
         &self,
+        generation: u64,
         id: &ProjectId,
         path: &RelPath,
         candidates: Vec<AppCandidate>,
     ) -> Vec<OpenWithApp> {
         let mut inner = self.lock();
+        if inner.generation != generation {
+            return Vec::new();
+        }
         let first = inner.next_id.wrapping_add(1);
         let entries = build_choices(candidates, first);
         let count = u32::try_from(entries.len()).unwrap_or(u32::MAX);
@@ -514,6 +532,44 @@ mod tests {
                 "{name}"
             );
         }
+    }
+
+    fn candidate(path: &str, name: &str) -> AppCandidate {
+        AppCandidate {
+            app: PathBuf::from(path),
+            name: name.to_owned(),
+            is_default: false,
+        }
+    }
+
+    #[test]
+    fn 古い問い合わせがあとに終わっても新しい覚えを上書きしない() {
+        let choices = OpenWithChoices::default();
+        let project = ProjectId::parse("00000000-0000-4000-8000-000000000001").unwrap();
+        let a = RelPath::parse("a.md").unwrap();
+        let b = RelPath::parse("b.md").unwrap();
+        // A を問い合わせ、応答の前に B を問い合わせる。B が先に終わり、A があとに終わる。
+        let generation_a = choices.begin();
+        let generation_b = choices.begin();
+        let listed_b = choices.replace(
+            generation_b,
+            &project,
+            &b,
+            vec![candidate("/A/B.app", "B")],
+        );
+        let listed_a = choices.replace(
+            generation_a,
+            &project,
+            &a,
+            vec![candidate("/A/A.app", "A")],
+        );
+        assert!(listed_a.is_empty(), "古い問い合わせは候補を返さない");
+        assert_eq!(
+            choices.app_for(&project, &b, listed_b[0].id),
+            Some(PathBuf::from("/A/B.app")),
+            "B の候補は選べる"
+        );
+        assert_eq!(choices.app_for(&project, &a, listed_b[0].id), None);
     }
 
     #[test]
