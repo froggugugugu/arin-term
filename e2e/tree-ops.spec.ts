@@ -206,6 +206,7 @@ test.describe("コンテキストメニュー(FR-024、FR-035)", () => {
     expect(await menuLabels(page)).toEqual([
       "開く",
       "既定のアプリで開く",
+      "このアプリケーションで開く",
       "Finder で表示",
       "パスをターミナルに挿入",
       "新規ターミナル",
@@ -224,6 +225,7 @@ test.describe("コンテキストメニュー(FR-024、FR-035)", () => {
     expect(await menuShortcuts(page)).toEqual({
       開く: "⌘O",
       既定のアプリで開く: "",
+      このアプリケーションで開く: "",
       "Finder で表示": "⌥⌘R",
       パスをターミナルに挿入: "⌘↩",
       新規ターミナル: "",
@@ -290,7 +292,13 @@ test.describe("コンテキストメニュー(FR-024、FR-035)", () => {
     await rightClick(header(page));
 
     await expect(header(page)).toHaveAttribute("aria-selected", "true");
-    expect(await disabledLabels(page)).toEqual(["切り取り", "名称変更…", "複製", "ゴミ箱に入れる"]);
+    expect(await disabledLabels(page)).toEqual([
+      "このアプリケーションで開く",
+      "切り取り",
+      "名称変更…",
+      "複製",
+      "ゴミ箱に入れる",
+    ]);
     // 無効の項目は押しても何もせず、メニューも閉じない。
     await menuItem(page, "名称変更…").click({ force: true });
     await expect(menu(page)).toBeVisible();
@@ -328,8 +336,9 @@ test.describe("コンテキストメニュー(FR-024、FR-035)", () => {
     await page.mouse.click(5, 5);
     await expect(menu(page)).toHaveCount(0);
 
-    // キーボードで選んで実行する(↓ で「Finder で表示」、Enter)。
+    // キーボードで選んで実行する(↓ を 2 回で「このアプリケーションで開く」を越えて「Finder で表示」、Enter)。
     await rightClick(row(page, "a b.ts"));
+    await page.keyboard.press("ArrowDown");
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Enter");
     await expect(menu(page)).toHaveCount(0);
