@@ -24,7 +24,7 @@ ts-rs = { version = "=12.0.1", default-features = false, features = ["serde-comp
 # 機能は既定のまま。ネットワークに出られるプラグイン(HTTP、updater、shell など)は入れない(NFR-008)。
 # 新しい版の確認だけは例外で、/usr/bin/curl を arin-platform の release/ から起動する(ADR-018)。
 tauri = { version = "=2.13.0" }
-tauri-build = { version = "=2.8.0" }
+tauri-build = { version = "=2.8.1" }
 # PTY を開いてシェルを起動する(ADR-004)。使うのは arin-platform/src/pty/ だけ。0.9.0 は 2025-02 公開。
 portable-pty = "=0.9.0"
 # macOS のブックマーク(NSURL)を作って解決する(FR-007、設計書 §1.4 #12)。使うのは arin-platform/src/bookmark/ だけ。
@@ -62,7 +62,7 @@ notify = { version = "=9.0.0", default-features = false, features = ["macos_fsev
 # 設定ファイル(settings.toml)の TOML の解析(ADR-012 の 2・4、計画書 T65a)。使うのは arin-platform/src/storage/ だけ。
 # 1.2.1+spec-1.1.0 は 2026-11-06 公開(2 週間未満だが、tauri-utils がすでに同じ版を使っているため本人が例外を認めた。
 # ADR-012 の追記)。MIT OR Apache-2.0。機能は std と parse だけ(tauri-utils が有効にしている範囲の内側。新しいクレートは増えない)。
-toml = { version = "=1.2.1", default-features = false, features = ["std", "parse"] }
+toml = { version = "=1.2.3", default-features = false, features = ["std", "parse"] }
 
 # リリースのプロファイルに panic = "abort" を書かない。
 # 1 本のスレッドの異常でアプリ全体を落とさないため(NFR-006)。
