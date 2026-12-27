@@ -269,7 +269,7 @@ LICENSE.txt:
    limitations under the License.
 ```
 
-## @codemirror/autocomplete 6.20.4(MIT) / @codemirror/commands 6.11.2(MIT) / @codemirror/lang-css 6.3.1(MIT) / @codemirror/lang-html 6.4.12(MIT) / @codemirror/lang-javascript 6.2.5(MIT) / @codemirror/lang-javascript/node_modules/@codemirror/lint 6.9.7(MIT) / @codemirror/lang-markdown 6.5.3(MIT) / @codemirror/language 6.13.1(MIT) / @codemirror/search 6.7.3(MIT) / @codemirror/state 6.7.6(MIT) / @codemirror/streamparser 6.0.0(MIT) / @codemirror/view 6.44.2(MIT) / codemirror 6.0.2(MIT) / codemirror/node_modules/@codemirror/lint 6.9.7(MIT)
+## @codemirror/autocomplete 6.20.4(MIT) / @codemirror/commands 6.11.2(MIT) / @codemirror/lang-css 6.3.1(MIT) / @codemirror/lang-html 6.4.12(MIT) / @codemirror/lang-javascript 6.2.5(MIT) / @codemirror/lang-javascript/node_modules/@codemirror/lint 6.9.7(MIT) / @codemirror/lang-markdown 6.5.3(MIT) / @codemirror/language 6.13.1(MIT) / @codemirror/search 6.7.3(MIT) / @codemirror/state 6.7.6(MIT) / @codemirror/streamparser 6.0.0(MIT) / @codemirror/view 6.44.3(MIT) / codemirror 6.0.2(MIT) / codemirror/node_modules/@codemirror/lint 6.9.7(MIT)
 
 LICENSE:
 
@@ -703,7 +703,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## @types/d3 7.4.3(MIT) / @types/d3-array 3.2.2(MIT) / @types/d3-axis 3.0.6(MIT) / @types/d3-brush 3.0.6(MIT) / @types/d3-chord 3.0.6(MIT) / @types/d3-color 3.1.3(MIT) / @types/d3-contour 3.0.6(MIT) / @types/d3-delaunay 6.0.4(MIT) / @types/d3-dispatch 3.0.7(MIT) / @types/d3-drag 3.0.7(MIT) / @types/d3-dsv 3.0.7(MIT) / @types/d3-ease 3.0.2(MIT) / @types/d3-fetch 3.0.7(MIT) / @types/d3-force 3.0.10(MIT) / @types/d3-format 3.0.4(MIT) / @types/d3-geo 3.1.1(MIT) / @types/d3-hierarchy 3.1.7(MIT) / @types/d3-interpolate 3.0.4(MIT) / @types/d3-path 3.1.1(MIT) / @types/d3-polygon 3.0.2(MIT) / @types/d3-quadtree 3.0.6(MIT) / @types/d3-random 3.0.4(MIT) / @types/d3-scale 4.0.9(MIT) / @types/d3-scale-chromatic 3.1.0(MIT) / @types/d3-selection 3.0.12(MIT) / @types/d3-shape 3.2.0(MIT) / @types/d3-time 3.0.4(MIT) / @types/d3-time-format 4.0.3(MIT) / @types/d3-timer 3.0.2(MIT) / @types/d3-transition 3.0.9(MIT) / @types/d3-zoom 3.0.9(MIT) / @types/geojson 7946.0.16(MIT) / @types/react 19.3.3(MIT) / @types/trusted-types 2.0.7(MIT)
+## @types/d3 7.4.3(MIT) / @types/d3-array 3.2.2(MIT) / @types/d3-axis 3.0.6(MIT) / @types/d3-brush 3.0.6(MIT) / @types/d3-chord 3.0.6(MIT) / @types/d3-color 3.1.3(MIT) / @types/d3-contour 3.0.6(MIT) / @types/d3-delaunay 6.0.4(MIT) / @types/d3-dispatch 3.0.7(MIT) / @types/d3-drag 3.0.7(MIT) / @types/d3-dsv 3.0.7(MIT) / @types/d3-ease 3.0.2(MIT) / @types/d3-fetch 3.0.7(MIT) / @types/d3-force 3.0.10(MIT) / @types/d3-format 3.0.4(MIT) / @types/d3-geo 3.1.1(MIT) / @types/d3-hierarchy 3.1.7(MIT) / @types/d3-interpolate 3.0.4(MIT) / @types/d3-path 3.1.1(MIT) / @types/d3-polygon 3.0.2(MIT) / @types/d3-quadtree 3.0.6(MIT) / @types/d3-random 3.0.4(MIT) / @types/d3-scale 4.0.9(MIT) / @types/d3-scale-chromatic 3.1.0(MIT) / @types/d3-selection 3.0.12(MIT) / @types/d3-shape 3.2.0(MIT) / @types/d3-time 3.0.4(MIT) / @types/d3-time-format 4.0.3(MIT) / @types/d3-timer 3.0.2(MIT) / @types/d3-transition 3.0.9(MIT) / @types/d3-zoom 3.0.9(MIT) / @types/geojson 7946.0.16(MIT) / @types/react 19.3.4(MIT) / @types/trusted-types 2.0.7(MIT)
 
 LICENSE:
 
@@ -17116,7 +17116,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-## notify 9.0.0(CC0-1.0)
+## notify 9.0.1(CC0-1.0)
 
 LICENSE-CC0:
 
